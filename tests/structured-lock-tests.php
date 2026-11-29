@@ -104,15 +104,12 @@ $zero = $base;
 $zero['lines'][0]['vat_rate'] = 0.0;
 check(!in_array('line_vat#0', missing_keys(auvorechnungsimport_structured_missing($zero)), true), '0 % VAT is not missing');
 
-// German supplier needs VAT ID or tax number; a foreign supplier does not.
+// A German supplier without VAT ID and tax number is only a warning (invoices up to 250 EUR need neither), never a missing field.
 $de = $base;
 $de['supplier']['country'] = 'DE';
 $de['supplier']['vat'] = '';
 $de['supplier']['tax_id'] = '';
-check(in_array('supplier_vat_or_tax_id', missing_keys(auvorechnungsimport_structured_missing($de)), true), 'German supplier without VAT ID and tax number is missing');
-$foreign = $de;
-$foreign['supplier']['country'] = 'AT';
-check(!in_array('supplier_vat_or_tax_id', missing_keys(auvorechnungsimport_structured_missing($foreign)), true), 'foreign supplier needs no German tax identifier');
+check(!in_array('supplier_vat_or_tax_id', missing_keys(auvorechnungsimport_structured_missing($de)), true), 'German supplier without VAT ID and tax number is not a blocking missing field');
 
 $empty = $base;
 $empty['lines'] = array();

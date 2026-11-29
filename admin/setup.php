@@ -48,6 +48,7 @@ if ($action == 'update') {
 		dolibarr_set_const($db, $const, trim(GETPOST($const, 'alphanohtml')), 'chaine', 0, '', $conf->entity);
 	}
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', GETPOSTINT('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER') ? 1 : 0, 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_BANK_LOOKUP', GETPOSTINT('AUVORECHNUNGSIMPORT_BANK_LOOKUP') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	foreach (array('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE') as $modeConst) {
 		$mode = GETPOST($modeConst, 'alpha');
 		if (!in_array($mode, array('auto', 'allow', 'deny'), true)) $mode = 'deny';
@@ -116,7 +117,11 @@ foreach (array('AUVORECHNUNGSIMPORT_KEYWORDS_COST' => 'AuvoRechnungsimportKeywor
 }
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAutocreateSupplier').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAutocreateSupplierHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 1) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) ? ' checked' : '').'>';
+print '</td></tr>';
+
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportBankLookup').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportBankLookupHelp').'</span></td><td>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_BANK_LOOKUP" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 0) ? ' checked' : '').'>';
 print '</td></tr>';
 
 foreach (array(

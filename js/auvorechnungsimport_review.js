@@ -810,7 +810,7 @@
 	var supplierLabel = feedback.dataset.fieldSupplier || "Supplier";
 	var referenceLabel = feedback.dataset.fieldReference || "Supplier reference";
 	var dateLabel = feedback.dataset.fieldDate || "Date";
-	var germanTaxIdRequired = feedback.dataset.germanTaxIdRequired || "For German suppliers, enter either a VAT ID or a tax number.";
+	var germanTaxIdRequired = feedback.dataset.germanTaxIdRequired || "German suppliers should have a VAT ID or a tax number.";
 	var bankIbanRequiredNode = document.getElementById("auvorechnungsimport-bank-iban-required-text");
 	var bankAccountRequiredNode = document.getElementById("auvorechnungsimport-bank-account-required-text");
 	var bankIbanRequiredText = bankIbanRequiredNode ? bankIbanRequiredNode.textContent : "Enter an IBAN for the selected bank-account action.";
@@ -1026,6 +1026,7 @@
 		var supplierCountryCode = effectiveSupplierCountry.trim().toUpperCase();
 		var supplierVatPrefix = effectiveSupplierVat.toUpperCase().replace(/\s/g, "").replace(/[.-]/g, "").substring(0, 2);
 		var taxCountryMismatch = false;
+		var germanTaxIdWarned = false;
 		var taxCountryErrorMessage = "";
 		if (tenantUsesVat && hasPositiveVat) {
 			if (!tenantCountry) taxCountryErrorMessage = taxCountryConfig.dataset.tenantMissing || "";
@@ -1040,14 +1041,21 @@
 		}
 		if (taxCountryMismatch || (tenantUsesVat && hasPositiveVat && !tenantCountry)) valid = false;
 		if (effectiveSupplierCountry.toUpperCase() === "DE" && !effectiveSupplierVat && !effectiveSupplierTaxId) {
-			markRequiredCell(document.querySelector('[name="supplier_value_vat"]'), true, true);
-			markRequiredCell(document.querySelector('[name="supplier_value_tax_id"]'), true, true);
-			missing.push(germanTaxIdRequired);
-			valid = false;
-		} else {
+			// Only a warning: invoices up to 250 EUR (§ 33 UStDV) need neither, so this never blocks.
+			germanTaxIdWarned = true;
+		}
+		if (!germanTaxIdWarned) {
 			markRequiredCell(document.querySelector('[name="supplier_value_vat"]'), false, effectiveSupplierCountry.toUpperCase() === "DE" && !!effectiveSupplierVat);
 			markRequiredCell(document.querySelector('[name="supplier_value_tax_id"]'), false, effectiveSupplierCountry.toUpperCase() === "DE" && !effectiveSupplierVat && !!effectiveSupplierTaxId);
 		}
+		["supplier_value_vat", "supplier_value_tax_id"].forEach(function (fieldName) {
+			var control = document.querySelector('[name="' + fieldName + '"]');
+			var row = control ? control.closest("tr") : null;
+			if (!row) return;
+			row.classList.toggle("auvorechnungsimport-row-warning", germanTaxIdWarned);
+			if (germanTaxIdWarned) row.title = germanTaxIdRequired;
+			else row.removeAttribute("title");
+		});
 		if (!supplierMode || supplierMode.value !== "new") {
 			markRequiredCell(supplierSelect, !supplierSelect || parseInt(supplierSelect.value, 10) <= 0, true);
 			if (!supplierSelect || parseInt(supplierSelect.value, 10) <= 0) {

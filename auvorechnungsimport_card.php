@@ -93,7 +93,7 @@ $createOrderMode = getDolGlobalString('AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE', '
 if (!in_array($createOrderMode, array('auto', 'allow', 'deny'), true)) $createOrderMode = 'allow';
 $allowCreateOrder = $canCreateOrder && $createOrderMode !== 'deny';
 $allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) === 1;
-$canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 1) && $user->hasRight('societe', 'creer');
+$canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
 
 /**
@@ -464,9 +464,6 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$supplierCreateError = 'AuvoRechnungsimportErrTaxCountryMismatch';
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && !$canCreateSupplierAndBank) {
 		$supplierCreateError = 'AuvoRechnungsimportErrSupplierCreatePermission';
-	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && strtoupper(trim((string) ($supplierCreateDetails['country'] ?? ''))) === 'DE'
-		&& trim((string) ($supplierCreateDetails['vat'] ?? '')) === '' && trim((string) ($supplierCreateDetails['tax_id'] ?? '')) === '') {
-		$supplierCreateError = 'AuvoRechnungsimportErrGermanSupplierTaxIdRequired';
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && $lineInputError === '' && $headerInputError === '') {
 		if ($supplierCreateDetails['name'] === '') {
 			$supplierCreateError = 'AuvoRechnungsimportErrSupplierNameRequired';
@@ -493,13 +490,6 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	}
 	if ($supplierMode === 'existing' && $fkSoc <= 0 && $lineInputError === '' && $headerInputError === '' && !$selfSupplierBlocked) {
 		$supplierCreateError = 'AuvoRechnungsimportErrNoSupplier';
-	}
-	if ($supplierMode === 'existing' && $fkSoc > 0 && $supplierCreateError === '') {
-		$selectedSupplier = new Societe($db);
-		if ($selectedSupplier->fetch($fkSoc) > 0 && strtoupper(trim((string) ($supplierCreateDetails['country'] ?? ''))) === 'DE'
-			&& trim((string) ($supplierCreateDetails['vat'] ?? '')) === '' && trim((string) ($supplierCreateDetails['tax_id'] ?? '')) === '') {
-			$supplierCreateError = 'AuvoRechnungsimportErrGermanSupplierTaxIdRequired';
-		}
 	}
 
 	$existingInvoice = auvorechnungsimport_find_existing_invoice($db, $fkSoc, $refSupplier);

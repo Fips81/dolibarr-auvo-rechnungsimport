@@ -133,7 +133,7 @@ class AuvoRechnungsimportReviewViewModel
 
 	/**
 	 * Structured e-invoice lock for the templates: which fields are read-only and which are missing.
-	 * Keys of missing_fields: invoice_ref, invoice_date, supplier_<field>, supplier_vat_or_tax_id, lines,
+	 * Keys of missing_fields: invoice_ref, invoice_date, supplier_<field>, lines,
 	 * document; missing_lines: line index => list of line_label/line_qty/line_price/line_vat.
 	 *
 	 * @param DoliDB $db

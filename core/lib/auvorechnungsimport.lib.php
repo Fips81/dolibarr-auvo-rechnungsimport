@@ -939,6 +939,7 @@ function auvorechnungsimport_iban_mod97_valid($iban)
 
 /**
  * Look up the bank name for a German IBAN via the public SEPA Toolbox endpoint.
+ * Does nothing (no external request) unless the admin enabled AUVORECHNUNGSIMPORT_BANK_LOOKUP.
  * Results are memoized for this PHP request, and failures are non-fatal.
  *
  * @param string $iban
@@ -947,6 +948,7 @@ function auvorechnungsimport_iban_mod97_valid($iban)
 function auvorechnungsimport_lookup_bank_name_from_iban($iban)
 {
 	static $cache = array();
+	if (!getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) return '';
 	$iban = strtoupper(preg_replace('/\s+/', '', (string) $iban));
 	if (!preg_match('/^DE[0-9]{20}$/', $iban) || !auvorechnungsimport_iban_mod97_valid($iban)) return '';
 	$bankCode = substr($iban, 4, 8);

@@ -86,9 +86,6 @@ function auvorechnungsimport_structured_missing(array $locked)
 	foreach (array('name' => 'BT-27', 'address' => 'BT-35', 'zip' => 'BT-38', 'town' => 'BT-37', 'country' => 'BT-40') as $field => $term) {
 		if (trim((string) ($supplier[$field] ?? '')) === '') $missing[] = array('key' => 'supplier_'.$field, 'bt' => $term);
 	}
-	if (strtoupper((string) ($supplier['country'] ?? '')) === 'DE' && trim((string) ($supplier['vat'] ?? '')) === '' && trim((string) ($supplier['tax_id'] ?? '')) === '') {
-		$missing[] = array('key' => 'supplier_vat_or_tax_id', 'bt' => 'BT-31/BT-32');
-	}
 	$lines = $locked['lines'] ?? array();
 	if (empty($lines)) $missing[] = array('key' => 'lines', 'bt' => 'BG-25');
 	foreach ($lines as $i => $line) {

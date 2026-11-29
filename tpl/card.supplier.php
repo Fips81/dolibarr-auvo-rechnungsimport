@@ -47,8 +47,7 @@
 		print '<tr'.$ownCauseClass.' data-compare-row data-compare-field="supplier:'.dol_escape_htmltag($field).'"><td class="titlefield">'.$langs->trans($labelKey).(in_array($field, array('name', 'country', 'address', 'zip', 'town'), true) ? ' *' : '').'</td><td class="opacitymedium" data-supplier-current-field="'.dol_escape_htmltag($field).'">'.dol_escape_htmltag($currentValue).'</td>';
 			// Structured e-invoice: recognized seller values are read-only (take/skip stays selectable); missing ones are red.
 			$structuredLockedField = !empty($reviewView->structured['active']) && in_array($field, AUVORECHNUNGSIMPORT_STRUCTURED_SUPPLIER_FIELDS, true);
-			$structuredMissingField = $structuredLockedField && (isset($reviewView->structured['missing_fields']['supplier_'.$field])
-				|| (in_array($field, array('vat', 'tax_id'), true) && isset($reviewView->structured['missing_fields']['supplier_vat_or_tax_id'])));
+			$structuredMissingField = $structuredLockedField && isset($reviewView->structured['missing_fields']['supplier_'.$field]);
 			print '<td'.($structuredLockedField ? ' class="auvorechnungsimport-locked'.($structuredMissingField ? ' auvorechnungsimport-structured-missing' : '').'"' : '').'>';
 			$lockAttr = $structuredLockedField ? ' readonly aria-readonly="true"' : '';
 			if ($field === 'country' && $structuredLockedField) {
