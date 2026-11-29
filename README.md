@@ -591,6 +591,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   der Position, rechtsbündig unter der Spalte „Produkt“: Ankreuzfeld mit sichtbarem
   Text, dann (wenn angekreuzt) Referenz, Bezeichnung und Typ nebeneinander. Vorher
   waren die Felder in die schmale Produktspalte gequetscht.
+- Fix: In der Produktsuche der Prüfseite wird ein einzelner Treffer nicht mehr sofort
+  übernommen (bei „Te“ wurde „Telefon“ gewählt, bevor man fertig getippt hatte). Man
+  wählt selbst; die Dolibarr-Einstellung bleibt für andere Seiten unverändert.
 - Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
   bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
   bestehende Nutzer.

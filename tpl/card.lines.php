@@ -75,6 +75,11 @@
 		$savedSearchToSelect = getDolGlobalString('PRODUIT_USE_SEARCH_TO_SELECT');
 		$searchToSelectWasSet = isset($conf->global->PRODUIT_USE_SEARCH_TO_SELECT);
 		$conf->global->PRODUIT_USE_SEARCH_TO_SELECT = ($savedSearchToSelect === '') ? '2' : $savedSearchToSelect;
+		// Dolibarr takes the only hit of a product search at once (PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE, default on), so
+		// typing "Te" picked "Telefon" before the user finished. On this review page the user chooses; set back below.
+		$savedAutoSelectOne = getDolGlobalString('PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE');
+		$autoSelectOneWasSet = isset($conf->global->PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE);
+		$conf->global->PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE = '0';
 
 		$sumReviewNet = 0;
 		$sumReviewGross = 0;
@@ -219,6 +224,8 @@
 
 		if ($searchToSelectWasSet) $conf->global->PRODUIT_USE_SEARCH_TO_SELECT = $savedSearchToSelect;
 		else unset($conf->global->PRODUIT_USE_SEARCH_TO_SELECT);
+		if ($autoSelectOneWasSet) $conf->global->PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE = $savedAutoSelectOne;
+		else unset($conf->global->PRODUCT_SEARCH_AUTO_SELECT_IF_ONLY_ONE);
 
 		print '<tr class="liste_total">';
 		print '<td colspan="6" class="right">'.$langs->trans('AuvoRechnungsimportReviewNetSum').'</td>';
