@@ -311,8 +311,8 @@ einmal):
   zeigt die erkannten Stammdaten; vor dem Anlegen wird erneut nach einem
   vorhandenen Geschäftspartner gesucht. Die globale Einstellung
   `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` erlaubt oder sperrt die Neuanlage
-  von Lieferanten und Bankkonten. Zusätzlich ist die Dolibarr-Berechtigung zum
-  Anlegen von Geschäftspartnern erforderlich.
+  von Lieferanten und Bankkonten (Standard: aus, bewusst einzuschalten). Zusätzlich
+  ist die Dolibarr-Berechtigung zum Anlegen von Geschäftspartnern erforderlich.
 - **Mehrfach-Upload mit Hintergrundanalyse**: Beliebig viele PDFs und XML-Dateien
   auf einmal hochladen (Server-Grenzen `max_file_uploads`, `upload_max_filesize`,
   `post_max_size` werden im Formular angezeigt). Die Dateien werden nur
@@ -398,8 +398,10 @@ rückgängig. Eine Zahlung wird dabei nicht gebucht.
 Ja. Erkannte Daten aus E-Rechnungs-XML, PDF-Text und OCR können in der
 Review-Ansicht geprüft und für eine Neuanlage verwendet werden. Die globale
 Moduleinstellung und die Dolibarr-Berechtigung zum Anlegen von Geschäftspartnern
-müssen dies erlauben. Für deutsche Lieferanten muss eine USt-ID oder
-Steuernummer vorliegen. Für die Rechnungsanlage müssen außerdem Lieferantenname,
+müssen dies erlauben. Bei deutschen Lieferanten sollte eine USt-ID oder
+Steuernummer vorliegen; fehlt beides und liegt die Rechnung über 250 € brutto, ist die
+direkte Freigabe gesperrt (die Option „Streng“ sperrt auch den Entwurf, siehe
+Changelog). Für die Rechnungsanlage müssen außerdem Lieferantenname,
 Straße, Postleitzahl, Ort und Land vorhanden sein. Fehlende Lieferantenangaben
 können in der Review-Maske ergänzt werden; beim bestehenden Lieferanten werden
 sie nur entsprechend der ausgewählten Übernahme gespeichert.
