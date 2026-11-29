@@ -312,6 +312,10 @@ function auvorechnungsimport_parse_fields($text)
 	if (empty($text)) {
 		return $result;
 	}
+	// Some PDF generators put no-break and other Unicode spaces between words; every
+	// pattern below expects plain spaces and tabs.
+	$plain = preg_replace('/[\x{00A0}\x{1680}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]/u', ' ', $text);
+	if (is_string($plain)) $text = $plain;
 
 	// VAT / tax ID: only trust a number that sits right next to a recognizable label -
 	// a blind scan for "2 letters + digits" shaped tokens also matches product codes

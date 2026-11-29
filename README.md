@@ -565,6 +565,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Fix: Rechnungsnummer aus PDF-Text: Ein Label im Fließtext („unter Angabe der
   Rechnungsnummer innerhalb von 10 Tagen“) wurde als Nummer gelesen, und nach der
   Nummer folgende Angaben („vom 27.11.2026 Seite 2“) wurden angehängt.
+- Fix: Geschützte und andere Unicode-Leerzeichen im PDF-Text (manche Rechnungs-
+  programme setzen sie zwischen alle Wörter) verhinderten die Erkennung von
+  Rechnungsnummer, Beträgen und weiteren Angaben.
 - Fix: E-Rechnungs-Positionen mit Menge 0 und Preis 0 (etwa „Lieferschein … vom …“)
   galten als fehlende Menge (BT-129) und sperrten die Rechnung. Sie gelten jetzt
   als Infozeile und sind auf „Überspringen“ vorbelegt.

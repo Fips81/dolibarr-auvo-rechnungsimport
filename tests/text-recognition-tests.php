@@ -61,6 +61,7 @@ check(parse("Rechnung Beleg-Nr.: 115-IN01201597 vom 27.11.2026\tSeite 2 von 2\n"
 check(parse("Rechnungsnummer: 1234 5678 9012\n")['invoice_ref'] === '1234 5678 9012', 'number grouped by spaces is kept');
 check(parse("Rechnungs-Nr. RE 2026 0042\n")['invoice_ref'] === 'RE 2026 0042', 'short letter prefix with groups is kept');
 check(parse("Rechnungsnr. vom 12.11.2026\n")['invoice_ref'] === '', 'a date after "vom" is not a number');
+check(parse("Rechnung\u{00A0}2.607.739\n")['invoice_ref'] === '2.607.739', 'no-break space between words counts as a space');
 
 // Gross total labelled "Bruttosumme"
 check(abs((float) parse("Nettosumme 48,00\nBruttosumme 48,00\n")['amount_ttc'] - 48.0) < 0.005, 'Bruttosumme is the gross total');
