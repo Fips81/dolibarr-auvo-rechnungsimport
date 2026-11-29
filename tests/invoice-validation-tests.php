@@ -1,0 +1,84 @@
+<?php
+/*
+ * Standalone checks for server-side invoice-line validation.
+ * Run with: php tests/invoice-validation-tests.php
+ */
+
+if (PHP_SAPI !== 'cli') exit(1);
+
+define('AUVORECHNUNGSIMPORT_LINE_MODES', array('book', 'cost', 'skip'));
+// Stub of Dolibarr's price2num(): like Core, a non-numeric input stays non-numeric,
+// so the service's is_numeric() guards are actually exercised.
+/**
+ * @param mixed $value
+ * @param string $type
+ * @return float|string Number, or the input itself if it is not numeric
+ */
+function price2num($value, $type = 'MU')
+{
+	$value = str_replace(',', '.', trim((string) $value));
+	return is_numeric($value) ? (float) $value : $value;
+}
+// Use the real line-amount helper, not a copy, so the test follows production arithmetic.
+require_once __DIR__.'/../core/lib/auvorechnungsimport_amounts.php';
+require_once __DIR__.'/../class/service/invoicevalidation.service.php';
+
+$checks = 0;
+/**
+ * Count a passed check or stop with the failure.
+ *
+ * @param bool $condition
+ * @param string $label
+ * @return void
+ */
+function check($condition, $label)
+{
+	global $checks;
+	if (!$condition) {
+		fwrite(STDERR, "FAIL: $label\n");
+		exit(1);
+	}
+	$checks++;
+}
+
+$request = (object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7),
+	1 => array('mode' => 'skip', 'label' => 'Ignored', 'qty_input' => '1', 'price_input' => '5', 'vat_input' => '20', 'price_base' => 'HT', 'product_input_id' => 0),
+));
+$lines = array($request->lines[0], $request->lines[1]);
+$valid = AuvoRechnungsimportInvoiceValidationService::validateLines($request, $lines, array('amount_ht' => 25, 'amount_ttc' => 29.8), false, false);
+check($valid['error'] === '', 'valid book and skipped lines accepted');
+check($valid['bookable_count'] === 1 && $valid['has_positive_vat'], 'bookable count and VAT flag');
+check(abs($valid['net'] - 20) < 0.001 && abs($valid['gross'] - 23.8) < 0.001, 'bookable totals');
+check(abs($valid['skipped_net'] - 5) < 0.001 && abs($valid['skipped_gross'] - 6) < 0.001, 'skipped totals');
+check(!$valid['net_mismatch'] && !$valid['gross_mismatch'], 'full invoice totals subtract skipped rows');
+
+$mismatch = AuvoRechnungsimportInvoiceValidationService::validateLines($request, $lines, array('amount_ht' => 26, 'amount_ttc' => 29.8), false, false);
+check($mismatch['net_mismatch'] && !$mismatch['gross_mismatch'], 'net and gross mismatch are detected independently');
+
+$invalidRequest = (object) array('lines' => array(array('mode' => 'book', 'label' => 'No product', 'qty_input' => '1', 'price_input' => '10', 'vat_input' => '0', 'price_base' => 'HT', 'product_input_id' => 0)));
+$invalid = AuvoRechnungsimportInvoiceValidationService::validateLines($invalidRequest, $invalidRequest->lines, array(), false, false);
+check($invalid['error'] === 'AuvoRechnungsimportErrProductRequired', 'book mode requires a product');
+
+$skipRequest = (object) array('lines' => array(array('mode' => 'skip', 'label' => '', 'qty_input' => '', 'price_input' => '', 'vat_input' => '', 'product_input_id' => 0)));
+$skip = AuvoRechnungsimportInvoiceValidationService::validateLines($skipRequest, $skipRequest->lines, array(), false, false);
+check($skip['error'] === '' && $skip['bookable_count'] === 0, 'empty skipped line is ignored');
+
+$smallBusiness = (object) array('lines' => array(array('mode' => 'book', 'label' => 'Fee', 'qty_input' => '1', 'price_input' => '119', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7)));
+$small = AuvoRechnungsimportInvoiceValidationService::validateLines($smallBusiness, $smallBusiness->lines, array(), true, false);
+check($small['error'] === '' && !$small['has_positive_vat'], 'small-business rule forces gross zero-VAT handling');
+check(abs($small['net'] - 119) < 0.001 && abs($small['gross'] - 119) < 0.001, 'small-business amounts remain equal');
+
+$badPrice = (object) array('lines' => array(array('mode' => 'book', 'label' => 'X', 'qty_input' => '1', 'price_input' => 'abc', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7)));
+$bad = AuvoRechnungsimportInvoiceValidationService::validateLines($badPrice, $badPrice->lines, array(), false, false);
+check($bad['error'] === 'AuvoRechnungsimportErrManualLine', 'non-numeric price is rejected');
+
+$badVat = (object) array('lines' => array(array('mode' => 'cost', 'label' => 'X', 'qty_input' => '1', 'price_input' => '10', 'vat_input' => 'n/a', 'price_base' => 'HT', 'product_input_id' => 0)));
+$bad = AuvoRechnungsimportInvoiceValidationService::validateLines($badVat, $badVat->lines, array(), false, false);
+check($bad['error'] === 'AuvoRechnungsimportErrVatRate', 'non-numeric VAT rate is rejected');
+
+$zeroVat = (object) array('lines' => array(array('mode' => 'cost', 'label' => 'X', 'qty_input' => '1', 'price_input' => '10', 'vat_input' => '0', 'price_base' => 'HT', 'product_input_id' => 0)));
+$zero = AuvoRechnungsimportInvoiceValidationService::validateLines($zeroVat, $zeroVat->lines, array(), false, false);
+check($zero['error'] === '' && !$zero['has_positive_vat'], 'explicit 0 % VAT is valid and not treated as empty');
+
+echo "OK: ".$checks." invoice validation checks passed.\n";

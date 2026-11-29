@@ -19,6 +19,12 @@ if (PHP_SAPI !== 'cli') {
 	exit(1);
 }
 // Same as the module's helper (core/lib/auvorechnungsimport.lib.php)
+/**
+ * Same as the module helper: VAT ID without spaces, dots and dashes, upper case.
+ *
+ * @param mixed $vat
+ * @return string
+ */
 function auvorechnungsimport_normalize_vat($vat)
 {
 	return strtoupper(preg_replace('/[\s.\-]/', '', (string) $vat));
@@ -27,6 +33,13 @@ require_once __DIR__.'/../core/lib/auvorechnungsimport_einvoice.php';
 
 $passed = 0;
 $failures = array();
+/**
+ * Count a passed check or remember the failure.
+ *
+ * @param bool $cond
+ * @param string $label
+ * @return void
+ */
 function check($cond, $label)
 {
 	global $passed, $failures;
@@ -36,15 +49,35 @@ function check($cond, $label)
 		$failures[] = $label;
 	}
 }
+/**
+ * Compare two values (numbers with a tolerance of half a cent).
+ *
+ * @param mixed $expected
+ * @param mixed $actual
+ * @param string $label
+ * @return void
+ */
 function eq($expected, $actual, $label)
 {
 	$ok = $expected === $actual || (is_numeric($expected) && is_numeric($actual) && abs($expected - $actual) < 0.005);
 	check($ok, $label.' (expected '.var_export($expected, true).', got '.var_export($actual, true).')');
 }
+/**
+ * Parse one fixture file from tests/fixtures/.
+ *
+ * @param string $name Fixture file name
+ * @return array<string,mixed>|null
+ */
 function load($name)
 {
 	return auvorechnungsimport_parse_einvoice(file_get_contents(__DIR__.'/fixtures/'.$name));
 }
+/**
+ * Sum of quantity times price over all lines.
+ *
+ * @param array<string,mixed> $fields Fields from auvorechnungsimport_einvoice_to_fields()
+ * @return float
+ */
 function lines_sum($fields)
 {
 	$sum = 0.0;
