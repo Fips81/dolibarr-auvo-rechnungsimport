@@ -56,6 +56,7 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		}
 		$files = array();
 		$readErrors = array();
+		$skippedExtensions = array();
 		foreach ($attachments as $key => $attachment) {
 			$name = '';
 			$content = '';
@@ -72,8 +73,11 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 				$content = $attachment;
 			}
 
+			// A name with an umlaut arrives MIME-encoded ("=?UTF-8?Q?Abl=C3=B6se.pdf?="): decode it first, or a good PDF is skipped.
+			$name = auvorechnungsimport_decode_attachment_name($name);
 			$extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
 			if (!in_array($extension, array('pdf', 'xml'), true)) {
+				$skippedExtensions[] = $extension !== '' ? $extension : '(none)';
 				continue;
 			}
 			if (is_object($attachment)) {
@@ -104,7 +108,8 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		if (empty($files)) {
 			$message = $langs->trans('AuvoRechnungsimportEmailNoSupportedAttachments');
 			$this->appendEmailCollectorLog($object, $message);
-			dol_syslog('AuVo Rechnungsimport Email Collector: '.$message.' Email skipped.', LOG_INFO);
+			// Only the file extensions are logged, not the names (they can hold personal data).
+			dol_syslog('AuVo Rechnungsimport Email Collector: '.$message.' Attachments seen: '.count($attachments).($skippedExtensions ? ' (extensions: '.implode(', ', $skippedExtensions).')' : '').'. Email skipped.', LOG_INFO);
 			return 1;
 		}
 

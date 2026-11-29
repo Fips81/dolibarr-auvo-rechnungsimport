@@ -523,6 +523,7 @@ Fehlercode, wenn eine Prüfung scheitert):
 - `php tests/reminder-tests.php` (CI): Empfängerliste, wachsende Erinnerungsabstände
   und der Aufbau der Mail (mit Platzhaltern für die Dolibarr-Funktionen).
 - `php tests/new-product-tests.php` (CI): Referenz und Buchungskonto (Einkauf) eines neuen Artikels.
+- `php tests/attachment-name-tests.php` (CI): Dekodierung von Anhangsnamen aus E-Mails.
 - `php tests/hash-duplicate-tests.php` (CI): Datei-Hashes, Pfadprüfung für ECM-Dateien
   und die gespeicherten Duplikatdaten (die Datenbanksuche selbst braucht Dolibarr).
 - `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
@@ -627,6 +628,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   (`AUVORECHNUNGSIMPORT_HASHCHECK_ECM`; dazu gehört auch, die Originaldatei einer
   angelegten Rechnung sofort in den ECM-Index einzutragen). Sind beide aus, wird nicht
   auf gleiche Dateien geprüft; der Hash der Datei wird trotzdem gespeichert.
+- Fix: Der E-Mail-Sammler erkennt auch PDFs, deren Dateiname einen Umlaut enthält
+  (der Name kommt dann MIME-kodiert an und wurde nicht als PDF erkannt; „In dieser
+  E-Mail wurden keine nichtleeren PDF- oder XML-Anhänge gefunden“). Es wird nur die
+  Endung geprüft, nicht „PDF/A“.
 - Neu: Dateien mit gleichem Inhalt (SHA-256) wie ein früherer Import oder eine
   ECM-Datei werden erkannt: nicht erneut gespeichert (manueller Upload) bzw. als
   Duplikat abgelegt (E-Mail-Sammler). Die an eine angelegte Rechnung angehängte

@@ -35,6 +35,7 @@ require_once __DIR__.'/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/auvorechnungsimport_address.php';
 require_once __DIR__.'/auvorechnungsimport_newproduct.php';
 require_once __DIR__.'/auvorechnungsimport_filehash.php';
+require_once __DIR__.'/auvorechnungsimport_attachment.php';
 require_once dirname(__DIR__, 2).'/class/service/fileduplicate.service.php';
 if (file_exists(__DIR__.'/../../vendor/autoload.php')) {
 	require_once __DIR__.'/../../vendor/autoload.php';

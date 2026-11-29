@@ -46,3 +46,6 @@ jobs:
 
       - name: File hash duplicate helper tests
         run: php tests/hash-duplicate-tests.php
+
+      - name: Mail attachment name tests
+        run: php tests/attachment-name-tests.php
