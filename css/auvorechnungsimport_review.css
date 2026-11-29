@@ -285,3 +285,9 @@ tr.auvorechnungsimport-own-company-cause>td:first-child{box-shadow:inset 3px 0 0
 /* A header value the document leaves undecided (for example transfer and direct debit both mentioned). */
 .auvorechnungsimport-row-warning>td{background-color:var(--auvo-decide-bg)}
 .auvorechnungsimport-row-warning>td:first-child{box-shadow:inset 3px 0 0 var(--auvo-decide)}
+/* "Create new product" below the product picker: the fields only show when ticked, and only for "take over" lines. */
+.auvorechnungsimport-new-product{margin-top:4px}
+.auvorechnungsimport-new-product-fields{display:none;gap:4px;flex-wrap:wrap;margin-top:4px}
+.auvorechnungsimport-create-product:checked ~ .auvorechnungsimport-new-product-fields{display:flex}
+tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="book"]:not(:checked)) .auvorechnungsimport-new-product,
+.auvorechnungsimport-product-picker.is-selected ~ .auvorechnungsimport-new-product{display:none}

@@ -562,6 +562,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Neu: „Neuen Artikel anlegen“ auf der Prüfseite für Positionen ohne passenden
+  Artikel (Referenz, Bezeichnung, Produkt oder Dienstleistung). Der Artikel wird
+  mit der Rechnung angelegt, bekommt Lieferantenpreis und Lieferanten-
+  Artikelnummer, und die Zuordnung wird für die nächste Rechnung gelernt.
 - Fix: Neuanlage eines Lieferanten scheiterte mit „Lieferantennummer notwendig“,
   wenn Dolibarr eine Lieferantennummer verlangt, aber keine automatisch vergibt.
   Die Prüfseite hat dafür ein Feld „Lieferantennummer“, vorbelegt mit der eigenen

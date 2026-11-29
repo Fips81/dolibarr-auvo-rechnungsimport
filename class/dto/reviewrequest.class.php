@@ -112,6 +112,10 @@ class AuvoRechnungsimportReviewRequest
 				'label' => self::postString('line_label_'.$i, 'restricthtml'),
 				'price_base' => self::postString('line_price_base_'.$i, 'alpha'),
 				'create_variant' => self::postInt('create_variant_'.$i) === 1,
+				'create_product' => self::postInt('create_product_'.$i) === 1,
+				'new_product_ref' => self::postString('new_product_ref_'.$i, 'alphanohtml'),
+				'new_product_label' => self::postString('new_product_label_'.$i, 'restricthtml'),
+				'new_product_type' => self::postInt('new_product_type_'.$i) === 1 ? 1 : 0,
 			);
 		}
 
@@ -211,6 +215,11 @@ class AuvoRechnungsimportReviewRequest
 				$line['fk_product'] = (int) ($line['fk_product'] ?? 0);
 			}
 			$line['create_variant'] = !empty($posted['create_variant']);
+			// New simple product for a line without match (ref, label, type as entered on the review).
+			$line['create_product'] = !empty($posted['create_product']);
+			$line['new_product_ref'] = trim((string) ($posted['new_product_ref'] ?? ''));
+			$line['new_product_label'] = trim((string) ($posted['new_product_label'] ?? ''));
+			$line['new_product_type'] = (int) ($posted['new_product_type'] ?? 0) === 1 ? 1 : 0;
 			$line['total'] = ($line['qty'] ?? 0) * ($line['price'] ?? 0);
 			$request->lines[$i] = $line;
 		}

@@ -108,6 +108,8 @@ $canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPP
 $checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
 $requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
+// A new simple product from a line without match (product or service, depending on the type chosen).
+$canCreateNewProduct = (isModEnabled('product') && $user->hasRight('produit', 'creer')) || (isModEnabled('service') && $user->hasRight('service', 'creer'));
 
 /**
  * Render the user-facing outcome returned by the isolated supplier-order workflow.
@@ -314,7 +316,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	$invoiceDate = trim($reviewRequest->invoiceDate);
 	$headerInputError = $refSupplier === '' ? 'AuvoRechnungsimportErrSupplierRefRequired' : '';
 	if ($headerInputError === '' && ($invoiceDate === '' || dol_stringtotime($invoiceDate) <= 0)) $headerInputError = 'AuvoRechnungsimportErrInvoiceDateRequired';
-	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct);
+	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct);
 	if ($lineInputError === '') $lineInputError = $lineValidation['error'];
 	$bookableLineCount = $lineValidation['bookable_count'];
 	$hasPositiveVat = $lineValidation['has_positive_vat'];
@@ -571,6 +573,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->updateBuypriceMode = $updateBuypriceMode;
 		$command->updateBuyprice = $reviewRequest->updateBuyprice;
 		$command->canCreateProduct = $canCreateProduct;
+		$command->canCreateNewProduct = $canCreateNewProduct;
 		$command->isCreditNote = $isCreditNote;
 		$command->sourceInvoiceId = $sourceId;
 		$command->smallBusiness19 = $smallBusiness19;

@@ -81,4 +81,16 @@ $zeroVat = (object) array('lines' => array(array('mode' => 'cost', 'label' => 'X
 $zero = AuvoRechnungsimportInvoiceValidationService::validateLines($zeroVat, $zeroVat->lines, array(), false, false);
 check($zero['error'] === '' && !$zero['has_positive_vat'], 'explicit 0 % VAT is valid and not treated as empty');
 
+// A new product created from the line replaces the product choice, but needs a reference and the right.
+$newProduct = (object) array('lines' => array(array('mode' => 'book', 'label' => 'Folie gelb', 'qty_input' => '31,5', 'price_input' => '3,14', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 0, 'create_product' => true, 'new_product_ref' => '621-022-126')));
+$created = AuvoRechnungsimportInvoiceValidationService::validateLines($newProduct, $newProduct->lines, array(), false, false, true);
+check($created['error'] === '' && $created['bookable_count'] === 1, 'book line with "create new product" and a reference is valid');
+check(abs($created['net'] - 98.91) < 0.001, 'decimal quantity 31,5 x 3,14 = 98,91');
+$denied = AuvoRechnungsimportInvoiceValidationService::validateLines($newProduct, $newProduct->lines, array(), false, false, false);
+check($denied['error'] === 'AuvoRechnungsimportErrProductRequired', 'without the right to create products a product is still required');
+$noRef = $newProduct;
+$noRef->lines[0]['new_product_ref'] = '  ';
+$missingRef = AuvoRechnungsimportInvoiceValidationService::validateLines($noRef, $noRef->lines, array(), false, false, true);
+check($missingRef['error'] === 'AuvoRechnungsimportErrNewProductRef', 'a new product needs a reference');
+
 echo "OK: ".$checks." invoice validation checks passed.\n";

@@ -2558,6 +2558,61 @@ function auvorechnungsimport_plan_variant($db, $fkParent, $label)
 }
 
 /**
+ * Create a simple product or service from an invoice line on the review page.
+ * The supplier price and supplier article number are written afterwards by
+ * auvorechnungsimport_update_buyprice(), the line mapping by the normal learning.
+ *
+ * @param DoliDB $db
+ * @param User $user
+ * @param string $ref Product reference (must be unique)
+ * @param string $label
+ * @param int $type 0 product, 1 service
+ * @param array<string,mixed> $line Invoice line (vat_rate, unit_code)
+ * @param array<int,string> $errors
+ * @return int Product id, <=0 on error
+ */
+function auvorechnungsimport_create_product($db, $user, $ref, $label, $type, array $line, &$errors)
+{
+	global $langs;
+	require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+	$ref = trim((string) $ref);
+	$label = trim((string) $label);
+	$type = (int) $type === 1 ? 1 : 0;
+	if ($ref === '') {
+		$errors[] = $langs->trans('AuvoRechnungsimportErrNewProductRef');
+		return -1;
+	}
+	if (!$user->hasRight($type === 1 ? 'service' : 'produit', 'creer')) {
+		$errors[] = $langs->trans('NotEnoughPermissions');
+		return -1;
+	}
+	$existing = new Product($db);
+	if ($existing->fetch(0, $ref) > 0) {
+		$errors[] = $langs->trans('AuvoRechnungsimportErrNewProductRefExists', $ref);
+		return -1;
+	}
+	$product = new Product($db);
+	$product->ref = dol_trunc($ref, 128, 'right', 'UTF-8', 1);
+	$product->label = dol_trunc($label !== '' ? $label : $ref, 255, 'right', 'UTF-8', 1);
+	$product->type = $type;
+	$product->status = 1;
+	$product->status_buy = 1;
+	$product->price_base_type = 'HT';
+	$product->price = 0;
+	$product->tva_tx = (float) ($line['vat_rate'] ?? 0);
+	if (getDolGlobalInt('PRODUCT_USE_UNITS') && !empty($line['unit_code'])) {
+		$unitId = auvorechnungsimport_unit_id($db, (string) $line['unit_code']);
+		if ($unitId) $product->fk_unit = $unitId;
+	}
+	$id = $product->create($user);
+	if ($id <= 0) {
+		$errors = array_merge($errors, $product->errors ? $product->errors : array($product->error));
+		return -1;
+	}
+	return (int) $id;
+}
+
+/**
  * Create a planned variant (see auvorechnungsimport_plan_variant()): new attribute
  * values first, then the variant itself - through the powervariantes module
  * when it is enabled (it defines this installation's ref/label scheme), else

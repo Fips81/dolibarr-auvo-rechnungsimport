@@ -72,6 +72,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 		$warnings = array();
 		$messages = array();
 		$createdVariants = array();
+		$createdProducts = array();
 
 		$db->begin();
 		$invoice = new FactureFournisseur($db);
@@ -171,7 +172,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 			$line['label'] = $submittedLine['label'] ?? '';
 			$lineHasInput = trim((string) $line['label']) !== '' || trim((string) $line['ref_supplier']) !== ''
 				|| ($submittedLine['qty_input'] ?? '') !== '' || ($submittedLine['price_input'] ?? '') !== ''
-				|| ($submittedLine['vat_input'] ?? '') !== '' || $fkProduct > 0 || !empty($submittedLine['create_variant']);
+				|| ($submittedLine['vat_input'] ?? '') !== '' || $fkProduct > 0 || !empty($submittedLine['create_variant']) || !empty($submittedLine['create_product']);
 			if (!$lineHasInput) continue;
 			$submittedPriceBase = $submittedLine['price_base'] ?? '';
 			if (in_array($submittedPriceBase, array('HT', 'TTC'), true)) $line['price_base'] = $submittedPriceBase;
@@ -200,6 +201,21 @@ class AuvoRechnungsimportSupplierInvoiceService
 					}
 					$createdVariants[] = $planned['variant_plan']['ref'];
 				}
+			}
+			// New simple product from the line (ref, label, type from the review); the supplier price
+			// and the line mapping below make the next invoice of this supplier find it.
+			$newProductCreated = false;
+			if ($mode === 'book' && $fkProduct <= 0 && !empty($submittedLine['create_product']) && $command->canCreateNewProduct) {
+				$productErrors = array();
+				$fkProduct = auvorechnungsimport_create_product($db, $user, (string) ($submittedLine['new_product_ref'] ?? ''), (string) ($submittedLine['new_product_label'] ?? $line['label']), (int) ($submittedLine['new_product_type'] ?? 0), $line, $productErrors);
+				if ($fkProduct <= 0) {
+					$invoice->errors[] = $langs->trans('AuvoRechnungsimportErrCreateProduct', (string) ($submittedLine['new_product_ref'] ?? ''));
+					$invoice->errors = array_merge($invoice->errors, $productErrors);
+					$result = -1;
+					break;
+				}
+				$newProductCreated = true;
+				$createdProducts[] = (string) $submittedLine['new_product_ref'];
 			}
 			// Variant planning can come back empty: never book a line without a product silently.
 			if ($mode === 'book' && $fkProduct <= 0) {
@@ -239,7 +255,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 				$result = -1;
 				break;
 			}
-			if ($updateBuyprice && $fkProduct > 0 && $line['price'] > 0 && auvorechnungsimport_update_buyprice($db, $user, $supplierId, $fkProduct, $line) < 0) {
+			if (($updateBuyprice || $newProductCreated) && $fkProduct > 0 && $line['price'] > 0 && auvorechnungsimport_update_buyprice($db, $user, $supplierId, $fkProduct, $line) < 0) {
 				$invoice->errors[] = $langs->trans('AuvoRechnungsimportErrBuyprice', $line['label']);
 				$result = -1;
 				break;
@@ -260,6 +276,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 				$warnings[] = $langs->trans('AuvoRechnungsimportWarnTotalMismatch', price(abs($invoice->total_ttc)), price(abs($extracted['amount_ttc'])));
 			}
 			if (!empty($createdVariants)) $messages[] = $langs->trans('AuvoRechnungsimportVariantsCreated', implode(', ', $createdVariants));
+			if (!empty($createdProducts)) $messages[] = $langs->trans('AuvoRechnungsimportProductsCreated', implode(', ', $createdProducts));
 			if (auvorechnungsimport_attach_original($object, $invoice) < 0) $warnings[] = $langs->trans('AuvoRechnungsimportErrAttach');
 			$object->fk_facture_fourn = $invoice->id;
 			$object->status = ImportedInvoice::STATUS_IMPORTED;

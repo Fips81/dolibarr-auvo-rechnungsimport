@@ -1008,6 +1008,9 @@
 			var vat = parseAmount(vatInput.value);
 			var product = document.getElementById("lineprod_" + modeSelect.name.replace("line_mode_", ""));
 			var variant = row.querySelector("input[name^=create_variant_]");
+			// A new product to be created counts like a selected one (it gets created with the invoice).
+			var newProduct = row.querySelector("input.auvorechnungsimport-create-product");
+			if (newProduct && newProduct.checked) variant = newProduct;
 			var refInput = row.querySelector("input[name^=line_ref_supplier_]");
 			var hasLineInput = labelInput.value.trim() || (refInput && refInput.value.trim()) || qtyInput.value.trim() || priceInput.value.trim() || vatInput.value.trim() || (product && parseInt(product.value, 10) > 0) || (variant && variant.checked);
 			if (!hasLineInput) {

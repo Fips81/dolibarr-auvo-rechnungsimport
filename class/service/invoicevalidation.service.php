@@ -33,9 +33,10 @@ class AuvoRechnungsimportInvoiceValidationService
 	 * @param array<string,mixed> $extracted Extracted invoice totals
 	 * @param bool $smallBusiness19 Force gross pricing and zero VAT
 	 * @param bool $canCreateProduct Whether a product variant may be created
+	 * @param bool $canCreateNewProduct Whether a new simple product may be created from a line
 	 * @return array<string,mixed>
 	 */
-	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct)
+	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct = false)
 	{
 		$result = array(
 			'error' => '',
@@ -59,6 +60,7 @@ class AuvoRechnungsimportInvoiceValidationService
 			$refInput = trim((string) ($posted['ref_supplier'] ?? ''));
 			$productInput = (int) ($posted['product_input_id'] ?? 0);
 			$createVariant = !empty($posted['create_variant']);
+			$createProduct = !empty($posted['create_product']) && $canCreateNewProduct;
 			$labelInput = trim((string) ($posted['label'] ?? ''));
 			$hasInput = $labelInput !== '' || $refInput !== '' || $qtyInput !== '' || $priceInput !== '' || $vatInput !== '' || $productInput > 0 || $createVariant;
 			if (!$hasInput) continue;
@@ -77,7 +79,11 @@ class AuvoRechnungsimportInvoiceValidationService
 				$result['error'] = 'AuvoRechnungsimportErrManualLine';
 				break;
 			}
-			if ($mode === 'book' && $productInput <= 0 && !($createVariant && $canCreateProduct)) {
+			if ($mode === 'book' && $productInput <= 0 && $createProduct && trim((string) ($posted['new_product_ref'] ?? '')) === '') {
+				$result['error'] = 'AuvoRechnungsimportErrNewProductRef';
+				break;
+			}
+			if ($mode === 'book' && $productInput <= 0 && !($createVariant && $canCreateProduct) && !$createProduct) {
 				$result['error'] = 'AuvoRechnungsimportErrProductRequired';
 				break;
 			}

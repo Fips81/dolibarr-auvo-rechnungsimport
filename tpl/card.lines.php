@@ -180,6 +180,23 @@
 					}
 				}
 			}
+			// No product found: offer to create one (shown when "take over" is chosen and nothing is selected).
+			if (!$isTemplateRow && !empty($canCreateNewProduct) && empty($line['fk_product']) && empty($line['variant_plan'])) {
+				$posted = isset($_POST['new_product_ref_'.$i]);
+				$newRef = $posted ? (string) GETPOST('new_product_ref_'.$i, 'alphanohtml') : (string) ($line['new_product_ref'] ?? ($line['ref_supplier'] ?? ''));
+				$newLabel = $posted ? (string) GETPOST('new_product_label_'.$i, 'restricthtml') : (string) ($line['new_product_label'] ?? ($line['label'] ?? ''));
+				$serviceUnit = in_array((string) ($line['unit_code'] ?? ''), array('HUR', 'DAY', 'MIN', 'WEE', 'MON', 'ANN'), true);
+				$newType = $posted ? GETPOSTINT('new_product_type_'.$i) : (int) ($line['new_product_type'] ?? ($serviceUnit ? 1 : 0));
+				$checked = $posted ? GETPOSTINT('create_product_'.$i) === 1 : !empty($line['create_product']);
+				print '<div class="auvorechnungsimport-new-product">';
+				print '<input type="checkbox" id="create_product_'.$i.'" name="create_product_'.$i.'" value="1" class="auvorechnungsimport-create-product"'.($checked ? ' checked' : '').'>';
+				print ' <label for="create_product_'.$i.'" class="small">'.$langs->trans('AuvoRechnungsimportCreateProduct').'</label>';
+				print '<div class="auvorechnungsimport-new-product-fields">';
+				print '<input type="text" name="new_product_ref_'.$i.'" value="'.dol_escape_htmltag($newRef).'" maxlength="128" class="minwidth100" placeholder="'.dol_escape_htmltag($langs->trans('Ref')).'" title="'.dol_escape_htmltag($langs->trans('Ref')).'">';
+				print '<input type="text" name="new_product_label_'.$i.'" value="'.dol_escape_htmltag($newLabel).'" maxlength="255" class="minwidth150" placeholder="'.dol_escape_htmltag($langs->trans('Label')).'" title="'.dol_escape_htmltag($langs->trans('Label')).'">';
+				print '<select name="new_product_type_'.$i.'" class="flat" title="'.dol_escape_htmltag($langs->trans('Type')).'"><option value="0"'.($newType !== 1 ? ' selected' : '').'>'.$langs->trans('Product').'</option><option value="1"'.($newType === 1 ? ' selected' : '').'>'.$langs->trans('Service').'</option></select>';
+				print '</div></div>';
+			}
 			print '</td>';
 			print '</tr>';
 		}
