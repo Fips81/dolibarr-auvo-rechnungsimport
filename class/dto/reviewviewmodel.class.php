@@ -403,6 +403,7 @@ class AuvoRechnungsimportReviewViewModel
 			'supplier_details' => $ajaxBaseUrl.'supplier-details.php',
 			'identifiers' => $ajaxBaseUrl.'validate-identifiers.php',
 			'invoice_ref' => $ajaxBaseUrl.'invoice-ref.php',
+			'bank_lookup' => $ajaxBaseUrl.'bank-lookup.php',
 		);
 		$this->viewer = array('readable' => false, 'is_xml' => false, 'einvoice' => null, 'file_url' => '', 'detached_url' => '');
 		$path = DOL_DATA_ROOT.'/auvorechnungsimport/'.$import->filepath;

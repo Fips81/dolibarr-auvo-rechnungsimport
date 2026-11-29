@@ -149,6 +149,8 @@ body.auvorechnungsimport-resizing{cursor:col-resize!important;user-select:none!i
 .auvorechnungsimport-product-preview{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .auvorechnungsimport-product-clear{font-size:15px;color:var(--auvo-muted)}
 /* Show inline identifier feedback without reserving space when no validation result is available. */
+.auvorechnungsimport-bank-lookup{background:none;border:0;padding:0 .3em;cursor:pointer;vertical-align:middle}
+.auvorechnungsimport-bank-lookup:disabled{opacity:.5;cursor:wait}
 .auvorechnungsimport-live-validation:empty{display:none}
 .auvorechnungsimport-live-validation{display:block;margin-top:2px;line-height:1.3}
 .auvorechnungsimport-live-validation.is-valid{color:var(--auvo-take-text)}

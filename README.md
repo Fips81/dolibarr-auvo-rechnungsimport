@@ -541,7 +541,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Geändert: `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` steht standardmäßig auf 0;
   die Neuanlage von Lieferanten und Bankkonten muss bewusst eingeschaltet werden.
 - Neu: Die Bankdaten-Abfrage bei `fintechtoolbox.com` ist eine Einstellung
-  (`AUVORECHNUNGSIMPORT_BANK_LOOKUP`), Standard aus.
+  (`AUVORECHNUNGSIMPORT_BANK_LOOKUP`), Standard aus. Ist sie an, gibt es neben dem
+  Banknamen im Prüfformular eine Lupe, die die Abfrage für die eingetragene IBAN
+  von Hand auslöst.
 - Neu: Fehlen bei einem deutschen Lieferanten USt-IdNr. und Steuernummer und liegt
   die Rechnung über 250 € brutto (§ 14 Abs. 4 Nr. 2 UStG; bis 250 € brauchen
   Kleinbetragsrechnungen keine, § 33 UStDV), wird nur die direkte Freigabe

@@ -52,6 +52,11 @@
 		$bankLimitKey = array('iban' => 'bank_iban', 'account_holder' => 'bank_account_holder', 'bic' => 'bank_bic', 'bank_name' => 'bank_name');
 		$bankInputHtml = '<input type="text" name="'.dol_escape_htmltag($postName).'" value="'.dol_escape_htmltag($value).'" class="minwidth200"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, $bankLimitKey[$key]).' data-bank-recognized-field="'.dol_escape_htmltag($key).'">';
 		if ($key === 'iban') $bankInputHtml .= '<span id="auvorechnungsimport-iban-live-status" class="auvorechnungsimport-live-validation" aria-live="polite"></span>';
+		// Manual trigger of the optional online bank-name lookup; only offered when the admin enabled it.
+		if ($key === 'bank_name' && getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) {
+			$bankInputHtml .= ' <button type="button" class="auvorechnungsimport-bank-lookup" data-none="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupNone')).'" title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupButton')).'" aria-label="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupButton')).'">'.img_picto('', 'search').'</button>'
+				.'<span id="auvorechnungsimport-bank-lookup-status" class="auvorechnungsimport-live-validation" aria-live="polite"></span>';
+		}
 		print '<tr class="auvorechnungsimport-bank-review-row" data-compare-row data-compare-field="bank:'.dol_escape_htmltag($key).'"><td class="titlefield">'.$langs->trans($labelKey).'</td><td class="opacitymedium" data-bank-current-field="'.dol_escape_htmltag($key).'">'.dol_escape_htmltag($currentValue).'</td><td>'.$bankInputHtml;
 		$postedBankActions = $reviewView->form['bank_actions'] ?? array();
 		$postedBankAction = array_key_exists($key, $postedBankActions) ? (string) $postedBankActions[$key] : (string) ($bankActionsForForm[$key] ?? '');

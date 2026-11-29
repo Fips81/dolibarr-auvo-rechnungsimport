@@ -143,6 +143,41 @@
 		});
 	}
 
+	// Optional bank-name lookup (only rendered when the admin enabled it): fills the bank name for the IBAN in the form.
+	var bankLookupButton = document.querySelector(".auvorechnungsimport-bank-lookup");
+	if (bankLookupButton && reviewFormContainer && reviewFormContainer.dataset.bankLookupUrl && window.jQuery) {
+		bankLookupButton.addEventListener("click", function () {
+			var form = reviewFormContainer.querySelector("form");
+			var token = form ? form.querySelector('input[name="token"]') : null;
+			var ibanInput = document.querySelector('[name="bank_iban"]');
+			var nameInput = document.querySelector('[name="bank_name"]');
+			var status = document.getElementById("auvorechnungsimport-bank-lookup-status");
+			if (!ibanInput || !nameInput) return;
+			if (status) { status.textContent = ""; status.classList.remove("is-invalid", "is-valid"); }
+			bankLookupButton.disabled = true;
+			jQuery.ajax({
+				url: reviewFormContainer.dataset.bankLookupUrl,
+				method: "POST",
+				dataType: "json",
+				data: { token: token ? token.value : "", bank_iban: ibanInput.value }
+			}).done(function (data) {
+				var found = data && data.bank_name ? String(data.bank_name) : "";
+				if (found) {
+					nameInput.value = found;
+					nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+					nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+				if (status) {
+					status.textContent = found ? "" : (bankLookupButton.dataset.none || "");
+					status.classList.toggle("is-invalid", !found);
+				}
+			}).fail(function (xhr) {
+				if (window.console) console.error("AuVo bank lookup failed", xhr.status, xhr.responseText);
+				if (status) { status.textContent = bankLookupButton.dataset.none || ""; status.classList.add("is-invalid"); }
+			}).always(function () { bankLookupButton.disabled = false; });
+		});
+	}
+
 	// One-click payment terms: pick the dictionary term, then the change handler above lets
 	// Dolibarr compute the due date. A click is an explicit choice, so it overrides a manual date.
 	var quickTermButtons = document.querySelectorAll(".auvorechnungsimport-quick-term");
