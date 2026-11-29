@@ -101,8 +101,9 @@ if ($action == 'createinvoice' && $user->hasRight('auvorechnungsimport', 'import
 	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) {
 		accessforbidden('CSRF');
 	}
-	$fkSoc = GETPOSTINT('fk_soc');
-	if (empty($fkSoc) && GETPOSTINT('create_supplier') && $canCreateBank && !empty($extracted['supplier']['name'])) {
+	// select_company() posts -1 for "no selection" (issue #6).
+	$fkSoc = max(0, GETPOSTINT('fk_soc'));
+	if ($fkSoc <= 0 && GETPOSTINT('create_supplier') && $canCreateBank && !empty($extracted['supplier']['name'])) {
 		// New supplier from the seller data of the e-invoice. Kept even if the
 		// invoice below fails - a second try then finds it.
 		$supplierErrors = array();
@@ -143,7 +144,7 @@ if ($action == 'createinvoice' && $user->hasRight('auvorechnungsimport', 'import
 	}
 	if ($creditNoteError !== '') {
 		setEventMessages($langs->trans($creditNoteError), null, 'errors');
-	} elseif (empty($fkSoc)) {
+	} elseif ($fkSoc <= 0) {
 		setEventMessages($langs->trans('AuvoRechnungsimportErrNoSupplier'), null, 'errors');
 	} elseif ($existingInvoice) {
 		// Dolibarr allows each supplier invoice number only once per supplier.

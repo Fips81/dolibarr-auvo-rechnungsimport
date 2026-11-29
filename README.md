@@ -323,6 +323,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Fix: Mit „Lieferant anlegen“ ohne ausgewählten Lieferanten wurde die Rechnung
+  mit Lieferant -1 angelegt und von der Datenbank abgelehnt; jetzt wird der
+  Lieferant angelegt bzw. „Bitte einen Lieferanten auswählen“ gemeldet (#6).
 - Neu: Kopfdaten aus der E-Rechnung werden in die Lieferantenrechnung übernommen
   (Fälligkeit, Zahlungsart, Zahlungsbedingung, Referenzen und Leistungszeitraum
   als Notiz); IBAN optional als Bankkonto des Lieferanten.
