@@ -526,3 +526,4 @@ AuvoRechnungsimportSellerContactNoRight=No permission to create contacts
 AuvoRechnungsimportContactLinked=Contact %s added to the invoice.
 AuvoRechnungsimportContactUpdateFailed=Contact %s could not be completed.
 AuvoRechnungsimportContactCreateFailed=Contact %s could not be created.
+AuvoRechnungsimportSupplierCodeHelp=new supplier only; prefilled with the own customer number at the supplier

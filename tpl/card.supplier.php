@@ -65,6 +65,14 @@
 			print '</td><td><select name="'.dol_escape_htmltag($actionName).'" data-compare-action'.($hideAction ? ' hidden' : '').($hasExplicitAction ? ' data-user-selected="1"' : '').($hasConflict ? ' data-requires-choice="1"' : '').'><option value=""'.($fieldAction === '' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportChooseAction').'</option><option value="take"'.($fieldAction === 'take' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportTakeOnCreate').'</option><option value="skip"'.($fieldAction === 'skip' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportKeepBlank').'</option></select>';
 			print '</td></tr>';
 		}
+		// Supplier code (Lieferantennummer) for a new supplier: prefilled with our customer number
+		// at the supplier (BT-46 or "Kunden-Nr." in the text); required when the numbering
+		// module does not generate codes and MAIN_COMPANY_CODE_ALWAYS_REQUIRED is set.
+		if ($supplierModeForForm !== 'existing') {
+			$codeValue = isset($_POST['supplier_code']) ? (string) GETPOST('supplier_code', 'alphanohtml') : (string) ($newSupplier['code'] ?? '');
+			print '<tr id="auvorechnungsimport-supplier-code-row"><td class="titlefield">'.$langs->trans('SupplierCode').(getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED') ? ' *' : '').'</td><td class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportSupplierCodeHelp').'</td>';
+			print '<td><input type="text" name="supplier_code" value="'.dol_escape_htmltag($codeValue).'" class="minwidth200" maxlength="24"></td><td></td></tr>';
+		}
 		print '</table></div></td></tr>';
 	// Seller contact of the e-invoice (BG-6): the person who wrote it, kept as a contact
 	// of the supplier instead of overwriting the company's e-mail and phone.

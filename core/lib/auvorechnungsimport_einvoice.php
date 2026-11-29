@@ -636,6 +636,9 @@ function auvorechnungsimport_einvoice_to_fields($inv)
 		'supplier_tax_id' => (string) ($seller['tax_id'] ?? ''),
 		'supplier' => auvorechnungsimport_seller_details($seller),
 		'supplier_contact' => auvorechnungsimport_seller_contact($seller),
+		// BT-46: the seller's identifier for the buyer, i.e. our customer number at the
+		// supplier - a good supplier code (Lieferantennummer) for a new supplier.
+		'customer_number' => auvorechnungsimport_buyer_customer_number($inv['buyer'] ?? null),
 		'invoice_ref' => $inv['document']['id'],
 		'invoice_date' => $inv['document']['issue_date'] !== '' ? $inv['document']['issue_date'] : null,
 		'due_date' => $inv['document']['due_date'],
@@ -785,6 +788,21 @@ function auvorechnungsimport_header_note($fields, $labels)
 		$out[] = $labels['terms'].': '.str_replace("\n", ' / ', trim($fields['payment_terms']));
 	}
 	return implode("\n", $out);
+}
+
+/**
+ * Our customer number at the seller: the first buyer identifier without scheme (BT-46).
+ * Identifiers with a scheme (GLN 0088, Leitweg 0204 ...) are registry ids, not customer numbers.
+ *
+ * @param ?array<string,mixed> $buyer Buyer as parsed
+ * @return string
+ */
+function auvorechnungsimport_buyer_customer_number($buyer)
+{
+	foreach ((array) ($buyer['ids'] ?? array()) as $id) {
+		if (trim((string) ($id['scheme'] ?? '')) === '' && trim((string) ($id['id'] ?? '')) !== '') return trim((string) $id['id']);
+	}
+	return '';
 }
 
 /**

@@ -62,6 +62,10 @@ check(parse("Rechnungsnummer: 1234 5678 9012\n")['invoice_ref'] === '1234 5678 9
 check(parse("Rechnungs-Nr. RE 2026 0042\n")['invoice_ref'] === 'RE 2026 0042', 'short letter prefix with groups is kept');
 check(parse("Rechnungsnr. vom 12.11.2026\n")['invoice_ref'] === '', 'a date after "vom" is not a number');
 check(parse("Rechnung\u{00A0}2.607.739\n")['invoice_ref'] === '2.607.739', 'no-break space between words counts as a space');
+check(parse("Beleg-Nr. 115-IN01201597\nKunden-Nr.:     11143377\n")['customer_number'] === '11143377', 'customer number after "Kunden-Nr.:"');
+check(parse("Kundennummer                      1.670\n")['customer_number'] === '1.670', 'customer number after "Kundennummer"');
+check(parse("Kundennr 108377 Rechnungsnr 381214R\n")['customer_number'] === '108377', 'customer number without punctuation');
+check(parse("Kundenservice: Mo-Fr\n")['customer_number'] === '', 'no number after "Kundenservice"');
 
 // Gross total labelled "Bruttosumme"
 check(abs((float) parse("Nettosumme 48,00\nBruttosumme 48,00\n")['amount_ttc'] - 48.0) < 0.005, 'Bruttosumme is the gross total');

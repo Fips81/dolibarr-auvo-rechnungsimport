@@ -302,6 +302,7 @@ function auvorechnungsimport_parse_fields($text)
 		'iban' => '',
 		'bic' => '',
 		'invoice_ref' => '',
+		'customer_number' => '',
 		'invoice_date' => null,
 		'due_date' => '',
 		'payment_means_hint' => '',
@@ -360,6 +361,11 @@ function auvorechnungsimport_parse_fields($text)
 	if ($result['invoice_ref'] === '' && preg_match('/^[ \t]*(?:Rechnung|Gutschrift|Invoice|Facture)[ \t]+([A-Za-z0-9][A-Za-z0-9.\-\/]*[0-9][A-Za-z0-9.\-\/]*)[ \t]*-?[ \t]*$/imu', $text, $m)
 		&& strlen($m[1]) >= 4 && !preg_match('/^(?:19|20)\d{2}$/', $m[1])) {
 		$result['invoice_ref'] = $m[1];
+	}
+
+	// Our customer number at the supplier ("Kunden-Nr.: 11143377"), the supplier code of a new supplier.
+	if (preg_match('/(?:Kunden[ \t]*-?(?:nummer|nr\.?)|Kd\.?[ \t]*-?Nr\.?|Customer[ \t]*(?:No\.?|Number))[ \t]*[:.]?[ \t]*([A-Za-z0-9][A-Za-z0-9.\-\/]*[0-9][A-Za-z0-9.\-\/]*)/iu', $text, $m)) {
+		$result['customer_number'] = trim($m[1], " \t.");
 	}
 
 	// Date: dd.mm.yyyy, dd/mm/yyyy, or yyyy-mm-dd - take the first plausible one.
@@ -605,7 +611,7 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 					$fields['supplier_name'] = $layoutFields['supplier_name'];
 				}
 			}
-			foreach (array('supplier_vat', 'supplier_tax_id', 'iban', 'supplier_iban', 'supplier_email', 'supplier_phone', 'supplier_country', 'invoice_ref', 'invoice_date', 'due_date', 'payment_means_hint', 'amount_ttc', 'amount_ht', 'currency') as $key) {
+			foreach (array('supplier_vat', 'supplier_tax_id', 'iban', 'supplier_iban', 'supplier_email', 'supplier_phone', 'supplier_country', 'invoice_ref', 'customer_number', 'invoice_date', 'due_date', 'payment_means_hint', 'amount_ttc', 'amount_ht', 'currency') as $key) {
 				$preferLayoutInvoiceRef = $key === 'invoice_ref'
 					&& strlen(preg_replace('/\D/', '', (string) ($layoutFields[$key] ?? ''))) > strlen(preg_replace('/\D/', '', (string) ($fields[$key] ?? '')));
 				$preferLayoutInvoiceDate = $key === 'invoice_date' && !empty($layoutFields[$key]);
@@ -3089,7 +3095,8 @@ function auvorechnungsimport_create_supplier($db, $user, $details, &$errors, $ma
 	$soc->name = $details['name'];
 	$soc->client = 0;
 	$soc->fournisseur = 1;
-	$soc->code_fournisseur = -1;
+	// The entered supplier code; -1 lets Dolibarr's numbering module generate one (where it can).
+	$soc->code_fournisseur = trim((string) ($details['code'] ?? '')) !== '' ? dol_trunc(trim((string) $details['code']), 24, 'right', 'UTF-8', 1) : -1;
 	$soc->address = $details['address'];
 	$soc->zip = $details['zip'];
 	$soc->town = $details['town'];
@@ -3233,6 +3240,8 @@ function auvorechnungsimport_supplier_details_from_fields($extracted)
 		'bic' => strtoupper(trim((string) ($extracted['supplier_bic'] ?? $bank['bic'] ?? $extracted['bic'] ?? ''))),
 		'account_name' => trim((string) ($extracted['supplier_account_holder'] ?? $bank['account_holder'] ?? $extracted['account_name'] ?? '')),
 		'bank_name' => trim((string) ($bank['bank_name'] ?? '')),
+		// Supplier code for a new supplier: as entered on the review, else our customer number.
+		'code' => trim((string) ($extracted['supplier_code'] ?? $extracted['customer_number'] ?? '')),
 	);
 }
 

@@ -562,6 +562,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Fix: Neuanlage eines Lieferanten scheiterte mit „Lieferantennummer notwendig“,
+  wenn Dolibarr eine Lieferantennummer verlangt, aber keine automatisch vergibt.
+  Die Prüfseite hat dafür ein Feld „Lieferantennummer“, vorbelegt mit der eigenen
+  Kundennummer beim Lieferanten (E-Rechnung BT-46, sonst „Kunden-Nr.“ im Text).
 - Neu: Ansprechpartner der E-Rechnung (BG-6: Name, Telefon, E-Mail) werden mit
   den Kontakten des Lieferanten abgeglichen oder dort angelegt und an der
   Lieferantenrechnung als Rechnungskontakt eingetragen. Sie überschreiben nicht

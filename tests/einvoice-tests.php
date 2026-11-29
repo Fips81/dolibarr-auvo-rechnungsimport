@@ -256,6 +256,10 @@ eq('rechnung@x.example', $only['email'], 'company e-mail = BT-34');
 eq('', $only['phone'], 'company phone stays empty');
 eq(array('name' => 'Orth', 'email' => 'orth@x.example', 'phone' => '0651-1'), auvorechnungsimport_seller_contact(array('contact' => array('name' => 'Orth', 'email' => 'orth@x.example', 'phone' => '0651-1'))), 'contact BT-41/42/43');
 eq('', auvorechnungsimport_seller_details(array('endpoint' => array('scheme' => '0204', 'id' => '991-1')))['email'], 'a Leitweg-ID is no e-mail');
+// BT-46: our customer number at the seller, used as supplier code; ids with a scheme are registry ids.
+eq('108377', auvorechnungsimport_buyer_customer_number(array('ids' => array(array('id' => '4000001987650', 'scheme' => '0088'), array('id' => '108377', 'scheme' => '')))), 'customer number = buyer id without scheme');
+eq('', auvorechnungsimport_buyer_customer_number(array('ids' => array(array('id' => '4000001987650', 'scheme' => '0088')))), 'a GLN is no customer number');
+eq('', auvorechnungsimport_buyer_customer_number(null), 'no buyer, no customer number');
 eq('', auvorechnungsimport_seller_details(array())['name'], 'no seller gives empty details');
 
 // Credit note: reference to the invoice it corrects (BT-25) reaches the review fields

@@ -203,6 +203,8 @@ if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_valida
 	// Older imports predate separate detected-value fields; capture the original before review edits overwrite them.
 	if (!array_key_exists('supplier_name_detected', $extracted)) $extracted['supplier_name_detected'] = (string) ($extracted['supplier_name'] ?? '');
 	if (!array_key_exists('supplier_vat_detected', $extracted)) $extracted['supplier_vat_detected'] = (string) ($extracted['supplier_vat'] ?? '');
+	// Supplier code of a new supplier (often our customer number at the supplier).
+	if (GETPOSTISSET('supplier_code')) $extracted['supplier_code'] = trim((string) GETPOST('supplier_code', 'alphanohtml'));
 	$extracted['supplier'] = $saveDetails;
 	$extracted['supplier_name'] = $saveDetails['name'];
 	$extracted['supplier_vat'] = $saveDetails['vat'];
@@ -348,6 +350,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$lineInputError = 'AuvoRechnungsimportErrValidateNoLines';
 	}
 	$supplierCreateDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
+	if (GETPOSTISSET('supplier_code')) $supplierCreateDetails['code'] = trim((string) GETPOST('supplier_code', 'alphanohtml'));
 	// German rule: above the small-amount limit the invoice must show a VAT ID or tax number. Blocks only direct validation.
 	$taxIdMissing = ($checkGermanTaxId || $requireGermanTaxId) && auvorechnungsimport_german_tax_id_missing(
 		$supplierCreateDetails['country'] ?? '',

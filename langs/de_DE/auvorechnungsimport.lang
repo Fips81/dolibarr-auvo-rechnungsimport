@@ -526,3 +526,4 @@ AuvoRechnungsimportSellerContactNoRight=Kein Recht, Kontakte anzulegen
 AuvoRechnungsimportContactLinked=Ansprechpartner %s an der Rechnung eingetragen.
 AuvoRechnungsimportContactUpdateFailed=Kontakt %s konnte nicht ergänzt werden.
 AuvoRechnungsimportContactCreateFailed=Kontakt %s konnte nicht angelegt werden.
+AuvoRechnungsimportSupplierCodeHelp=nur bei Neuanlage; vorbelegt mit der eigenen Kundennummer beim Lieferanten
