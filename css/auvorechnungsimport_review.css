@@ -36,6 +36,18 @@ body.auvorechnungsimport-menu-hidden #id-right{display:block!important;width:100
 #auvorechnungsimport-menu-toggle.is-pinned{color:var(--auvo-take-text);background:var(--auvo-take-bg)}
 body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek #id-left{display:block!important;position:fixed;z-index:1199;left:0;top:50px;bottom:0;width:260px!important;min-width:260px!important;max-width:min(360px,80vw)!important;overflow:auto;background:var(--auvo-surface);box-shadow:2px 0 8px var(--auvo-shadow)}
 body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek #id-right{margin-left:260px}
+/* AuVo FreshUI (side layout, html.fu-layout, from 1001px): the side menu is the
+   card .side-nav around #id-left, and #id-container keeps room for it. Hide the
+   whole card instead, let the content take the room like FreshUI's own collapse,
+   and float the card over the content while peeking. */
+@media (min-width:1001px){
+html.fu-layout body.auvorechnungsimport-menu-hidden .side-nav{display:none!important}
+html.fu-layout body.auvorechnungsimport-menu-hidden #id-container{margin-left:calc(var(--fu-gap) * 2 + var(--fu-rail-w) + 8px)!important}
+html.fu-layout body.auvorechnungsimport-menu-hidden #id-right{margin-left:0!important}
+html.fu-layout body.auvorechnungsimport-menu-hidden #id-left{display:block!important;position:static;width:auto!important;min-width:0!important;max-width:none!important;box-shadow:none;background:transparent}
+html.fu-layout body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek .side-nav{display:block!important;z-index:1199}
+html.fu-layout body.auvorechnungsimport-menu-hidden:not(.auvorechnungsimport-menu-peek) #auvorechnungsimport-menu-toggle{left:calc(var(--fu-gap) * 2 + var(--fu-rail-w))!important}
+}
 /* Always the full width of its container, without extra margin or padding. */
 #auvorechnungsimport-review-shell{width:100%;max-width:none;margin:0;padding:0;box-sizing:border-box}
 /* Expanded: reach past the .fiche container by its own margin and padding (measured by the script,
