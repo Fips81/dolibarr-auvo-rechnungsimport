@@ -336,6 +336,19 @@ einmal):
   Einstellungen → Geplante Jobs*; das Dolibarr-Skript
   `scripts/cron/cron_run_jobs.php` unter Linux per Crontab, unter Windows per
   Aufgabenplanung regelmäßig aufrufen).
+- **Erinnerung zu offenen Importen** (E-Mail): Ein weiterer geplanter Job
+  („Rechnungsimport: Erinnerung zu offenen Importen“, täglich) sendet **eine** Mail
+  mit den Importen, die noch auf jemanden warten (in Warteschlange, zu prüfen,
+  bereit zum Anlegen, Spam-Prüfung, Auswertung fehlgeschlagen). Ein Import wird nach
+  `AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS` Tagen (Standard 2) genannt, danach nach
+  der doppelten, vierfachen Zeit usw. (höchstens 2^8), damit ein vergessener Import
+  das Postfach nicht füllt. Empfänger ist `AUVORECHNUNGSIMPORT_REMINDER_EMAIL`
+  (eine oder mehrere Adressen, durch Komma getrennt); **leer heißt: es wird keine
+  Mail gesendet** (Standard). Absender ist `MAIN_MAIL_EMAIL_FROM` aus Dolibarrs
+  Mail-Einstellungen, versendet wird mit Dolibarrs `CMailFile`. In den
+  Einstellungen des Moduls gibt es einen Knopf „Test-Mail senden“: er schickt sofort
+  eine Mail mit allem, was gerade offen ist, und zählt nichts mit. Die Zähler
+  (`reminder_count`, `last_reminder`) liegen in zwei neuen Spalten der Importtabelle.
 - **Durchgehen**: Filter „Zu prüfen“, Button „Prüfen starten“, auf der Karte
   „Nächste prüfen“ und nach dem Anlegen ein Link zur nächsten Rechnung.
   „Erneut erkennen“ läuft ebenfalls im Hintergrund.
@@ -478,6 +491,8 @@ Fehlercode, wenn eine Prüfung scheitert):
   strukturierten E-Rechnungen und Lieferantenzuordnung über USt-ID/Steuernummer.
 - `php tests/tax-id-check-tests.php` (CI): Regel „deutscher Lieferant ohne
   USt-IdNr./Steuernummer über 250 € brutto“.
+- `php tests/reminder-tests.php` (CI): Empfängerliste, wachsende Erinnerungsabstände
+  und der Aufbau der Mail (mit Platzhaltern für die Dolibarr-Funktionen).
 - `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
   Steuernummer, Name; bei E-Rechnungen entscheiden die Kennungen).
 - `php tests/text-recognition-tests.php`: Kopfdaten-Erkennung im PDF-Text
@@ -537,6 +552,11 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Neu: Erinnerung zu offenen Importen per E-Mail (täglicher geplanter Job, eine Mail
+  mit allen, die an der Reihe sind; wachsende Abstände; Empfänger in den
+  Einstellungen, leer = aus; Knopf „Test-Mail senden“). Nach dem Update das Modul
+  einmal deaktivieren und aktivieren, damit die zwei neuen Spalten und der Job angelegt
+  werden.
 - Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
   bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
   bestehende Nutzer.

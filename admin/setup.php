@@ -25,6 +25,7 @@ if (!$res) {
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once __DIR__.'/../class/importedinvoice.class.php';
+require_once __DIR__.'/../class/service/reminderdigest.service.php';
 
 $langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'admin'));
 
@@ -90,7 +91,31 @@ if ($action == 'update') {
 	}
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_SPAM_HEADER', $spamHeader, 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_SPAM_VALUE', $spamValue, 'chaine', 0, '', $conf->entity);
+	// Reminder digest: recipients (invalid addresses are dropped) and the period in days.
+	$reminderInput = GETPOST('AUVORECHNUNGSIMPORT_REMINDER_EMAIL', 'alphanohtml');
+	$reminderRecipients = auvorechnungsimport_reminder_parse_recipients($reminderInput, function ($address) { return isValidEmail($address); });
+	if (trim($reminderInput) !== '' && count($reminderRecipients) < count(auvorechnungsimport_reminder_parse_recipients($reminderInput, function ($address) { return true; }))) {
+		setEventMessages($langs->trans('AuvoRechnungsimportReminderEmailInvalid'), null, 'warnings');
+	}
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_EMAIL', implode(', ', $reminderRecipients), 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', min(365, max(1, GETPOSTINT('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS'))), 'chaine', 0, '', $conf->entity);
 	setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
+	header('Location: '.$_SERVER['PHP_SELF']);
+	exit;
+}
+
+if ($action == 'testreminder') {
+	// Sends the digest of everything that waits now, to the configured recipients; counts nothing.
+	if ($_SERVER['REQUEST_METHOD'] !== 'POST') accessforbidden('POST required for state-changing action');
+	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
+	$testResult = AuvoRechnungsimportReminderService::run($db, $langs, true);
+	if ($testResult['state'] === 'sent') {
+		setEventMessages($langs->transnoentities('AuvoRechnungsimportReminderTestSent', dol_escape_htmltag($testResult['detail']), (int) $testResult['sent']), null, 'mesgs');
+	} elseif ($testResult['state'] === 'disabled') {
+		setEventMessages($langs->trans('AuvoRechnungsimportReminderTestNoRecipient'), null, 'warnings');
+	} else {
+		setEventMessages($langs->transnoentities('AuvoRechnungsimportReminderTestFailed', dol_escape_htmltag($testResult['detail'])), null, 'errors');
+	}
 	header('Location: '.$_SERVER['PHP_SELF']);
 	exit;
 }
@@ -194,8 +219,21 @@ print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_HEADER" class="minwidth
 print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_VALUE" class="minwidth150" value="'.dol_escape_htmltag(getDolGlobalString('AUVORECHNUNGSIMPORT_SPAM_VALUE')).'" placeholder="true">';
 print '</td></tr>';
 
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportReminderEmail').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderEmailHelp').'</span></td><td>';
+print '<input type="text" name="AUVORECHNUNGSIMPORT_REMINDER_EMAIL" class="minwidth300" value="'.dol_escape_htmltag(getDolGlobalString('AUVORECHNUNGSIMPORT_REMINDER_EMAIL')).'">';
+print '</td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportReminderPeriod').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderPeriodHelp').'</span></td><td>';
+print '<input type="number" min="1" max="365" name="AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS" class="width50" value="'.max(1, getDolGlobalInt('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 2)).'">';
+print '</td></tr>';
+
 print '</table></div>';
 print '<div class="center marginbottomonly"><input type="submit" class="button" value="'.$langs->trans('Save').'"></div>';
+print '</form>';
+
+// Test mail: its own small form, so it does not save the settings above.
+print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" class="center marginbottomonly">';
+print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="testreminder">';
+print '<input type="submit" class="button" value="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReminderTestButton')).'"> <span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderTestHelp').'</span>';
 print '</form>';
 $adminJsPath = __DIR__.'/../js/auvorechnungsimport_admin.js';
 $adminJsVersion = is_file($adminJsPath) ? filemtime($adminJsPath) : 1;

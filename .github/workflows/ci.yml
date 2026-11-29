@@ -35,5 +35,8 @@ jobs:
       - name: Structured e-invoice field lock tests
         run: php tests/structured-lock-tests.php
 
+      - name: Reminder digest tests
+        run: php tests/reminder-tests.php
+
       - name: German tax ID rule tests
         run: php tests/tax-id-check-tests.php
