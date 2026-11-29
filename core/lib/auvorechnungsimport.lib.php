@@ -343,9 +343,12 @@ function auvorechnungsimport_parse_fields($text)
 	}
 
 	// Invoice number: look for a label followed by a token.
-	// Some issuers (e.g. Telekom) group invoice numbers with spaces. Keep the
-	// complete label value instead of mistaking its first group for the ref.
-	if (preg_match('/(?:Rechnung(?:s)?[ \t]*-?Nr\.?|Rechnungsnummer|Beleg(?:s)?[ \t]*-?Nr\.?|Belegnummer|Invoice\s*No\.?|Facture\s*n[°o]\.?|N[°o]\s*de\s*facture)[ \t]*[:.]?[ \t]*([A-Za-z0-9][A-Za-z0-9.\-\/]*(?:[ \t]+[A-Za-z0-9][A-Za-z0-9.\-\/]*){0,4})/iu', $text, $m)) {
+	// The value needs a digit, so a label inside running text ("unter Angabe der
+	// Rechnungsnummer innerhalb von 10 Tagen") is not taken. Some issuers (e.g.
+	// Telekom) group the number with spaces: further groups are taken only when they
+	// are digits, so "115-IN01201597 vom 27.11.2026 Seite 2" stops after the number.
+	// A short letter prefix ("RE 2026 0042") is allowed, but not a word like "vom".
+	if (preg_match('/(?:Rechnung(?:s)?[ \t]*-?Nr\.?|Rechnungsnummer|Beleg(?:s)?[ \t]*-?Nr\.?|Belegnummer|Invoice\s*No\.?|Facture\s*n[°o]\.?|N[°o]\s*de\s*facture)[ \t]*[:.]?[ \t]*((?:(?!(?:vom|von|der|des|dem|am|und|zur|date|du)\b)[A-Za-z]{1,5}[ \t]+)?[A-Za-z0-9][A-Za-z0-9.\-\/]*[0-9][A-Za-z0-9.\-\/]*(?:[ \t]+[0-9]{2,}(?![.\/]\d)){0,4})/iu', $text, $m)) {
 		$result['invoice_ref'] = trim($m[1]);
 	}
 	// Invoice number as the document title ("Rechnung RE2026-0042") without a label such as "Nr.": the line may hold

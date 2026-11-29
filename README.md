@@ -562,6 +562,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Fix: Rechnungsnummer aus PDF-Text: Ein Label im Fließtext („unter Angabe der
+  Rechnungsnummer innerhalb von 10 Tagen“) wurde als Nummer gelesen, und nach der
+  Nummer folgende Angaben („vom 27.11.2026 Seite 2“) wurden angehängt.
 - Fix: E-Rechnungs-Positionen mit Menge 0 und Preis 0 (etwa „Lieferschein … vom …“)
   galten als fehlende Menge (BT-129) und sperrten die Rechnung. Sie gelten jetzt
   als Infozeile und sind auf „Überspringen“ vorbelegt.

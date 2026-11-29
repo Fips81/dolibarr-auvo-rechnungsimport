@@ -55,6 +55,12 @@ check(parse("Rechnung 2026\n")['invoice_ref'] === '', 'a bare year is not a numb
 check(parse("Rechnung 12\n")['invoice_ref'] === '', 'too short to be a number');
 check(parse("Rechnung (PROV238) -\n")['invoice_ref'] === '', 'a draft reference in parentheses is not taken');
 check(parse("Rechnung RE2026-0042 vom 23.11.2026\n")['invoice_ref'] === '', 'a title line with more text is left alone');
+// Label in running text: "Rechnungsnummer innerhalb von 10" is no number; the title line is used instead.
+check(parse("Rechnungsnummer\nRechnung 2.607.739\nWir bitten Sie, den Rechnungsbetrag unter Angabe der Rechnungsnummer innerhalb von 10 \nTagen zu überweisen.\n")['invoice_ref'] === '2.607.739', 'label in running text is skipped, title number taken');
+check(parse("Rechnung Beleg-Nr.: 115-IN01201597 vom 27.11.2026\tSeite 2 von 2\n")['invoice_ref'] === '115-IN01201597', 'number stops before "vom <date>" and page info');
+check(parse("Rechnungsnummer: 1234 5678 9012\n")['invoice_ref'] === '1234 5678 9012', 'number grouped by spaces is kept');
+check(parse("Rechnungs-Nr. RE 2026 0042\n")['invoice_ref'] === 'RE 2026 0042', 'short letter prefix with groups is kept');
+check(parse("Rechnungsnr. vom 12.11.2026\n")['invoice_ref'] === '', 'a date after "vom" is not a number');
 
 // Gross total labelled "Bruttosumme"
 check(abs((float) parse("Nettosumme 48,00\nBruttosumme 48,00\n")['amount_ttc'] - 48.0) < 0.005, 'Bruttosumme is the gross total');
