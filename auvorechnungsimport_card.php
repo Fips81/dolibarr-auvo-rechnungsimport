@@ -911,9 +911,8 @@ if (!empty($showReviewEditor)) {
 	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked;
 	$structuredBlocksSave = $structuredSelfBlocked || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
 	if (!$structuredBlocksSave) print '<button type="submit" name="action" value="savereview" class="button auvorechnungsimport-save-review">'.$langs->trans('AuvoRechnungsimportSaveReview').'</button>';
-	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) print '<button type="submit" name="action" id="auvorechnungsimport-create-invoice" value="createinvoice" class="button auvorechnungsimport-create-invoice">'.$langs->trans('AuvoRechnungsimportCreateInvoiceBtn').'</button>';
-	if ($allowValidateInvoiceButton && $canValidateSupplierInvoice && empty($extracted['is_credit_note']) && !$structuredBlocksCreate) {
-		// Keep the modal's translated labels together as one safely encoded payload instead of many data attributes.
+	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) {
+		// Keep the dialog's translated labels together as one safely encoded payload (shared by the draft and the validate button).
 		$releaseConfirm = array(
 			'confirmTitle' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmTitle'),
 			'confirmCurrency' => $extracted['currency'] ?? 'EUR',
@@ -936,6 +935,9 @@ if (!empty($showReviewEditor)) {
 			'confirmPriceUpdate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmPriceUpdate'),
 			'confirmOrder' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmOrder'),
 			'confirmInvoiceValidate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceValidate'),
+			'confirmTitleDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmTitleDraft'),
+			'confirmInvoiceDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceDraft'),
+			'confirmWarnings' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmWarnings'),
 			'confirmCancel' => $langs->transnoentitiesnoconv('Cancel'),
 			'confirmColumnField' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnField'),
 			'confirmColumnOld' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnOld'),
@@ -943,6 +945,9 @@ if (!empty($showReviewEditor)) {
 			'confirmContinue' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmContinue'),
 		);
 		$releaseConfirmJson = json_encode($releaseConfirm, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
+	}
+	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) print '<button type="submit" name="action" id="auvorechnungsimport-create-invoice" value="createinvoice" class="button auvorechnungsimport-create-invoice" data-confirm="'.dol_escape_htmltag($releaseConfirmJson).'">'.$langs->trans('AuvoRechnungsimportCreateInvoiceBtn').'</button>';
+	if ($allowValidateInvoiceButton && $canValidateSupplierInvoice && empty($extracted['is_credit_note']) && !$structuredBlocksCreate) {
 		print ' <button type="submit" name="action" id="auvorechnungsimport-create-invoice-validate" value="createinvoice_validate" class="butAction button auvorechnungsimport-validate-invoice"'
 			.' data-confirm="'.dol_escape_htmltag($releaseConfirmJson).'">'
 			.$langs->trans('AuvoRechnungsimportCreateInvoiceAndValidateBtn').'</button>';

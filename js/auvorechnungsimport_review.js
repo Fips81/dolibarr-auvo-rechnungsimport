@@ -847,6 +847,8 @@
 	var dateLabel = feedback.dataset.fieldDate || "Date";
 	var germanTaxIdRequired = feedback.dataset.germanTaxIdRequired || "German suppliers should have a VAT ID or a tax number.";
 	var germanTaxCheck = feedback.dataset.germanTaxCheck !== "0";
+	// Warnings shown in the confirmation dialog; refreshed on every recalculation.
+	var reviewWarnings = [];
 	var germanTaxRequire = feedback.dataset.germanTaxRequire === "1";
 	var germanTaxIdLabel = feedback.dataset.fieldTaxId || "VAT ID or tax number";
 	var germanTaxDraftBlocked = feedback.dataset.germanTaxDraftBlocked || "Creating is not possible: the supplier's VAT ID or tax number is missing.";
@@ -1147,6 +1149,7 @@
 			return !select.value && (!isBankRow || (bankModeSelection && bankModeSelection.value !== "skip"));
 		});
 		if (unresolvedChoice) { missing.push(conflictChoiceRequiredText); valid = false; }
+		reviewWarnings = germanTaxIdWarned && !germanTaxRequire ? [germanTaxIdRequired] : [];
 		if (requiredFields) {
 			var requirements = [];
 			if (missing.length) requirements.push(missingFieldsText.replace("__FIELDS__", missing.join(", ")));
@@ -1318,9 +1321,9 @@
 		onFieldChange(input, validateIdentifiers);
 	});
 	validateIdentifiers();
-	var validateInvoiceButton = document.getElementById("auvorechnungsimport-create-invoice-validate");
-	if (validateInvoiceButton) {
-		// Show the exact invoice and side effects for confirmation before invoking Core validation.
+	// Summary dialog before creating: for the draft button and for the validate (orange) button.
+	function setupConfirmation(validateInvoiceButton, isValidate) {
+		// Show the exact invoice and side effects for confirmation before creating or invoking Core validation.
 		var confirmationText = {};
 		try { confirmationText = JSON.parse(validateInvoiceButton.dataset.confirm || "{}"); } catch (error) { confirmationText = {}; }
 		var skipReleaseConfirmation = false;
@@ -1433,10 +1436,10 @@
 			}
 			var updatePrice = form.querySelector('input[name="update_buyprice"]');
 			if (updatePrice && updatePrice.checked) effects.push(data.confirmPriceUpdate);
-			effects.push(data.confirmInvoiceValidate);
+			effects.push(isValidate ? data.confirmInvoiceValidate : data.confirmInvoiceDraft);
 			var createOrder = form.querySelector('input[name="create_order"]');
 			if (createOrder && createOrder.checked) effects.push(data.confirmOrder);
-			return { rows: rows, effects: effects, intro: data.confirmIntro, effectsLabel: data.confirmEffects,
+			return { rows: rows, effects: effects, warnings: reviewWarnings.slice(), warningsLabel: data.confirmWarnings, intro: data.confirmIntro, effectsLabel: data.confirmEffects,
 				columns: { field: data.confirmColumnField || "", old: data.confirmColumnOld || "", current: data.confirmColumnNew || "" } };
 		}
 		function confirmRelease() {
@@ -1445,6 +1448,7 @@
 			var lines = summary.rows.map(function (row) { return row[0] + ": " + row[1]; }).join("\n");
 			var effectText = function (effect) { return typeof effect === "string" ? effect : effect.text + (effect.items || []).map(function (item) { return "\n   - " + item.label + ": " + (item.oldValue || "—") + " → " + (item.newValue || "—"); }).join(""); };
 			var effects = summary.effects.map(effectText).join("\n• ");
+			if (summary.warnings.length) effects += "\n\n" + summary.warningsLabel + ":\n• " + summary.warnings.join("\n• ");
 			if (!window.jQuery || !jQuery.fn.dialog) {
 				if (window.confirm(summary.intro + "\n\n" + lines + "\n\n" + summary.effectsLabel + ":\n• " + effects)) {
 					submitInvoiceValidation();
@@ -1503,10 +1507,23 @@
 				effectsList.appendChild(item);
 			});
 			content.appendChild(effectsList);
+			if (summary.warnings.length) {
+				var warningBox = document.createElement("div");
+				warningBox.className = "warning";
+				var warningTitle = document.createElement("strong");
+				warningTitle.textContent = summary.warningsLabel;
+				warningBox.appendChild(warningTitle);
+				summary.warnings.forEach(function (text) {
+					var line = document.createElement("div");
+					line.textContent = text;
+					warningBox.appendChild(line);
+				});
+				content.appendChild(warningBox);
+			}
 			dialogPending = true;
 			jQuery(content).dialog({
 				modal: true,
-				title: confirmationText.confirmTitle,
+				title: isValidate ? confirmationText.confirmTitle : (confirmationText.confirmTitleDraft || confirmationText.confirmTitle),
 				dialogClass: "auvorechnungsimport-release-dialog",
 				width: Math.min(920, Math.max(320, window.innerWidth - 40)),
 				// Keep it inside the window: the content scrolls instead of the whole page.
@@ -1531,6 +1548,10 @@
 			confirmRelease();
 		});
 	}
+	var validateButtonForConfirm = document.getElementById("auvorechnungsimport-create-invoice-validate");
+	if (validateButtonForConfirm) setupConfirmation(validateButtonForConfirm, true);
+	var draftButtonForConfirm = document.getElementById("auvorechnungsimport-create-invoice");
+	if (draftButtonForConfirm && draftButtonForConfirm.dataset.confirm) setupConfirmation(draftButtonForConfirm, false);
 	updateTotals();
 	} else if (window.console) {
 		console.error("AuVo review table initialization skipped: required totals feedback or line table is missing.");

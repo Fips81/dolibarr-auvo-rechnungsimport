@@ -540,6 +540,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   bestehende Nutzer.
 - Geändert: `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` steht standardmäßig auf 0;
   die Neuanlage von Lieferanten und Bankkonten muss bewusst eingeschaltet werden.
+- Neu: Auch „Als Entwurf anlegen“ zeigt vorher die Zusammenfassung (Lieferant, Beträge, Stammdatenänderungen, Hinweise), wie die Freigabe.
 - Neu: Die Bankdaten-Abfrage bei `fintechtoolbox.com` ist eine Einstellung
   (`AUVORECHNUNGSIMPORT_BANK_LOOKUP`), Standard aus. Ist sie an, gibt es neben dem
   Banknamen im Prüfformular eine Lupe, die die Abfrage für die eingetragene IBAN
