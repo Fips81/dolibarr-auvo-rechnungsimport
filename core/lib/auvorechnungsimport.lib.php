@@ -3237,6 +3237,89 @@ function auvorechnungsimport_supplier_details_from_fields($extracted)
 }
 
 /**
+ * Contact of the supplier matching the seller contact of an e-invoice (BG-6):
+ * by e-mail first, otherwise by name (case and spacing ignored).
+ *
+ * @param DoliDB $db
+ * @param int $fkSoc
+ * @param array{name:string,email:string,phone:string} $contact
+ * @return int Contact id, 0 if none
+ */
+function auvorechnungsimport_find_supplier_contact($db, $fkSoc, array $contact)
+{
+	if ((int) $fkSoc <= 0) return 0;
+	$email = mb_strtolower(trim((string) ($contact['email'] ?? '')));
+	$name = mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) ($contact['name'] ?? ''))));
+	if ($email === '' && $name === '') return 0;
+	$sql = "SELECT rowid, firstname, lastname, email FROM ".MAIN_DB_PREFIX."socpeople";
+	$sql .= " WHERE fk_soc = ".((int) $fkSoc)." AND entity IN (".getEntity('contact').") AND statut = 1";
+	$resql = $db->query($sql);
+	$byName = 0;
+	while ($resql && ($obj = $db->fetch_object($resql))) {
+		if ($email !== '' && mb_strtolower(trim((string) $obj->email)) === $email) return (int) $obj->rowid;
+		$full = mb_strtolower(preg_replace('/\s+/u', ' ', trim($obj->firstname.' '.$obj->lastname)));
+		$reverse = mb_strtolower(preg_replace('/\s+/u', ' ', trim($obj->lastname.' '.$obj->firstname)));
+		if (!$byName && $name !== '' && ($full === $name || $reverse === $name || mb_strtolower(trim((string) $obj->lastname)) === $name)) $byName = (int) $obj->rowid;
+	}
+	return $byName;
+}
+
+/**
+ * Match or add the seller contact of an e-invoice at the supplier and link it to the
+ * supplier invoice as billing contact. An existing contact only gets missing e-mail or
+ * phone filled in, nothing is overwritten. Failures are warnings, never errors.
+ *
+ * @param DoliDB $db
+ * @param User $user
+ * @param int $fkSoc
+ * @param array{name:string,email:string,phone:string} $contact
+ * @param FactureFournisseur $invoice Created invoice
+ * @param array<int,string> $warnings
+ * @return int Contact id, 0 nothing to do, <0 failed
+ */
+function auvorechnungsimport_sync_supplier_contact($db, $user, $fkSoc, array $contact, $invoice, &$warnings)
+{
+	global $langs;
+	require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+	$name = trim((string) ($contact['name'] ?? ''));
+	$email = trim((string) ($contact['email'] ?? ''));
+	$phone = trim((string) ($contact['phone'] ?? ''));
+	if ((int) $fkSoc <= 0 || ($name === '' && $email === '')) return 0;
+	if (!$user->hasRight('societe', 'contact', 'creer')) return 0;
+
+	$contactId = auvorechnungsimport_find_supplier_contact($db, $fkSoc, $contact);
+	$person = new Contact($db);
+	if ($contactId > 0) {
+		if ($person->fetch($contactId) <= 0) return -1;
+		$changed = false;
+		if ($email !== '' && trim((string) $person->email) === '') { $person->email = $email; $changed = true; }
+		if ($phone !== '' && trim((string) $person->phone_pro) === '') { $person->phone_pro = $phone; $changed = true; }
+		if ($changed && $person->update($contactId, $user, 1) < 0) $warnings[] = $langs->trans('AuvoRechnungsimportContactUpdateFailed', $person->getFullName($langs));
+	} else {
+		// "Erika Mustermann": the last word is the last name. Without a name the local part
+		// of the e-mail address is used.
+		$words = $name !== '' ? preg_split('/\s+/u', $name) : array((string) strstr($email, '@', true));
+		$person->socid = (int) $fkSoc;
+		$person->lastname = (string) array_pop($words);
+		$person->firstname = implode(' ', $words);
+		$person->email = $email;
+		$person->phone_pro = $phone;
+		$person->statut = 1;
+		$person->priv = 0;
+		$contactId = $person->create($user);
+		if ($contactId <= 0) {
+			$warnings[] = $langs->trans('AuvoRechnungsimportContactCreateFailed', $name !== '' ? $name : $email);
+			return -1;
+		}
+	}
+	if ($invoice && !empty($invoice->id) && $invoice->add_contact($contactId, 'BILLING', 'external') < 0) {
+		// Already linked or contact type disabled: the contact itself is fine.
+		dol_syslog('AuVo Rechnungsimport: could not link contact '.$contactId.' to supplier invoice '.$invoice->id, LOG_WARNING);
+	}
+	return $contactId;
+}
+
+/**
  * Invoices of a supplier a credit note can refer to: validated standard
  * invoices, newest first. Without a supplier, those of all suppliers.
  *
@@ -3390,6 +3473,8 @@ function auvorechnungsimport_structured_state($import)
 		return $state;
 	}
 	$state['locked'] = auvorechnungsimport_structured_locked_values($fields);
+	$state['contact'] = is_array($fields['supplier_contact'] ?? null) ? $fields['supplier_contact'] : array();
+	$state['company_email'] = (string) ($fields['supplier']['email'] ?? '');
 	$state['missing'] = auvorechnungsimport_structured_missing($state['locked']);
 	return $state;
 }

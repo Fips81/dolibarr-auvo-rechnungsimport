@@ -34,4 +34,6 @@ class AuvoRechnungsimportSupplierInvoiceCommand
 	/** @var string */ public $action = 'createinvoice';
 	/** @var string */ public $lineInputErrorMessage = '';
 	/** @var array<int,array<string,mixed>> */ public $lines = array();
+	/** @var array{name?:string,email?:string,phone?:string} Seller contact of the e-invoice (BG-6) */ public $sellerContact = array();
+	/** @var bool Match or add the seller contact at the supplier and link it to the invoice */ public $syncSellerContact = false;
 }

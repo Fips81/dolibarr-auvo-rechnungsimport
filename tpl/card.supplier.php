@@ -66,4 +66,28 @@
 			print '</td></tr>';
 		}
 		print '</table></div></td></tr>';
+	// Seller contact of the e-invoice (BG-6): the person who wrote it, kept as a contact
+	// of the supplier instead of overwriting the company's e-mail and phone.
+	$sellerContact = is_array($extracted['supplier_contact'] ?? null) ? $extracted['supplier_contact'] : array();
+	if (($sellerContact['name'] ?? '') !== '' || ($sellerContact['email'] ?? '') !== '') {
+		$contactParts = array_filter(array(dol_escape_htmltag($sellerContact['name'] ?? ''), dol_escape_htmltag($sellerContact['email'] ?? ''), dol_escape_htmltag($sellerContact['phone'] ?? '')), 'strlen');
+		$existingContactId = ($supplierModeForForm === 'existing' && $reviewView->supplierObject) ? auvorechnungsimport_find_supplier_contact($db, (int) $reviewView->supplierObject->id, $sellerContact) : 0;
+		$canCreateContact = $user->hasRight('societe', 'contact', 'creer');
+		print '<tr id="auvorechnungsimport-seller-contact-row"><td class="titlefield">'.$langs->trans('AuvoRechnungsimportSellerContact').'</td><td>';
+		print img_picto('', 'contact', 'class="pictofixedwidth"').implode(' · ', $contactParts).'<br>';
+		if ($existingContactId > 0) {
+			require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+			$existingContact = new Contact($db);
+			$existingContact->fetch($existingContactId);
+			$note = $langs->trans('AuvoRechnungsimportSellerContactExists', $existingContact->getNomUrl(1));
+		} else {
+			$note = $langs->trans('AuvoRechnungsimportSellerContactNew');
+		}
+		if ($canCreateContact) {
+			print '<label><input type="checkbox" name="seller_contact_sync" value="1" checked> '.$note.'</label>';
+		} else {
+			print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportSellerContactNoRight').'</span>';
+		}
+		print '</td></tr>';
+	}
 	require __DIR__.'/card.bank.php';

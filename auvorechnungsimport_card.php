@@ -68,6 +68,17 @@ AuvoRechnungsimportReviewRequest::normalizePersistedActions($extracted);
 // because review saves overwrite extracted_data). Missing mandatory values block saving/creation.
 $structuredState = auvorechnungsimport_structured_state($object);
 if ($structuredState['locked'] !== null) $extracted = auvorechnungsimport_structured_apply_to_extracted($extracted, $structuredState['locked']);
+if ($structuredState['locked'] !== null) {
+	// Seller contact (BG-6) of the e-invoice: matched with or added to the supplier's contacts.
+	$extracted['supplier_contact'] = $structuredState['contact'];
+	// Imports read before the contact was split off carry the contact's e-mail and phone as
+	// company data; replace exactly those stale values, keep anything the user entered.
+	$sellerContact = $structuredState['contact'];
+	if (isset($extracted['supplier']) && is_array($extracted['supplier'])) {
+		if (($sellerContact['email'] ?? '') !== '' && ($extracted['supplier']['email'] ?? '') === $sellerContact['email']) $extracted['supplier']['email'] = $structuredState['company_email'];
+		if (($sellerContact['phone'] ?? '') !== '' && ($extracted['supplier']['phone'] ?? '') === $sellerContact['phone']) $extracted['supplier']['phone'] = '';
+	}
+}
 $structuredIncomplete = $structuredState['active'] && !empty($structuredState['missing']);
 $structuredAllowSave = getDolGlobalString('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', 'reject_only') === 'allow_save';
 // Structured e-invoice: the supplier is determined by VAT ID / tax number only, not chosen freely.
@@ -565,6 +576,8 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->action = $action;
 		$command->lineInputErrorMessage = $lineInputErrorMessage;
 		$command->lines = $invoiceLines;
+		$command->sellerContact = is_array($extracted['supplier_contact'] ?? null) ? $extracted['supplier_contact'] : array();
+		$command->syncSellerContact = GETPOSTINT('seller_contact_sync') === 1;
 		$createOrder = $reviewRequest->createOrder && $createOrderMode !== 'deny' && $allowCreateOrder && !$isCreditNote;
 		$workflow = new AuvoRechnungsimportSupplierInvoiceWorkflowService($db, $user, $langs);
 		$invoiceResult = $workflow->create($command, $action === 'createinvoice_validate', $createOrder);

@@ -244,6 +244,16 @@ foreach (array('name', 'address', 'zip', 'town', 'country', 'email', 'phone', 'v
 	eq($sd[$k], $cii['supplier'][$k], 'CII and UBL give the same seller '.$k);
 }
 eq('HRB 12345', $sd['legal_id'], 'seller registration number (UBL)');
+// Seller contact (BG-6) is a person, not company data: kept apart from the company e-mail/phone.
+$sc = $std['supplier_contact'];
+eq('Erika Mustermann', $sc['name'], 'seller contact name (BT-41)');
+check($sc['email'] !== '' || $sc['phone'] !== '', 'seller contact e-mail or phone (BT-42/43)');
+eq('', $sd['phone'], 'no company phone from the seller contact');
+$only = auvorechnungsimport_seller_details(array('name' => 'X GmbH', 'contact' => array('name' => 'Orth', 'email' => 'orth@x.example', 'phone' => '0651-1'), 'endpoint' => array('scheme' => 'EM', 'id' => 'rechnung@x.example')));
+eq('rechnung@x.example', $only['email'], 'company e-mail = BT-34');
+eq('', $only['phone'], 'company phone stays empty');
+eq(array('name' => 'Orth', 'email' => 'orth@x.example', 'phone' => '0651-1'), auvorechnungsimport_seller_contact(array('contact' => array('name' => 'Orth', 'email' => 'orth@x.example', 'phone' => '0651-1'))), 'contact BT-41/42/43');
+eq('', auvorechnungsimport_seller_details(array('endpoint' => array('scheme' => '0204', 'id' => '991-1')))['email'], 'a Leitweg-ID is no e-mail');
 eq('', auvorechnungsimport_seller_details(array())['name'], 'no seller gives empty details');
 
 // Credit note: reference to the invoice it corrects (BT-25) reaches the review fields

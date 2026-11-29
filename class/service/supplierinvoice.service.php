@@ -155,6 +155,10 @@ class AuvoRechnungsimportSupplierInvoiceService
 
 		if ($result > 0) $result = $invoice->create($user);
 		if ($result > 0) $invoice->fetch_thirdparty();
+		if ($result > 0 && $command->syncSellerContact && $command->sellerContact) {
+			$contactId = auvorechnungsimport_sync_supplier_contact($db, $user, $supplierId, $command->sellerContact, $invoice, $warnings);
+			if ($contactId > 0) $messages[] = $langs->trans('AuvoRechnungsimportContactLinked', dol_escape_htmltag(trim(($command->sellerContact['name'] ?? '') !== '' ? $command->sellerContact['name'] : ($command->sellerContact['email'] ?? ''))));
+		}
 		$updateBuyprice = $command->updateBuyprice && $canUpdateBuyprice && $updateBuypriceMode !== 'deny' && !$isCreditNote;
 		$productTypes = array();
 		foreach ($invoiceLines as $i => $line) {

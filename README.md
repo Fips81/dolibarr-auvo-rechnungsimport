@@ -562,6 +562,11 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Neu: Ansprechpartner der E-Rechnung (BG-6: Name, Telefon, E-Mail) werden mit
+  den Kontakten des Lieferanten abgeglichen oder dort angelegt und an der
+  Lieferantenrechnung als Rechnungskontakt eingetragen. Sie überschreiben nicht
+  mehr E-Mail und Telefon der Firma; deren E-Mail kommt aus der elektronischen
+  Adresse (BT-34), eine Firmen-Telefonnummer kennt EN 16931 nicht.
 - Fix: Mengen und Steuersätze mit Nachkommastellen (z. B. 31,5 m) standen mit
   Punkt im Formular und wurden im deutschen Zahlenformat als Tausender gelesen
   (315); die Summenprüfung sperrte dann das Anlegen.

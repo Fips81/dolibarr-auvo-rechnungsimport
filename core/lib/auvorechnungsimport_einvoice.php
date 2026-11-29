@@ -635,6 +635,7 @@ function auvorechnungsimport_einvoice_to_fields($inv)
 		'supplier_vat' => auvorechnungsimport_normalize_vat($vat !== '' ? $vat : (string) ($seller['tax_id'] ?? '')),
 		'supplier_tax_id' => (string) ($seller['tax_id'] ?? ''),
 		'supplier' => auvorechnungsimport_seller_details($seller),
+		'supplier_contact' => auvorechnungsimport_seller_contact($seller),
 		'invoice_ref' => $inv['document']['id'],
 		'invoice_date' => $inv['document']['issue_date'] !== '' ? $inv['document']['issue_date'] : null,
 		'due_date' => $inv['document']['due_date'],
@@ -787,6 +788,23 @@ function auvorechnungsimport_header_note($fields, $labels)
 }
 
 /**
+ * Seller contact (BG-6: BT-41 name, BT-42 phone, BT-43 e-mail), the person who wrote
+ * the invoice. Matched with or added to the supplier's contacts.
+ *
+ * @param array<string,mixed> $seller Seller as parsed
+ * @return array{name:string,email:string,phone:string}
+ */
+function auvorechnungsimport_seller_contact($seller)
+{
+	$contact = is_array($seller['contact'] ?? null) ? $seller['contact'] : array();
+	return array(
+		'name' => trim((string) ($contact['name'] ?? '')),
+		'email' => trim((string) ($contact['email'] ?? '')),
+		'phone' => trim((string) ($contact['phone'] ?? '')),
+	);
+}
+
+/**
  * Master data of the seller (BG-4) for creating a new supplier in Dolibarr.
  *
  * @param array<string,mixed> $seller Seller as parsed
@@ -796,15 +814,21 @@ function auvorechnungsimport_seller_details($seller)
 {
 	$a = $seller['address'] ?? array();
 	$street = array_filter(array_map('trim', array((string) ($a['line1'] ?? ''), (string) ($a['line2'] ?? ''), (string) ($a['line3'] ?? ''))), 'strlen');
-	$contact = $seller['contact'] ?? array();
+	// The company's e-mail is its electronic address (BT-34, scheme EM). Phone and e-mail
+	// of the seller contact (BG-6) belong to the person who wrote the invoice and change
+	// from invoice to invoice: they go to a contact, see auvorechnungsimport_seller_contact().
+	// EN 16931 has no company phone number.
+	$endpoint = $seller['endpoint'] ?? array();
+	$endpointId = trim((string) ($endpoint['id'] ?? ''));
+	$companyEmail = strpos($endpointId, '@') !== false ? $endpointId : '';
 	return array(
 		'name' => trim((string) ($seller['name'] ?? '')),
 		'address' => implode("\n", $street),
 		'zip' => trim((string) ($a['postcode'] ?? '')),
 		'town' => trim((string) ($a['city'] ?? '')),
 		'country' => strtoupper(trim((string) ($a['country'] ?? ''))),
-		'email' => trim((string) ($contact['email'] ?? '')),
-		'phone' => trim((string) ($contact['phone'] ?? '')),
+		'email' => $companyEmail,
+		'phone' => '',
 		'vat' => auvorechnungsimport_normalize_vat((string) ($seller['vat_id'] ?? '')),
 		'tax_id' => trim((string) ($seller['tax_id'] ?? '')),
 		'legal_id' => trim((string) ($seller['legal_id'] ?? '')),
