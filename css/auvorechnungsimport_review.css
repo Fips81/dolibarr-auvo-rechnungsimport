@@ -111,6 +111,18 @@ html.fu-layout body.auvorechnungsimport-menu-hidden:not(.auvorechnungsimport-men
 .auvorechnungsimport-einvoice table.tableforfield{width:100%;max-width:100%;table-layout:fixed}
 .auvorechnungsimport-einvoice td,.auvorechnungsimport-einvoice th{min-width:0;overflow-wrap:anywhere;word-break:break-word}
 .auvorechnungsimport-einvoice-parties,.auvorechnungsimport-einvoice-lines,.auvorechnungsimport-einvoice-totals,.auvorechnungsimport-einvoice-section{margin-top:10px}
+/* Compact e-invoice view: the preview panel is narrow. Slightly smaller text and padding;
+   labels take a share of the row instead of Dolibarr's 150px minimum and break only between
+   words; numbers never wrap. Below 620px of panel width the two columns stack. */
+.auvorechnungsimport-einvoice{container-type:inline-size;font-size:.9em}
+.auvorechnungsimport-einvoice td,.auvorechnungsimport-einvoice th{padding:3px 6px}
+.auvorechnungsimport-einvoice td.titlefield{width:38%;min-width:0;overflow-wrap:normal;word-break:normal;hyphens:auto}
+.auvorechnungsimport-einvoice td.right,.auvorechnungsimport-einvoice th.right{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+@container (max-width:620px){
+.auvorechnungsimport-einvoice .fichecenter{flex-direction:column;gap:0}
+.auvorechnungsimport-einvoice .fichehalfleft,.auvorechnungsimport-einvoice .fichehalfright{width:100%;max-width:100%}
+.auvorechnungsimport-einvoice .fichehalfright{margin-top:10px}
+}
 #auvorechnungsimport-review-splitter{position:sticky;top:70px;z-index:5;height:calc(100vh - 100px);min-height:300px;cursor:col-resize;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center}
 #auvorechnungsimport-review-splitter:before{content:"";width:3px;height:100%;background:var(--auvo-border);border-radius:2px;transition:background .15s,width .15s}
 #auvorechnungsimport-review-splitter:hover:before,#auvorechnungsimport-review-splitter:focus:before,#auvorechnungsimport-review-layout.is-resizing #auvorechnungsimport-review-splitter:before{width:5px;background:var(--auvo-accent)}
