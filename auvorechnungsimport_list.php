@@ -62,6 +62,7 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 	}
 	$queued = 0;
 	$errors = array();
+	$hashDuplicates = array();
 	foreach ($files as $file) {
 		if ($file['error'] == UPLOAD_ERR_NO_FILE) {
 			continue;
@@ -75,10 +76,27 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 			$errors[] = $langs->trans('AuvoRechnungsimportErrNotPdfFile', $origname);
 			continue;
 		}
+		// Same bytes as an earlier import or an ECM file: do not store it again, say where the original is.
+		$fileHashes = auvorechnungsimport_file_hashes($file['tmp_name']);
+		if ($fileHashes !== null) {
+			// Every earlier file with the same content is named, not only the best one.
+			$hashMatches = AuvoRechnungsimportFileDuplicateService::findAll($db, $fileHashes['sha256'], $fileHashes['md5']);
+			if ($hashMatches) {
+				$hashLinks = array();
+				foreach ($hashMatches as $hashMatch) {
+					$hashLink = AuvoRechnungsimportFileDuplicateService::link($db, $user, $langs, $hashMatch);
+					if ($hashLink !== '') $hashLinks[] = $hashLink;
+				}
+				// An import and an ECM file can lead to the same document: name it once.
+				$hashDuplicates[] = $langs->transnoentities('AuvoRechnungsimportHashDuplicateSkipped', dol_escape_htmltag($origname), implode(', ', array_values(array_unique($hashLinks))));
+				continue;
+			}
+		}
 		$object = new ImportedInvoice($db);
 		$object->date_creation = dol_now();
 		$object->fk_user_creat = $user->id;
 		$object->original_filename = $origname;
+		$object->file_hash = $fileHashes['sha256'] ?? null;
 		$object->source = 'manual';
 		$object->filepath = '';
 		$object->status = ImportedInvoice::STATUS_QUEUED;
@@ -112,10 +130,13 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 			setEventMessages($langs->trans('AuvoRechnungsimportQueuedNotStarted', $queued), null, 'warnings');
 		}
 	}
+	if ($hashDuplicates) {
+		setEventMessages(null, $hashDuplicates, 'warnings');
+	}
 	if ($errors) {
 		setEventMessages(null, $errors, 'errors');
 	}
-	if (!$queued && !$errors) {
+	if (!$queued && !$errors && !$hashDuplicates) {
 		setEventMessages($langs->trans('AuvoRechnungsimportErrNoFile'), null, 'errors');
 	}
 	header('Location: '.$_SERVER['PHP_SELF'].(GETPOST('mode', 'aZ09') === 'upload' ? '?mode=upload' : ''));

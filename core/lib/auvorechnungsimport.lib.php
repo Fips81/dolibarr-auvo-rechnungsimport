@@ -34,6 +34,8 @@ function auvorechnungsimport_check_token()
 require_once __DIR__.'/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/auvorechnungsimport_address.php';
 require_once __DIR__.'/auvorechnungsimport_newproduct.php';
+require_once __DIR__.'/auvorechnungsimport_filehash.php';
+require_once dirname(__DIR__, 2).'/class/service/fileduplicate.service.php';
 if (file_exists(__DIR__.'/../../vendor/autoload.php')) {
 	require_once __DIR__.'/../../vendor/autoload.php';
 }
@@ -2454,11 +2456,47 @@ function auvorechnungsimport_attach_original($object, $invoice)
 		}
 		file_put_contents($destdir.'/'.$name, $att['content']);
 		@chmod($destdir.'/'.$name, octdec(getDolGlobalString('MAIN_UMASK', '0664')));
+		auvorechnungsimport_index_attachment($invoice, $destdir, $name);
 	}
-	if (is_file($destfile)) {
-		return 0;
+	$copied = 0;
+	if (!is_file($destfile)) {
+		if (dol_copy($srcfile, $destfile, '0', 1) <= 0) return -1;
+		$copied = 1;
 	}
-	return dol_copy($srcfile, $destfile, '0', 1) > 0 ? 1 : -1;
+	// Index it in the ECM right away, so the duplicate check finds it before anyone opens the ECM (which would index lazily).
+	auvorechnungsimport_index_attachment($invoice, $destdir, basename($destfile), $srcfile);
+	return $copied;
+}
+
+/**
+ * Enter a file of a supplier invoice into the ECM index (Dolibarr's addFileIntoDatabaseIndex), linked to the invoice, so
+ * its MD5 is known at once. Never fatal: the invoice and the file are already there; a failure is only logged.
+ * Does nothing if the ECM module is off, the ECM part of the duplicate check is switched off in the settings, or the
+ * file is already indexed.
+ *
+ * @param FactureFournisseur $invoice
+ * @param string $dir Absolute directory of the file
+ * @param string $filename File name
+ * @param string $sourcePath Where the file came from (stored as original path), or ''
+ * @return int 1 = indexed, 0 = nothing done, -1 = failed
+ */
+function auvorechnungsimport_index_attachment($invoice, $dir, $filename, $sourcePath = '')
+{
+	global $db;
+	if (!isModEnabled('ecm') || !getDolGlobalInt('AUVORECHNUNGSIMPORT_HASHCHECK_ECM', 1) || !is_file($dir.'/'.$filename)) return 0;
+	try {
+		$relativeDir = auvorechnungsimport_ecm_relative_dir(DOL_DATA_ROOT, $dir);
+		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."ecm_files WHERE filepath = '".$db->escape($relativeDir)."' AND filename = '".$db->escape($filename)."'";
+		$sql .= " AND entity IN (".getEntity('ecmfiles').")".$db->plimit(1);
+		$resql = $db->query($sql);
+		if ($resql && $db->fetch_object($resql)) return 0;
+		$result = addFileIntoDatabaseIndex($dir, $filename, $sourcePath, 'uploaded', 0, $invoice);
+		if ($result < 0) dol_syslog('AuvoRechnungsimport: could not index '.$filename.' in the ECM', LOG_WARNING);
+		return $result > 0 ? 1 : ($result < 0 ? -1 : 0);
+	} catch (Throwable $e) {
+		dol_syslog('AuvoRechnungsimport: ECM indexing of '.$filename.' failed: '.$e->getMessage(), LOG_WARNING);
+		return -1;
+	}
 }
 
 /**
