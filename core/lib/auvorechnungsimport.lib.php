@@ -2049,6 +2049,28 @@ function auvorechnungsimport_queue_is_running()
 }
 
 /**
+ * Whether the module's scheduled job (ImportedInvoice::runQueue) is enabled for
+ * the current entity. Then queued imports are analysed by Dolibarr's cron even
+ * if the detached worker cannot be started.
+ *
+ * @param DoliDB $db
+ * @return bool
+ */
+function auvorechnungsimport_queue_cron_active($db)
+{
+	global $conf;
+	static $active = null;
+	if ($active === null) {
+		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."cronjob";
+		$sql .= " WHERE jobtype = 'method' AND methodename = 'runQueue' AND objectname = 'ImportedInvoice'";
+		$sql .= " AND classesname LIKE '%auvorechnungsimport%' AND status = 1 AND entity = ".((int) $conf->entity);
+		$resql = $db->query($sql);
+		$active = $resql && $db->num_rows($resql) > 0;
+	}
+	return $active;
+}
+
+/**
  * Start the background worker (scripts/process_queue.php) as a detached PHP
  * CLI process, unless one is already running. It has no web request time
  * limit, so multi-page scans with OCR don't hit max_execution_time.

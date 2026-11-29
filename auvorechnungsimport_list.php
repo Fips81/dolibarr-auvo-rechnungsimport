@@ -94,7 +94,13 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 	}
 	if ($queued) {
 		$started = auvorechnungsimport_queue_start();
-		setEventMessages($langs->trans($started ? 'AuvoRechnungsimportQueued' : 'AuvoRechnungsimportQueuedNotStarted', $queued), null, $started ? 'mesgs' : 'warnings');
+		if ($started) {
+			setEventMessages($langs->trans('AuvoRechnungsimportQueued', $queued), null, 'mesgs');
+		} elseif (auvorechnungsimport_queue_cron_active($db)) {
+			setEventMessages($langs->trans('AuvoRechnungsimportQueuedCron', $queued), null, 'mesgs');
+		} else {
+			setEventMessages($langs->trans('AuvoRechnungsimportQueuedNotStarted', $queued), null, 'warnings');
+		}
 	}
 	if ($errors) {
 		setEventMessages(null, $errors, 'errors');
@@ -177,13 +183,14 @@ if (($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnun
 $pending = ($counts[ImportedInvoice::STATUS_QUEUED] ?? 0) + ($counts[ImportedInvoice::STATUS_PROCESSING] ?? 0);
 if ($pending > 0) {
 	$running = auvorechnungsimport_queue_is_running();
-	print '<div class="'.($running ? 'info' : 'warning').'">';
+	$cronActive = !$running && auvorechnungsimport_queue_cron_active($db);
+	print '<div class="'.($running || $cronActive ? 'info' : 'warning').'">';
 	if ($running) {
 		print '<span class="fas fa-spinner fa-spin paddingright"></span>'.$langs->trans('AuvoRechnungsimportQueueRunning', $pending);
 		// Reload while the worker runs - but not while the user is choosing files.
 		print '<script>setTimeout(function () { if (!document.querySelector(\'input[type=file]\') || !document.querySelector(\'input[type=file]\').value) { location.reload(); } }, 5000);</script>';
 	} else {
-		print $langs->trans('AuvoRechnungsimportQueueStopped', $pending);
+		print $langs->trans($cronActive ? 'AuvoRechnungsimportQueueWaitingCron' : 'AuvoRechnungsimportQueueStopped', $pending);
 		if ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
 			print ' <a class="button smallpaddingimp" href="'.$_SERVER['PHP_SELF'].'?action=startqueue&token='.newToken().($mode === 'upload' ? '&mode=upload' : '').'">'.$langs->trans('AuvoRechnungsimportQueueStartBtn').'</a>';
 		}

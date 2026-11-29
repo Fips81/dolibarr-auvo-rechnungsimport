@@ -337,7 +337,7 @@ if ($action == 'reprocess' && $user->hasRight('auvorechnungsimport', 'imports', 
 		// web request's time limit.
 		$object->status = ImportedInvoice::STATUS_QUEUED;
 		$object->update($user);
-		if (auvorechnungsimport_queue_start()) {
+		if (auvorechnungsimport_queue_start() || auvorechnungsimport_queue_cron_active($db)) {
 			setEventMessages($langs->trans('AuvoRechnungsimportReprocessed'), null, 'mesgs');
 		} else {
 			setEventMessages($langs->trans('AuvoRechnungsimportQueueStartFailed'), null, 'errors');
@@ -369,7 +369,7 @@ if ($action === 'releasespam' && $user->hasRight('auvorechnungsimport', 'imports
 	if ((int) $object->status !== ImportedInvoice::STATUS_SPAM_REVIEW) accessforbidden('Invalid import status');
 	$object->status = ImportedInvoice::STATUS_QUEUED;
 	if ($object->update($user) > 0) {
-		if (!auvorechnungsimport_queue_start()) {
+		if (!auvorechnungsimport_queue_start() && !auvorechnungsimport_queue_cron_active($db)) {
 			setEventMessages($langs->trans('AuvoRechnungsimportQueueStartFailed'), null, 'warnings');
 		} else {
 			setEventMessages($langs->trans('AuvoRechnungsimportSpamReleased'), null, 'mesgs');

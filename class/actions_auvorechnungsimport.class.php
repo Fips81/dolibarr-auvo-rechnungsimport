@@ -244,7 +244,7 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 
 		register_shutdown_function(static function () use (&$totalQueued) {
 			if (!auvorechnungsimport_queue_start()) {
-				dol_syslog('AuVo Rechnungsimport Email Collector: '.$totalQueued.' import(s) remain queued; the background worker could not be started. Check PHP CLI and exec() configuration.', LOG_ERR);
+				dol_syslog('AuVo Rechnungsimport Email Collector: '.$totalQueued.' import(s) remain queued; the background worker could not be started (check PHP CLI and exec() configuration); the scheduled job analyses them if it is enabled.', LOG_ERR);
 			}
 		});
 	}

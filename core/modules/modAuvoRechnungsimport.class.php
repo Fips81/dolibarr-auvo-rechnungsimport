@@ -64,6 +64,28 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_SPAM_VALUE', 'chaine', '', 'Erwarteter Wert des Spam-Headers', 1, 'current', 0),
 		);
 
+		// Scheduled job: works through the analysis queue. Fallback for systems
+		// where the detached worker cannot be started from the web request
+		// (Windows/DoliWamp, exec() disabled, PHP CLI not found). Shares the
+		// queue lock with the worker, so both never run at the same time.
+		$this->cronjobs = array(
+			0 => array(
+				'label' => 'AuvoRechnungsimportCronLabel',
+				'jobtype' => 'method',
+				'class' => '/auvorechnungsimport/class/importedinvoice.class.php',
+				'objectname' => 'ImportedInvoice',
+				'method' => 'runQueue',
+				'parameters' => '',
+				'comment' => 'AuvoRechnungsimportCronComment',
+				'frequency' => 5,
+				'unitfrequency' => 60,
+				'priority' => 50,
+				'status' => 1,
+				'test' => 'isModEnabled("auvorechnungsimport")',
+				'datestart' => dol_now(),
+			),
+		);
+
 		if (!isset($conf->auvorechnungsimport) || !isset($conf->auvorechnungsimport->enabled)) {
 			$conf->auvorechnungsimport = new stdClass();
 			$conf->auvorechnungsimport->enabled = 0;

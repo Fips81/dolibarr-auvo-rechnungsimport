@@ -239,4 +239,26 @@ class ImportedInvoice extends CommonObject
 		$data = json_decode($this->extracted_data, true);
 		return is_array($data) ? $data : array();
 	}
+
+	/**
+	 * Scheduled job (Dolibarr cron, type "method"): analyse all queued imports
+	 * of the current entity, like scripts/process_queue.php. Returns at once
+	 * when the background worker already holds the queue lock.
+	 *
+	 * @return int 0 = OK (Dolibarr cron convention)
+	 */
+	public function runQueue()
+	{
+		global $langs;
+		require_once dirname(__DIR__).'/core/lib/auvorechnungsimport.lib.php';
+		$langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport'));
+
+		// OCR of multi-page scans can take minutes and some PDFs need memory.
+		@set_time_limit(0);
+		@ini_set('memory_limit', '512M');
+
+		$done = auvorechnungsimport_process_queue($this->db);
+		$this->output = $done < 0 ? $langs->trans('AuvoRechnungsimportCronBusy') : $langs->trans('AuvoRechnungsimportCronDone', $done);
+		return 0;
+	}
 }

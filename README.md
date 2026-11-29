@@ -269,6 +269,15 @@ einmal):
   Prozess läuft. PHP-CLI-Pfad optional über `AUVORECHNUNGSIMPORT_PHP_CLI_PATH`
   (Standard: `PHP_BINDIR/php`). Manuell/per Cron: `php scripts/process_queue.php [entity]`
   (als Webserver-Benutzer ausführen, damit Dateien und Sperre ihm gehören).
+- **Geplanter Job „Rechnungsimport: Warteschlange analysieren“**: arbeitet die
+  Warteschlange alle 5 Minuten ab, falls der Hintergrundprozess nicht direkt
+  starten kann, z. B. unter Windows/DoliWamp, bei gesperrtem `exec()` oder
+  ohne gefundenes PHP-CLI. Der Job wird bei der Aktivierung angelegt und ist
+  eingeschaltet. Er nutzt dieselbe Sperrdatei, läuft also nie parallel zum
+  Hintergrundprozess. Voraussetzung ist der Dolibarr-Cron (*Start →
+  Einstellungen → Geplante Jobs*; das Dolibarr-Skript
+  `scripts/cron/cron_run_jobs.php` unter Linux per Crontab, unter Windows per
+  Aufgabenplanung regelmäßig aufrufen).
 - **Durchgehen**: Filter „Zu prüfen“, Button „Prüfen starten“, auf der Karte
   „Nächste prüfen“ und nach dem Anlegen ein Link zur nächsten Rechnung.
   „Erneut erkennen“ läuft ebenfalls im Hintergrund.
@@ -310,6 +319,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 0.4.0 (in Arbeit)
 
+- Neu: Geplanter Job „Rechnungsimport: Warteschlange analysieren“ (alle 5 Minuten)
+  als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
+  Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
+  aktivieren, damit Dolibarr den Job anlegt.
 - Neu: Kopfdaten aus der E-Rechnung werden in die Lieferantenrechnung übernommen
   (Fälligkeit, Zahlungsart, Zahlungsbedingung, Referenzen und Leistungszeitraum
   als Notiz); IBAN optional als Bankkonto des Lieferanten.
