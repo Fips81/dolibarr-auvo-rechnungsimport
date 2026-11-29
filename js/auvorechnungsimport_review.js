@@ -683,10 +683,19 @@
 	var menu = document.getElementById("id-left");
 	if (menuToggle) {
 		var body = document.body;
+		// Pinned stays pinned across pages (per browser), like the preview width.
+		var pinStorageKey = "auvorechnungsimport.reviewMenuPinned";
 		var pinned = false;
+		try { pinned = localStorage.getItem(pinStorageKey) === "1"; } catch (e) {}
 		body.classList.add("auvorechnungsimport-menu-hidden");
+		if (pinned) body.classList.add("auvorechnungsimport-menu-peek");
+		function storePinned() {
+			try { localStorage.setItem(pinStorageKey, pinned ? "1" : "0"); } catch (e) {}
+		}
 		function syncMenu() {
 			var peek = body.classList.contains("auvorechnungsimport-menu-peek");
+			// Pinned docks the menu: the content makes room instead of being covered.
+			body.classList.toggle("auvorechnungsimport-menu-pinned", peek && pinned);
 			menuToggle.style.left = peek && menu ? Math.max(0, menu.getBoundingClientRect().right - 25) + "px" : "0px";
 			menuToggle.classList.toggle("is-pinned", peek && pinned);
 			menuToggle.innerHTML = peek
@@ -705,6 +714,7 @@
 				pinned = true;
 				body.classList.add("auvorechnungsimport-menu-peek");
 			}
+			storePinned();
 			syncMenu();
 		});
 		if (menu) {

@@ -46,6 +46,7 @@ html.fu-layout body.auvorechnungsimport-menu-hidden #id-container{margin-left:ca
 html.fu-layout body.auvorechnungsimport-menu-hidden #id-right{margin-left:0!important}
 html.fu-layout body.auvorechnungsimport-menu-hidden #id-left{display:block!important;position:static;width:auto!important;min-width:0!important;max-width:none!important;box-shadow:none;background:transparent}
 html.fu-layout body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek .side-nav{display:block!important;z-index:1199}
+html.fu-layout body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-pinned #id-container{margin-left:calc(var(--fu-gap) * 2 + var(--fu-rail-w) + var(--fu-side-w) + 6px)!important}
 html.fu-layout body.auvorechnungsimport-menu-hidden:not(.auvorechnungsimport-menu-peek) #auvorechnungsimport-menu-toggle{left:calc(var(--fu-gap) * 2 + var(--fu-rail-w))!important}
 }
 /* Always the full width of its container, without extra margin or padding. */
