@@ -61,6 +61,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_OCR_LANGS', 'chaine', 'deu+fra+eng', 'Sprachen fuer Tesseract-OCR (tesseract --list-langs fuer verfuegbare Codes)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_OCR_MAXPAGES', 'int', '5', 'Maximale Seitenzahl fuer OCR bei gescannten PDFs (Positionen koennen ueber mehrere Seiten gehen)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 'int', '0', 'Neuanlage von Lieferanten und Bankkonten im Rechnungsimport erlauben', 1, 'current', 0),
+			array('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 'int', '1', 'Bei deutschen Lieferanten ueber 250 EUR ohne Steuernummer/USt-IdNr.: direkte Freigabe sperren, Hinweis in die Notiz', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 'int', '0', 'Bankname zur deutschen IBAN ueber fintechtoolbox.com abfragen (externe Anfrage)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'chaine', 'auto', 'Verhalten der Aktualisierung von Lieferantenpreisen und -referenzen: auto, allow oder deny', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE', 'chaine', 'allow', 'Verhalten der zusätzlichen Lieferantenbestellung: auto, allow oder deny', 1, 'current', 0),

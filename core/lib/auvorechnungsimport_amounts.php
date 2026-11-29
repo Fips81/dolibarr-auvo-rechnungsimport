@@ -59,3 +59,25 @@ function auvorechnungsimport_text_declares_small_business($text)
 	return preg_match('/Kleinunternehmer/iu', $text) === 1 && preg_match('/(?:§|paragraph)\s*19(?=\s|[,.;:]|$)/iu', $text) === 1;
 }
 
+/**
+ * Kleinbetragsrechnung limit in EUR gross (§ 33 UStDV): up to this amount an invoice needs no tax number or VAT ID.
+ */
+const AUVORECHNUNGSIMPORT_SMALL_AMOUNT_LIMIT = 250.0;
+
+/**
+ * Whether a German supplier's invoice lacks both VAT ID and tax number although it is above the
+ * small-amount limit (§ 14 Abs. 4 Nr. 2 UStG; § 33 UStDV exempts invoices up to 250 EUR gross).
+ * Only the German rule is implemented; other countries are never reported.
+ *
+ * @param string $country Supplier country ISO code
+ * @param string $vat Supplier VAT ID
+ * @param string $taxId Supplier tax number
+ * @param float|null $gross Gross invoice total (sign is ignored); null = unknown, treated as above the limit
+ * @return bool
+ */
+function auvorechnungsimport_german_tax_id_missing($country, $vat, $taxId, $gross)
+{
+	if (strtoupper(trim((string) $country)) !== 'DE') return false;
+	if (trim((string) $vat) !== '' || trim((string) $taxId) !== '') return false;
+	return $gross === null || abs((float) $gross) > AUVORECHNUNGSIMPORT_SMALL_AMOUNT_LIMIT;
+}

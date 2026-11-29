@@ -29,6 +29,7 @@ class AuvoRechnungsimportSupplierInvoiceCommand
 	/** @var bool */ public $isCreditNote = false;
 	/** @var int Source invoice id validated by the card; only used for credit notes */ public $sourceInvoiceId = 0;
 	/** @var bool */ public $smallBusiness19 = false;
+	/** @var bool German supplier without VAT ID and tax number on an invoice above the small-amount limit: add a note to the draft */ public $taxIdMissing = false;
 	/** @var bool */ public $totalMismatchDetected = false;
 	/** @var string */ public $action = 'createinvoice';
 	/** @var string */ public $lineInputErrorMessage = '';

@@ -474,6 +474,8 @@ Fehlercode, wenn eine Prüfung scheitert):
 
 - `php tests/structured-lock-tests.php` (CI): Sperre der Pflichtfelder bei
   strukturierten E-Rechnungen und Lieferantenzuordnung über USt-ID/Steuernummer.
+- `php tests/tax-id-check-tests.php` (CI): Regel „deutscher Lieferant ohne
+  USt-IdNr./Steuernummer über 250 € brutto“.
 - `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
   Steuernummer, Name; bei E-Rechnungen entscheiden die Kennungen).
 - `php tests/text-recognition-tests.php`: Kopfdaten-Erkennung im PDF-Text
@@ -540,9 +542,14 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   die Neuanlage von Lieferanten und Bankkonten muss bewusst eingeschaltet werden.
 - Neu: Die Bankdaten-Abfrage bei `fintechtoolbox.com` ist eine Einstellung
   (`AUVORECHNUNGSIMPORT_BANK_LOOKUP`), Standard aus.
-- Neu: Fehlen bei einem deutschen Lieferanten USt-IdNr. und Steuernummer, ist das
-  nur eine Warnung und sperrt die Anlage nicht (Kleinbetragsrechnungen bis 250 €
-  brauchen keine von beiden, § 33 UStDV).
+- Neu: Fehlen bei einem deutschen Lieferanten USt-IdNr. und Steuernummer und liegt
+  die Rechnung über 250 € brutto (§ 14 Abs. 4 Nr. 2 UStG; bis 250 € brauchen
+  Kleinbetragsrechnungen keine, § 33 UStDV), wird nur die direkte Freigabe
+  gesperrt. Speichern und Anlegen als Entwurf bleiben möglich; der Entwurf erhält
+  einen Hinweis in der internen Notiz. Die Prüfung gilt nur für Lieferanten mit Land
+  Deutschland (andere Länder haben eigene Regeln und werden nicht geprüft) und lässt
+  sich in den Einstellungen abschalten (`AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID`,
+  Standard an).
 - Neu: Geplanter Job „Rechnungsimport: Warteschlange analysieren“ (alle 5 Minuten)
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder

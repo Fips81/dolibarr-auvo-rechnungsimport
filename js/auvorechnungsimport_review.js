@@ -811,6 +811,8 @@
 	var referenceLabel = feedback.dataset.fieldReference || "Supplier reference";
 	var dateLabel = feedback.dataset.fieldDate || "Date";
 	var germanTaxIdRequired = feedback.dataset.germanTaxIdRequired || "German suppliers should have a VAT ID or a tax number.";
+	var germanTaxCheck = feedback.dataset.germanTaxCheck !== "0";
+	var germanTaxValidateBlocked = feedback.dataset.germanTaxValidateBlocked || "Direct validation is not possible: the supplier's VAT ID or tax number is missing.";
 	var bankIbanRequiredNode = document.getElementById("auvorechnungsimport-bank-iban-required-text");
 	var bankAccountRequiredNode = document.getElementById("auvorechnungsimport-bank-account-required-text");
 	var bankIbanRequiredText = bankIbanRequiredNode ? bankIbanRequiredNode.textContent : "Enter an IBAN for the selected bank-account action.";
@@ -1027,6 +1029,7 @@
 		var supplierVatPrefix = effectiveSupplierVat.toUpperCase().replace(/\s/g, "").replace(/[.-]/g, "").substring(0, 2);
 		var taxCountryMismatch = false;
 		var germanTaxIdWarned = false;
+		var germanTaxIdBlocksValidate = false;
 		var taxCountryErrorMessage = "";
 		if (tenantUsesVat && hasPositiveVat) {
 			if (!tenantCountry) taxCountryErrorMessage = taxCountryConfig.dataset.tenantMissing || "";
@@ -1041,8 +1044,11 @@
 		}
 		if (taxCountryMismatch || (tenantUsesVat && hasPositiveVat && !tenantCountry)) valid = false;
 		if (effectiveSupplierCountry.toUpperCase() === "DE" && !effectiveSupplierVat && !effectiveSupplierTaxId) {
-			// Only a warning: invoices up to 250 EUR (§ 33 UStDV) need neither, so this never blocks.
-			germanTaxIdWarned = true;
+			// Invoices up to 250 EUR gross (§ 33 UStDV) need neither. Above that the row is flagged and, if the check is
+			// on, only the direct-validation button is blocked; saving a draft stays possible.
+			var taxIdGross = expectedGross !== null ? expectedGross : sumGross;
+			germanTaxIdWarned = germanTaxCheck && Math.abs(taxIdGross) > 250;
+			germanTaxIdBlocksValidate = germanTaxIdWarned;
 		}
 		if (!germanTaxIdWarned) {
 			markRequiredCell(document.querySelector('[name="supplier_value_vat"]'), false, effectiveSupplierCountry.toUpperCase() === "DE" && !!effectiveSupplierVat);
@@ -1125,7 +1131,11 @@
 		var createButton = document.getElementById("auvorechnungsimport-create-invoice");
 		if (createButton) createButton.disabled = !valid || ((netMismatch || grossMismatch) && !allowDraftMismatch);
 		var validateInvoiceButton = document.getElementById("auvorechnungsimport-create-invoice-validate");
-		if (validateInvoiceButton) validateInvoiceButton.disabled = !valid || count === 0 || netMismatch || grossMismatch;
+		if (validateInvoiceButton) {
+			validateInvoiceButton.disabled = !valid || count === 0 || netMismatch || grossMismatch || germanTaxIdBlocksValidate;
+			if (germanTaxIdBlocksValidate) validateInvoiceButton.title = germanTaxValidateBlocked;
+			else validateInvoiceButton.removeAttribute("title");
+		}
 	};
 
 	document.querySelectorAll("select.auvorechnungsimport-mode").forEach(function (select) {
