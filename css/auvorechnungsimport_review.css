@@ -1,0 +1,262 @@
+/* Design tokens. Neutrals follow the active Dolibarr theme; the three state colours carry
+   meaning (take / decision needed / blocks creation) and stay fixed but translucent so they
+   work on light and dark theme backgrounds. Use only these tokens below, no literal colours. */
+:root{
+	--auvo-text:var(--colortext,#333);
+	--auvo-accent:var(--colortextlink,#28677f);
+	--auvo-surface:var(--colorbackbody,#fff);
+	--auvo-input:var(--inputbackgroundcolor,#fff);
+	--auvo-muted:#777;
+	--auvo-border:#bbb;
+	--auvo-shadow:rgba(0,0,0,.18);
+	--auvo-take:#2e8b57;--auvo-take-bg:rgba(46,139,87,.13);--auvo-take-text:#1e6b3a;
+	--auvo-decide:#d68a00;--auvo-decide-bg:rgba(230,149,0,.16);--auvo-decide-text:#8a5a00;
+	--auvo-block:#dc3545;--auvo-block-bg:rgba(220,53,69,.12);--auvo-block-text:#a12622;
+	--auvo-accent-bg:rgba(40,103,127,.07);
+	--auvo-validate:#a15f00;/* amber with >=4.5:1 contrast for white button text */
+}
+@supports (color:color-mix(in srgb,red 50%,blue)){
+	:root{
+		--auvo-muted:color-mix(in srgb,var(--auvo-text) 60%,transparent);
+		--auvo-border:color-mix(in srgb,var(--auvo-text) 28%,transparent);
+		--auvo-accent-bg:color-mix(in srgb,var(--auvo-accent) 8%,transparent);
+	}
+}
+#id-left{transition:width .18s ease,min-width .18s ease,max-width .18s ease}
+body.auvorechnungsimport-detached-viewer-page #id-top,body.auvorechnungsimport-detached-viewer-page #id-left{display:none!important}
+body.auvorechnungsimport-detached-viewer-page #id-right{width:100%!important;margin:0!important}
+body.auvorechnungsimport-detached-viewer-page #id-container{padding:0!important;margin:0!important}
+body.auvorechnungsimport-detached-viewer-page .auvorechnungsimport-detached-viewer{max-width:none;margin:12px!important}
+body.auvorechnungsimport-detached-viewer-page .auvorechnungsimport-detached-back{margin-bottom:10px}
+body.auvorechnungsimport-menu-hidden #id-left{display:none!important;width:0!important;min-width:0!important;max-width:0!important}
+body.auvorechnungsimport-menu-hidden #id-right{display:block!important;width:100%!important;margin-left:0!important}
+#auvorechnungsimport-menu-toggle{position:fixed;z-index:1200;left:0;top:50%;width:25px;height:38px;padding:0;border:1px solid var(--auvo-border);border-left:0;border-radius:0 4px 4px 0;background:var(--auvo-surface);cursor:pointer;box-shadow:1px 1px 4px var(--auvo-shadow)}
+/* Select2 appends its open dropdown to body, outside the review layout. Keep it above the side menu. */
+.select2-container--open,.select2-dropdown{z-index:1600!important}
+#auvorechnungsimport-menu-toggle.is-pinned{color:var(--auvo-take-text);background:var(--auvo-take-bg)}
+body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek #id-left{display:block!important;position:fixed;z-index:1199;left:0;top:50px;bottom:0;width:260px!important;min-width:260px!important;max-width:min(360px,80vw)!important;overflow:auto;background:var(--auvo-surface);box-shadow:2px 0 8px var(--auvo-shadow)}
+body.auvorechnungsimport-menu-hidden.auvorechnungsimport-menu-peek #id-right{margin-left:260px}
+/* Always the full width of its container, without extra margin or padding. */
+#auvorechnungsimport-review-shell{width:100%;max-width:none;margin:0;padding:0;box-sizing:border-box}
+/* Expanded: reach past the .fiche container by its own margin and padding (measured by the script,
+   see syncFicheOffsets), so the shell spans the whole content area. */
+#auvorechnungsimport-review-shell.is-wide{width:calc(100% + var(--auvorechnungsimport-fiche-offset-left, 0px) + var(--auvorechnungsimport-fiche-offset-right, 0px));margin-left:calc(-1 * var(--auvorechnungsimport-fiche-offset-left, 0px));margin-right:calc(-1 * var(--auvorechnungsimport-fiche-offset-right, 0px))}
+.auvorechnungsimport-review-width-control{grid-column:1/-1;width:100%;height:28px;display:flex;justify-content:space-between;align-items:center;gap:4px}
+#auvorechnungsimport-review-width-toggle{width:24px;height:24px;margin-left:auto;padding:0;border:0;background:transparent;color:var(--auvo-muted);cursor:pointer}
+#auvorechnungsimport-review-width-toggle:hover{color:var(--auvo-text)}
+#auvorechnungsimport-review-layout{display:grid;grid-template-columns:minmax(280px,var(--auvorechnungsimport-preview-width,2fr)) 10px minmax(0,3fr);align-items:start}
+#auvorechnungsimport-review-layout.is-detached{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+#auvorechnungsimport-review-layout.is-detached #auvorechnungsimport-review-preview{position:static;width:min(var(--auvorechnungsimport-preview-width,40vw),100%);max-width:100%;margin:0}
+#auvorechnungsimport-review-layout.is-detached #auvorechnungsimport-review-form{width:100%;max-width:none;grid-column:auto}
+#auvorechnungsimport-review-layout.is-detached #auvorechnungsimport-review-splitter{display:none}
+#auvorechnungsimport-review-preview,#auvorechnungsimport-review-form{min-width:0}
+#auvorechnungsimport-review-preview{position:sticky;top:70px}
+#auvorechnungsimport-review-preview iframe{height:calc(100vh - 100px);min-height:600px}
+.auvorechnungsimport-card-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 0 15px}
+.auvorechnungsimport-card-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:0}
+.auvorechnungsimport-review-pdf-frame{display:block;width:100%;height:calc(100vh - 100px);min-height:600px;border:1px solid var(--auvo-border)}
+.auvorechnungsimport-review-data-table{table-layout:fixed}
+.auvorechnungsimport-review-data-table .auvorechnungsimport-col-field{width:var(--auvo-label-col)}
+.auvorechnungsimport-review-data-table .auvorechnungsimport-col-current{width:27%}
+.auvorechnungsimport-review-data-table .auvorechnungsimport-col-recognized{width:35%}
+.auvorechnungsimport-review-data-table .auvorechnungsimport-col-action{width:14%}
+/* Distinguish unresolved conflicts, missing required inputs and resolved values in the review table. */
+.auvorechnungsimport-review-data-table tr.auvorechnungsimport-value-diff>td{background-color:var(--auvo-decide-bg)!important}
+.auvorechnungsimport-review-data-table tr.auvorechnungsimport-value-diff>td:first-child{box-shadow:inset 3px 0 0 var(--auvo-decide)}
+.auvorechnungsimport-required-missing input,.auvorechnungsimport-required-missing select:not(.select2-hidden-accessible),.auvorechnungsimport-required-missing textarea,.auvorechnungsimport-required-missing .select2-selection{background-color:var(--auvo-decide-bg)!important}
+.auvorechnungsimport-required-indicator input,.auvorechnungsimport-required-indicator select:not(.select2-hidden-accessible),.auvorechnungsimport-required-indicator textarea,.auvorechnungsimport-required-indicator .select2-selection,.auvorechnungsimport-required-indicator .auvorechnungsimport-product-search{border:1px solid var(--auvo-decide)!important}
+.auvorechnungsimport-review-data-table [data-supplier-current-field].auvorechnungsimport-value-overridden,.auvorechnungsimport-review-data-table [data-bank-current-field].auvorechnungsimport-value-overridden{text-decoration:line-through}
+.auvorechnungsimport-review-data-table [data-supplier-current-field].auvorechnungsimport-value-selected-old,.auvorechnungsimport-review-data-table [data-bank-current-field].auvorechnungsimport-value-selected-old,.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new{background-color:var(--auvo-take-bg)!important;opacity:1!important}
+.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new input,.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new select{background-color:transparent!important}
+.auvorechnungsimport-line-template{display:none}
+.auvorechnungsimport-save-review{margin-right:8px}
+.auvorechnungsimport-create-invoice{color:var(--auvo-text)}
+/* Distinguish direct invoice validation from draft creation and make blocked controls apparent. */
+#auvorechnungsimport-review-form button:disabled{cursor:not-allowed;filter:grayscale(.8);opacity:.45}
+.auvorechnungsimport-validate-invoice{background:var(--auvo-validate)!important;color:#fff!important;border-color:var(--auvo-validate)!important}
+.auvorechnungsimport-einvoice-title{margin:6px 0 10px}
+.auvorechnungsimport-structured-einvoice{margin:0 0 10px;border:1px solid var(--auvo-border);border-radius:4px;background:transparent}/* read-only side stays neutral; colour is reserved for the editable form */
+.auvorechnungsimport-structured-einvoice summary{display:flex;align-items:center;gap:8px;padding:10px 12px;color:var(--auvo-text);font-weight:600;list-style:none}
+.auvorechnungsimport-structured-einvoice summary::-webkit-details-marker{display:none}
+.auvorechnungsimport-structured-einvoice summary .fas{font-size:16px}
+.auvorechnungsimport-structured-einvoice summary .auvorechnungsimport-structured-einvoice-collapse{margin-left:auto;font-size:12px;transition:transform .15s ease}
+.auvorechnungsimport-structured-einvoice:not([open]) summary .auvorechnungsimport-structured-einvoice-collapse{transform:rotate(180deg)}
+.auvorechnungsimport-structured-einvoice summary:hover{background:var(--auvo-accent-bg)}
+.auvorechnungsimport-structured-einvoice[open] summary{border-bottom:1px solid var(--auvo-border)}
+.auvorechnungsimport-structured-einvoice-content{padding:10px 12px;max-height:none;overflow:visible}
+.auvorechnungsimport-viewer-actions{display:flex;align-items:center;gap:12px}
+.auvorechnungsimport-viewer-restore{align-items:center;margin:0;padding:0}
+.auvorechnungsimport-viewer-restore.is-split{margin-left:calc(var(--auvorechnungsimport-preview-width, 40vw) + 10px)}
+.auvorechnungsimport-viewer-restore.is-form-only{margin-left:0}
+.auvorechnungsimport-viewer-restore button{width:24px;height:24px;padding:0;color:var(--auvo-accent)}
+.auvorechnungsimport-detach-viewer{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--auvo-accent);text-decoration:none}
+.auvorechnungsimport-detach-viewer:hover{color:var(--auvo-accent);text-decoration:underline}
+.auvorechnungsimport-structured-einvoice summary .auvorechnungsimport-structured-einvoice-collapse{margin-left:8px}
+.auvorechnungsimport-structured-einvoice-content,.auvorechnungsimport-einvoice{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.auvorechnungsimport-einvoice .fichecenter{display:flex;gap:10px;width:100%;min-width:0;margin:0}
+.auvorechnungsimport-einvoice .fichehalfleft,.auvorechnungsimport-einvoice .fichehalfright{float:none;width:calc(50% - 5px);min-width:0;max-width:calc(50% - 5px);margin:0;box-sizing:border-box}
+.auvorechnungsimport-einvoice table.tableforfield{width:100%;max-width:100%;table-layout:fixed}
+.auvorechnungsimport-einvoice td,.auvorechnungsimport-einvoice th{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.auvorechnungsimport-einvoice-parties,.auvorechnungsimport-einvoice-lines,.auvorechnungsimport-einvoice-totals,.auvorechnungsimport-einvoice-section{margin-top:10px}
+#auvorechnungsimport-review-splitter{position:sticky;top:70px;z-index:5;height:calc(100vh - 100px);min-height:300px;cursor:col-resize;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center}
+#auvorechnungsimport-review-splitter:before{content:"";width:3px;height:100%;background:var(--auvo-border);border-radius:2px;transition:background .15s,width .15s}
+#auvorechnungsimport-review-splitter:hover:before,#auvorechnungsimport-review-splitter:focus:before,#auvorechnungsimport-review-layout.is-resizing #auvorechnungsimport-review-splitter:before{width:5px;background:var(--auvo-accent)}
+body.auvorechnungsimport-resizing{cursor:col-resize!important;user-select:none!important}
+#auvorechnungsimport-review-form .div-table-responsive{overflow-x:auto}
+#auvorechnungsimport-review-form input[type=text],#auvorechnungsimport-review-form select{width:100%;max-width:100%;box-sizing:border-box}
+/* Long bank/VAT identifiers need the full review-column width to remain readable and editable. */
+#auvorechnungsimport-review-form input[name="supplier_value_vat"],#auvorechnungsimport-review-form input[name="bank_iban"]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+#auvorechnungsimport-lines-section{margin-top:0}
+/* lines heading spacing: see section title rule at the end */
+#auvorechnungsimport-lines-notices{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+#auvorechnungsimport-lines-notice-content{flex:1;min-width:0}
+#auvorechnungsimport-lines-notice-content .info,#auvorechnungsimport-lines-notice-content .warning,#auvorechnungsimport-lines-total-feedback{margin:0 0 4px!important}
+#auvorechnungsimport-add-line{flex:0 0 46px;width:46px;height:46px;padding:0;font-size:26px;line-height:1}
+#auvorechnungsimport-add-line .fa{font-size:26px}
+#auvorechnungsimport-lines-table{table-layout:fixed}
+#auvorechnungsimport-lines-table td,#auvorechnungsimport-lines-table th{padding:5px!important}
+#auvorechnungsimport-lines-table input:not([type=hidden]):not([name^=search_]){width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box}
+#auvorechnungsimport-lines-table th:nth-child(1),#auvorechnungsimport-lines-table td:nth-child(1){width:46px}
+#auvorechnungsimport-lines-table td:nth-child(1) select{width:34px;max-width:34px}
+#auvorechnungsimport-lines-table th:nth-child(2),#auvorechnungsimport-lines-table td:nth-child(2){width:80px}
+#auvorechnungsimport-lines-table th:nth-child(4),#auvorechnungsimport-lines-table td:nth-child(4){width:48px}
+#auvorechnungsimport-lines-table th:nth-child(5),#auvorechnungsimport-lines-table td:nth-child(5){width:105px}
+#auvorechnungsimport-lines-table th:nth-child(6),#auvorechnungsimport-lines-table td:nth-child(6){width:50px}
+#auvorechnungsimport-lines-table th:nth-child(7),#auvorechnungsimport-lines-table td:nth-child(7){width:75px;white-space:nowrap}
+#auvorechnungsimport-lines-table th:nth-child(8),#auvorechnungsimport-lines-table td:nth-child(8){width:76px}
+.auvorechnungsimport-mode-picker{position:relative;display:inline-block;width:34px;height:30px;vertical-align:middle}
+.auvorechnungsimport-mode-picker select.auvorechnungsimport-mode{position:absolute;inset:0;width:34px!important;height:30px!important;opacity:0;cursor:pointer}
+.auvorechnungsimport-mode-code{width:34px;height:30px;padding:0;border:1px solid var(--auvo-border);border-radius:3px;background:var(--auvo-surface);font-size:18px;cursor:pointer}
+.auvorechnungsimport-mode-code:hover{background:var(--colorbackvmenu1)}
+.auvorechnungsimport-product-picker{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:30px}
+.auvorechnungsimport-product-picker input[id^=search_]{display:none!important;position:absolute;right:0;top:31px;z-index:1500;width:320px!important;min-width:320px!important;max-width:80vw;box-sizing:border-box;box-shadow:0 2px 6px var(--auvo-shadow)}
+.auvorechnungsimport-product-picker.is-open input[id^=search_]{display:block!important}
+.auvorechnungsimport-product-picker select[id^=lineprod_]{display:none;position:absolute;right:0;top:31px;z-index:1500;width:320px!important;min-width:320px!important;max-width:80vw;box-sizing:border-box}
+.auvorechnungsimport-product-picker.is-open select[id^=lineprod_]{display:block!important}
+.auvorechnungsimport-product-picker .select2-container{display:none!important}
+/* The opened list is Select2's dropdown. Its selection box only anchors that dropdown below the search button, so it stays invisible. */
+.auvorechnungsimport-product-picker.is-open .select2-container{display:inline-block!important;position:absolute!important;right:0;top:31px;z-index:1500;width:320px!important;max-width:80vw;opacity:0;pointer-events:none}
+/* The "no product" entry (value -1, empty text) stays in the select so a line without a product keeps its empty state,
+   but it is not offered as a row in the opened list; the clear button removes a chosen product. */
+.select2-results__option[id^="select2-lineprod_"][id$="--1"]{display:none}
+.auvorechnungsimport-product-picker .ui-autocomplete{z-index:1501!important;max-height:260px;overflow-y:auto;overflow-x:hidden}
+.auvorechnungsimport-product-search{width:34px;height:30px;padding:0;border:1px solid var(--auvo-border);border-radius:3px;background:var(--auvo-input);cursor:pointer}
+.auvorechnungsimport-product-picker.is-selected:not(.is-open) .auvorechnungsimport-product-search{display:none}
+.auvorechnungsimport-product-actions{display:none;align-items:center;gap:2px}
+.auvorechnungsimport-product-picker.is-selected:not(.is-open) .auvorechnungsimport-product-actions{display:inline-flex}
+.auvorechnungsimport-product-preview,.auvorechnungsimport-product-clear{width:19px;height:24px;padding:0;border:0;background:transparent;cursor:pointer}
+.auvorechnungsimport-product-preview{color:var(--auvo-muted)}
+.auvorechnungsimport-product-preview{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.auvorechnungsimport-product-clear{font-size:15px;color:var(--auvo-muted)}
+/* Show inline identifier feedback without reserving space when no validation result is available. */
+.auvorechnungsimport-bank-lookup{background:none;border:0;padding:0 .3em;cursor:pointer;vertical-align:middle}
+.auvorechnungsimport-bank-lookup:disabled{opacity:.5;cursor:wait}
+.auvorechnungsimport-live-validation:empty{display:none}
+.auvorechnungsimport-live-validation{display:block;margin-top:2px;line-height:1.3}
+.auvorechnungsimport-live-validation.is-valid{color:var(--auvo-take-text)}
+.auvorechnungsimport-live-validation.is-invalid{color:var(--auvo-block-text)}
+.auvorechnungsimport-live-validation.is-unavailable{color:var(--auvo-decide-text)}
+#auvorechnungsimport-review-form input.auvorechnungsimport-input-valid{border-color:var(--auvo-take)}
+#auvorechnungsimport-review-form input.auvorechnungsimport-input-invalid{border-color:var(--auvo-block);box-shadow:0 0 0 1px var(--auvo-block-bg)}
+@media(max-width:1100px){
+	#auvorechnungsimport-review-layout{display:block}
+	#auvorechnungsimport-review-splitter{display:none}
+	#auvorechnungsimport-review-preview{position:static;margin-bottom:16px}
+	#auvorechnungsimport-review-preview iframe{height:600px}
+	.auvorechnungsimport-viewer-restore.is-split{margin-left:0}
+}
+
+/* Own-company guard: rows that currently cause the supplier block */
+tr.auvorechnungsimport-own-company-cause>td{background-color:var(--auvo-block-bg)!important}
+tr.auvorechnungsimport-own-company-cause>td:first-child{box-shadow:inset 3px 0 0 var(--auvo-block)}
+
+/* Form column spacing: keep distance to the splitter, and give every label cell the same inset so
+   text never touches a state rail (box/table edges align at 0, text at --auvo-inset). */
+:root{--auvo-inset:8px;--auvo-label-col:24%}
+#auvorechnungsimport-review-form{padding-left:14px;box-sizing:border-box}
+#auvorechnungsimport-review-form table.border>tbody>tr>td:first-child:not([colspan]),
+#auvorechnungsimport-review-form table.border>tr>td:first-child:not([colspan]),
+#auvorechnungsimport-review-form .auvorechnungsimport-review-data-table>tbody>tr>td:first-child,
+#auvorechnungsimport-review-form .auvorechnungsimport-review-data-table>thead>tr>th:first-child,
+#auvorechnungsimport-review-form .auvorechnungsimport-review-data-table>tbody>tr>th:first-child{padding-left:var(--auvo-inset)!important}
+@media(max-width:1100px){#auvorechnungsimport-review-form{padding-left:0}}
+/* Current-value column: long identifiers (IBAN) wrap inside their cell instead of overlapping the input. */
+.auvorechnungsimport-review-data-table [data-supplier-current-field],.auvorechnungsimport-review-data-table [data-bank-current-field]{overflow-wrap:anywhere;padding-right:8px}
+.auvorechnungsimport-review-data-table td input[type=text],.auvorechnungsimport-review-data-table td select{width:100%;max-width:100%;box-sizing:border-box}
+/* Header form and comparison tables share one label-column width, so the input column above
+   starts exactly where "current value" starts below and both end flush right. */
+#auvorechnungsimport-review-form form>table.border{table-layout:fixed}
+#auvorechnungsimport-review-form form>table.border>tbody>tr>td:first-child:not([colspan]){width:var(--auvo-label-col)}
+/* All inputs fill their column; date inputs keep their natural width. */
+#auvorechnungsimport-review-form form>table.border td input[type=text],
+#auvorechnungsimport-review-form form>table.border td select:not(.select2-hidden-accessible),
+#auvorechnungsimport-review-form form>table.border td .select2-container{width:100%!important;max-width:100%;box-sizing:border-box}
+#auvorechnungsimport-review-form input[type=date]{width:auto}
+/* Notes that belong to one field sit under its input, in the input column. */
+.auvorechnungsimport-field-note{margin-top:4px;font-size:.92em;line-height:1.35}
+.auvorechnungsimport-field-note.is-warning{color:var(--auvo-decide-text)}
+/* Due date with one-click payment terms. */
+.auvorechnungsimport-date-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.auvorechnungsimport-quick-terms{display:inline-flex;flex-wrap:wrap;gap:4px}
+.auvorechnungsimport-quick-term{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--auvo-border);border-radius:3px;background:var(--auvo-surface);color:var(--auvo-accent);font:inherit;font-size:.92em;cursor:pointer}
+.auvorechnungsimport-quick-term:hover{border-color:var(--auvo-accent)}
+.auvorechnungsimport-quick-term:focus-visible{outline:2px solid var(--auvo-accent);outline-offset:1px}
+.auvorechnungsimport-quick-term.is-active{border-color:var(--auvo-accent);background:var(--auvo-accent-bg);color:var(--auvo-text)}
+/* Comparison tables are nested in a full-width cell of the header table: remove that cell's side
+   padding so the nested columns line up with the header columns; keep the inset for its texts. */
+#auvorechnungsimport-review-form form>table.border>tbody>tr>td[colspan]{padding-left:0!important;padding-right:0!important}
+#auvorechnungsimport-review-form form>table.border>tbody>tr>td[colspan]>div>:not(table){margin-left:var(--auvo-inset)}
+/* Structured e-invoice: read-only document values look calm; a missing mandatory value is red (blocks creation). */
+#auvorechnungsimport-review-form input[readonly]{background-color:transparent!important;border-style:dashed;cursor:default}
+#auvorechnungsimport-review-form td.auvorechnungsimport-structured-missing,
+#auvorechnungsimport-review-form td:has(> input[data-structured-missing]){background-color:var(--auvo-block-bg)!important;box-shadow:inset 3px 0 0 var(--auvo-block)}
+#auvorechnungsimport-review-form input[data-structured-missing],#auvorechnungsimport-review-form td.auvorechnungsimport-structured-missing input{border-color:var(--auvo-block)!important}
+.auvorechnungsimport-einvoice-missing{margin:4px 0 6px 18px;padding:0}
+/* Lines table fills the form column; the product cell holds picker + compact match marker without overflowing. */
+#auvorechnungsimport-lines-table{width:100%}
+#auvorechnungsimport-lines-table td:nth-child(8){white-space:nowrap;overflow:visible}
+.auvorechnungsimport-match-source{display:inline-flex;align-items:center;margin-left:2px;color:var(--auvo-muted);font-size:.9em;cursor:help}
+.auvorechnungsimport-match-source.is-suggestion{color:var(--auvo-decide-text)}
+/* Read-only document values need no action: no amber "please fill" border. Red for missing values wins (declared after). */
+#auvorechnungsimport-review-form input[readonly]{border-color:var(--auvo-border)!important}
+#auvorechnungsimport-review-form input[readonly][data-structured-missing],#auvorechnungsimport-review-form td.auvorechnungsimport-structured-missing input[readonly]{border-color:var(--auvo-block)!important}
+/* Section titles use Dolibarr's load_fiche_titre() (theme colour and picto); inside the review they get
+   a slightly larger size and clear spacing so the form reads as sections: invoice, supplier, bank, lines. */
+#auvorechnungsimport-review-shell .table-fiche-title .titre{font-size:1.18em;line-height:1.3}
+#auvorechnungsimport-review-form .table-fiche-title{margin:26px 0 10px!important}
+#auvorechnungsimport-review-form>.table-fiche-title:first-child,#auvorechnungsimport-review-form form>.table-fiche-title:first-child{margin-top:0!important}
+#auvorechnungsimport-lines-heading .table-fiche-title{margin:26px 0 8px!important}
+#auvorechnungsimport-lines-heading .titre{margin:0!important}
+#auvorechnungsimport-review-form>.div-table-responsive-no-min>table.table-fiche-title:first-of-type{margin-top:0!important}
+/* Viewer actions: icon-only "open separately", jump to PDF, back-to-top button. */
+.auvorechnungsimport-detach-viewer[data-icon-only="1"]{min-width:24px;justify-content:center}
+.auvorechnungsimport-jump{display:inline-flex;align-items:center;gap:5px;color:var(--auvo-accent);text-decoration:none}
+.auvorechnungsimport-jump:hover{text-decoration:underline}
+#auvorechnungsimport-pdf-viewer{scroll-margin-top:70px}
+.auvorechnungsimport-back-to-top{position:fixed;z-index:1100;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:40px;height:40px;padding:0;border:1px solid var(--auvo-border);border-radius:50%;background:var(--auvo-surface);color:var(--auvo-accent);box-shadow:0 1px 4px var(--auvo-shadow);cursor:pointer}
+.auvorechnungsimport-back-to-top:hover{border-color:var(--auvo-accent)}
+.auvorechnungsimport-back-to-top:focus-visible{outline:2px solid var(--auvo-accent);outline-offset:2px}
+.auvorechnungsimport-frozen{border:0;margin:0;padding:0;min-width:0}
+.auvorechnungsimport-duplicate-partners{margin:2px 0;padding-left:0;list-style:none}
+/* Release summary dialog: compact rows so it fits without scrolling. */
+.auvorechnungsimport-release-dialog .ui-dialog-content{padding:6px 16px 10px;overflow:auto}
+.auvorechnungsimport-release-dialog p{margin:4px 0 8px}
+.auvorechnungsimport-release-dialog table.noborder tr{height:auto!important}
+.auvorechnungsimport-release-dialog table.noborder td{padding:1px 10px!important;line-height:1.25;height:auto!important}
+/* Label column as narrow as its longest label; on a PC the labels do not wrap. */
+.auvorechnungsimport-release-dialog table.noborder td.titlefield{width:1%!important}
+@media (min-width:700px){.auvorechnungsimport-release-dialog table.noborder td.titlefield{white-space:nowrap}}
+.auvorechnungsimport-release-dialog ul{margin:2px 0 6px;padding-left:20px}
+.auvorechnungsimport-release-dialog li{margin:2px 0;line-height:1.35}
+.auvorechnungsimport-release-dialog ul ul{margin:2px 0 4px}
+/* Changed master data in the release dialog: field | current | new. */
+.auvorechnungsimport-release-changes{width:100%;margin:4px 0 6px;border-collapse:collapse;table-layout:fixed}
+.auvorechnungsimport-release-changes th{padding:2px 10px;text-align:left;font-weight:600;color:var(--auvo-muted);border-bottom:1px solid var(--auvo-border)}
+.auvorechnungsimport-release-changes td{padding:1px 10px;vertical-align:top;overflow-wrap:anywhere}
+.auvorechnungsimport-release-changes th:first-child,.auvorechnungsimport-release-changes td:first-child{width:26%}
+.auvorechnungsimport-release-changes .auvorechnungsimport-release-old{color:var(--auvo-muted)}
+.auvorechnungsimport-release-changes .auvorechnungsimport-release-new{font-weight:600}
+
+/* A header value the document leaves undecided (for example transfer and direct debit both mentioned). */
+.auvorechnungsimport-row-warning>td{background-color:var(--auvo-decide-bg)}
+.auvorechnungsimport-row-warning>td:first-child{box-shadow:inset 3px 0 0 var(--auvo-decide)}

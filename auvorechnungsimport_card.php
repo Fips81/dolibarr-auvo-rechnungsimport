@@ -25,34 +25,55 @@ if (!$res) {
 	die('main.inc.php not found');
 }
 
-require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
-require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
-require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.class.php';
-require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-require_once __DIR__.'/class/importedinvoice.class.php';
-require_once __DIR__.'/core/lib/auvorechnungsimport.lib.php';
+require_once __DIR__.'/core/lib/bootstrap.inc.php';
+
+// Globals created by main.inc.php, declared for static analysis.
+/** @var DoliDB $db */
+/** @var Translate $langs */
+/** @var User $user */
+/** @var Conf $conf */
+/** @var Societe $mysoc */
 
 $langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'companies', 'bills', 'other'));
+
+// Fail clearly if a wrapper or bootstrap did not provide Dolibarr's database API.
+if (!($db instanceof DoliDB)) {
+	die('Database connection is unavailable');
+}
 
 if (!isModEnabled('auvorechnungsimport')) {
 	accessforbidden('Module not enabled');
 }
-if (!$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
-	accessforbidden();
-}
+AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
 
 $form = new Form($db);
 
 $id = GETPOSTINT('id');
 $action = GETPOST('action', 'aZ09');
+// Require POST for every state-changing action so links and prefetches cannot trigger mutations.
+AuvoRechnungsimportInvoiceCardController::requirePostForMutation($action);
 
 $object = new ImportedInvoice($db);
 if ($object->fetch($id) <= 0) {
 	accessforbidden('Not found');
 }
+$deleteBlockedStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
+$canDeleteImport = !in_array((int) $object->status, $deleteBlockedStatuses, true);
+if (in_array($action, array('delete', 'confirm_delete'), true) && !$canDeleteImport) {
+	accessforbidden($langs->trans('AuvoRechnungsimportDeleteBlocked'));
+}
 $extracted = $object->getExtractedData();
+AuvoRechnungsimportReviewRequest::normalizePersistedActions($extracted);
+// Structured e-invoice: mandatory invoice data comes read-only from the stored XML (re-read here,
+// because review saves overwrite extracted_data). Missing mandatory values block saving/creation.
+$structuredState = auvorechnungsimport_structured_state($object);
+if ($structuredState['locked'] !== null) $extracted = auvorechnungsimport_structured_apply_to_extracted($extracted, $structuredState['locked']);
+$structuredIncomplete = $structuredState['active'] && !empty($structuredState['missing']);
+$structuredAllowSave = getDolGlobalString('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', 'reject_only') === 'allow_save';
+// Structured e-invoice: the supplier is determined by VAT ID / tax number only, not chosen freely.
+$structuredSupplierMatch = $structuredState['locked'] !== null
+	? auvorechnungsimport_structured_find_suppliers($db, $structuredState['locked']['supplier']['vat'], $structuredState['locked']['supplier']['tax_id'])
+	: array('by' => 'none', 'ids' => array());
 $duplicateCandidates = array();
 $canConfirmDuplicate = $user->hasRight('auvorechnungsimport', 'imports', 'write')
 	&& in_array((int) $object->status, array(ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR), true);
@@ -61,69 +82,431 @@ if ($canConfirmDuplicate) {
 }
 $canUpdateBuyprice = $user->hasRight('produit', 'creer') || $user->hasRight('service', 'creer');
 $canCreateOrder = isModEnabled('supplier_order') && $user->hasRight('fournisseur', 'commande', 'creer');
-$canCreateBank = $user->hasRight('societe', 'creer');   // also covers creating a supplier
+$canCreateSupplierInvoice = $user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer');
+// Separate invoice creation from direct validation because Dolibarr may grant these rights independently.
+$canValidateSupplierInvoice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS')
+	? $user->hasRight('fournisseur', 'supplier_invoice_advance', 'validate')
+	: $canCreateSupplierInvoice;
+$updateBuypriceMode = getDolGlobalString('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'auto');
+if (!in_array($updateBuypriceMode, array('auto', 'allow', 'deny'), true)) $updateBuypriceMode = 'auto';
+$createOrderMode = getDolGlobalString('AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE', 'allow');
+if (!in_array($createOrderMode, array('auto', 'allow', 'deny'), true)) $createOrderMode = 'allow';
+$allowCreateOrder = $canCreateOrder && $createOrderMode !== 'deny';
+$allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) === 1;
+$canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
+$checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
+$requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
 
-if (in_array((int) $object->status, array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED), true)
-	&& in_array($action, array('createinvoice', 'reprocess', 'attachpdf'), true)) {
+/**
+ * Render the user-facing outcome returned by the isolated supplier-order workflow.
+ *
+ * @param array<string,mixed> $result Outcome of AuvoRechnungsimportSupplierOrderService (order_id, url, warnings, errors)
+ * @param Translate $langs
+ * @return void
+ */
+function auvorechnungsimport_card_report_order_result($result, $langs)
+{
+	if (!empty($result['order_id'])) {
+		setEventMessages($langs->trans('AuvoRechnungsimportOrderCreated', $result['url']), $result['warnings'], empty($result['warnings']) ? 'mesgs' : 'warnings');
+	} else {
+		setEventMessages($langs->trans('AuvoRechnungsimportErrOrder'), $result['errors'], 'errors');
+	}
+}
+
+if (in_array((int) $object->status, array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED), true)
+	&& in_array($action, array('createinvoice', 'createinvoice_validate', 'reprocess', 'attachpdf'), true)) {
 	accessforbidden('Spam and duplicate imports are not available for invoice processing');
 }
-
-/**
- * Create the supplier order for goods receipt and report the outcome.
- *
- * @param DoliDB $db
- * @param User $user
- * @param Translate $langs
- * @param FactureFournisseur $invoice
- * @param array<string,mixed> $extracted
- * @return int Order id or <0
- */
-function auvorechnungsimport_card_create_order($db, $user, $langs, $invoice, $extracted)
-{
-	$priceBase = (($extracted['lines'][0]['price_base'] ?? 'HT') === 'TTC') ? 'TTC' : 'HT';
-	$warnings = array();
-	$db->begin();
-	$orderId = auvorechnungsimport_create_supplier_order($db, $user, $invoice, $priceBase, $warnings);
-	if ($orderId > 0) {
-		$db->commit();
-		$order = new CommandeFournisseur($db);
-		$order->fetch($orderId);
-		setEventMessages($langs->trans('AuvoRechnungsimportOrderCreated', $order->getNomUrl(1)), $warnings, empty($warnings) ? 'mesgs' : 'warnings');
-	} else {
-		$db->rollback();
-		setEventMessages($langs->trans('AuvoRechnungsimportErrOrder'), array_filter($invoice->errors), 'errors');
-	}
-	return $orderId;
+// Saving or creating is only possible while the import can still be reviewed: not while it is queued or being
+// analysed, and not once it is linked to a supplier invoice (a replayed POST must not create a second invoice).
+if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_validate'), true)
+	&& (in_array((int) $object->status, array(ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_PROCESSING), true)
+		|| ((int) $object->status === ImportedInvoice::STATUS_IMPORTED && (int) $object->fk_facture_fourn > 0))) {
+	accessforbidden('This import is not available for review changes');
+}
+if ($action === 'createinvoice_validate' && (!$allowValidateInvoiceButton || !$canValidateSupplierInvoice)) {
+	accessforbidden(!$allowValidateInvoiceButton ? 'Direct invoice validation is disabled' : 'Supplier invoice validation permission is required');
+}
+if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) && !$canCreateSupplierInvoice) {
+	accessforbidden('Supplier invoice creation permission is required');
 }
 
-if ($action == 'createinvoice' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) {
-		accessforbidden('CSRF');
+// Ambiguous seller identifier (several partners share VAT ID / tax number): no creation until the
+// duplicates are cleaned up in Dolibarr. Saving the review stays possible.
+$structuredSupplierAmbiguous = $structuredState['locked'] !== null && count($structuredSupplierMatch['ids']) > 1;
+if ($structuredSupplierAmbiguous && in_array($action, array('createinvoice', 'createinvoice_validate'), true)) {
+	auvorechnungsimport_check_token();
+	setEventMessages($langs->trans('AuvoRechnungsimportEinvoiceSupplierAmbiguousBlocked'), null, 'errors');
+	$action = '';
+}
+
+// E-invoice whose seller is our own company (for example an outgoing invoice uploaded by mistake): the seller is
+// fixed in the document and cannot be released, so nothing may be saved or created. Only reject (and delete,
+// unless the admin blocked it) remain; both are separate actions with their own checks.
+$structuredSelfBlocked = false;
+if ($structuredState['locked'] !== null) {
+	$lockedSeller = $structuredState['locked']['supplier'];
+	$sellerDecision = auvorechnungsimport_structured_supplier_decision($structuredSupplierMatch, 0);
+	// The seller of a structured e-invoice is exact: its VAT ID / tax number decide, the name only when it has none.
+	$structuredSelfBlocked = (bool) AuvoRechnungsimportSupplierReviewService::selfSupplierGuard($db,
+		array('name' => (string) ($lockedSeller['name'] ?? ''), 'vat' => (string) ($lockedSeller['vat'] ?? ''), 'tax_id' => (string) ($lockedSeller['tax_id'] ?? '')),
+		$sellerDecision['id'], $sellerDecision['mode'], '', '', true)['blocked'];
+}
+if ($structuredSelfBlocked && in_array($action, array('savereview', 'createinvoice', 'createinvoice_validate'), true)) {
+	auvorechnungsimport_check_token();
+	setEventMessages($langs->trans('AuvoRechnungsimportEinvoiceOwnCompanyBlocked'), null, 'errors');
+	$action = '';
+}
+
+// Incomplete e-invoice: creation is never possible; saving only if the admin setting allows it.
+// Reject and delete remain separate actions with their own checks.
+if ($structuredIncomplete && (in_array($action, array('createinvoice', 'createinvoice_validate'), true) || ($action === 'savereview' && !$structuredAllowSave))) {
+	auvorechnungsimport_check_token();
+	setEventMessages($langs->trans('AuvoRechnungsimportEinvoiceIncompleteBlocked'), null, 'errors');
+	$action = '';
+}
+
+$reviewRequest = null;
+if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_validate'), true) && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+	// Persist the submitted review first so the chosen supplier, bank and line edits survive action errors/reloads.
+	auvorechnungsimport_check_token();
+	$reviewRequest = AuvoRechnungsimportReviewRequest::fromPost($extracted);
+	if ($structuredState['locked'] !== null) $reviewRequest->applyStructuredLock($structuredState['locked'], !empty($extracted['small_business_19_detected']));
+	$structuredSupplier = auvorechnungsimport_structured_supplier_decision($structuredSupplierMatch, $reviewRequest->supplierId);
+	if ($structuredSupplier['locked']) {
+		// Enforce the identifier-based supplier; a posted mode or partner id is ignored.
+		$reviewRequest->supplierMode = $structuredSupplier['mode'];
+		$reviewRequest->supplierId = $structuredSupplier['id'];
 	}
-	// select_company() posts -1 for "no selection" (issue #6).
-	$fkSoc = max(0, GETPOSTINT('fk_soc'));
-	if ($fkSoc <= 0 && GETPOSTINT('create_supplier') && $canCreateBank && !empty($extracted['supplier']['name'])) {
-		// New supplier from the seller data of the e-invoice. Kept even if the
-		// invoice below fails - a second try then finds it.
-		$supplierErrors = array();
-		$fkSoc = auvorechnungsimport_create_supplier($db, $user, $extracted['supplier'], $supplierErrors);
-		if ($fkSoc > 0) {
-			$object->fk_soc = $fkSoc;
-			$object->supplier_match_confidence = 'created';
-			$object->update($user);
-			setEventMessages($langs->trans('AuvoRechnungsimportSupplierCreated', $extracted['supplier']['name']), null, 'mesgs');
-		} else {
-			$fkSoc = 0;
-			setEventMessages($langs->trans('AuvoRechnungsimportErrSupplier'), $supplierErrors, 'errors');
+	$saveDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
+	foreach (array('name', 'vat', 'tax_id', 'address', 'zip', 'town', 'email', 'phone', 'country') as $field) {
+		if (array_key_exists($field, $reviewRequest->supplierValues)) $saveDetails[$field] = $reviewRequest->supplierValues[$field];
+		else $saveDetails[$field] = AuvoRechnungsimportReviewRequest::normalizeSupplierValue($field, $saveDetails[$field] ?? '');
+		if (array_key_exists($field, $reviewRequest->supplierActions)) {
+			if (!isset($extracted['supplier_actions']) || !is_array($extracted['supplier_actions'])) $extracted['supplier_actions'] = array();
+			$extracted['supplier_actions'][$field] = $reviewRequest->supplierActions[$field];
 		}
 	}
-	$refSupplier = GETPOST('ref_supplier', 'alphanohtml');
-	$invoiceDate = GETPOST('invoice_date', 'alpha');
+	foreach (array('iban', 'account_holder', 'bic', 'bank_name') as $field) $saveDetails[$field] = (string) ($saveDetails[$field] ?? '');
+	// Older imports predate separate detected-value fields; capture the original before review edits overwrite them.
+	if (!array_key_exists('supplier_name_detected', $extracted)) $extracted['supplier_name_detected'] = (string) ($extracted['supplier_name'] ?? '');
+	if (!array_key_exists('supplier_vat_detected', $extracted)) $extracted['supplier_vat_detected'] = (string) ($extracted['supplier_vat'] ?? '');
+	$extracted['supplier'] = $saveDetails;
+	$extracted['supplier_name'] = $saveDetails['name'];
+	$extracted['supplier_vat'] = $saveDetails['vat'];
+	$extracted['supplier_tax_id'] = $saveDetails['tax_id'];
+	$overrideNameSubmitted = $reviewRequest->supplierOverrideName;
+	$overrideNameSaved = trim((string) $saveDetails['name']);
+	$overrideMode = $reviewRequest->supplierMode === 'new';
+	$overrideNameMatches = $overrideNameSubmitted !== '' && $overrideNameSaved !== '' && AuvoRechnungsimportSupplierReviewService::sameSupplierName($overrideNameSubmitted, $overrideNameSaved);
+	if ($overrideMode && $overrideNameMatches) {
+		$extracted['own_company_override_name'] = $overrideNameSaved;
+	} else {
+		unset($extracted['own_company_override_name']);
+	}
+	$extracted['supplier_email'] = $saveDetails['email'];
+	$extracted['supplier_phone'] = $saveDetails['phone'];
+	$extracted['supplier_country'] = $saveDetails['country'];
+	$extracted['supplier_iban'] = $saveDetails['iban'];
+	$extracted['iban'] = $saveDetails['iban'];
+	$extracted['bic'] = $saveDetails['bic'];
+	$extracted['account_name'] = $saveDetails['account_name'];
+	$extracted['supplier_bank_details'] = array_merge(is_array($extracted['supplier_bank_details'] ?? null) ? $extracted['supplier_bank_details'] : array(), array('iban' => $saveDetails['iban'], 'bic' => $saveDetails['bic'], 'account_holder' => $saveDetails['account_name'], 'bank_name' => $saveDetails['bank_name']));
+	$extracted['supplier_mode'] = $reviewRequest->supplierMode;
+	if ($extracted['supplier_mode'] === 'existing') $object->fk_soc = $reviewRequest->supplierId;
+	$bankMode = $reviewRequest->bankMode;
+	$extracted['bank_mode'] = $bankMode;
+	$extracted['existing_bank_id'] = $reviewRequest->bankId;
+	$bankInput = array_merge(array(
+		'iban' => $extracted['iban'] ?? $extracted['supplier_iban'] ?? '',
+		'account_holder' => $extracted['account_name'] ?? '',
+		'bic' => $extracted['bic'] ?? '',
+		'bank_name' => $extracted['supplier_bank_details']['bank_name'] ?? '',
+	), is_array($extracted['bank_details'] ?? null) ? $extracted['bank_details'] : array());
+	foreach ($bankInput as $field => $value) $bankInput[$field] = AuvoRechnungsimportReviewRequest::normalizeBankValue($field, $value);
+	$bankInput = array_merge($bankInput, $reviewRequest->bankValues);
+	$extracted['bank_details'] = $bankInput;
+	$extracted['bank_field_actions'] = array();
+	foreach (array('iban', 'account_holder', 'bic', 'bank_name') as $bankField) {
+		$postedBankAction = $reviewRequest->bankActions[$bankField] ?? '';
+		$extracted['bank_field_actions'][$bankField] = in_array($postedBankAction, array('take', 'skip'), true) ? $postedBankAction : '';
+	}
+	$extracted['iban'] = $bankInput['iban'];
+	$extracted['supplier_iban'] = $bankInput['iban'];
+	$extracted['bic'] = $bankInput['bic'];
+	$extracted['account_name'] = $bankInput['account_holder'];
+	$extracted['supplier_account_holder'] = $bankInput['account_holder'];
+	$extracted['invoice_ref'] = $reviewRequest->invoiceRef;
+	$extracted['invoice_date'] = $reviewRequest->invoiceDate;
+	$extracted['due_date'] = $reviewRequest->dueDate;
+	$extracted['payment_condition_id'] = $reviewRequest->paymentConditionId;
+	$extracted['payment_mode_id'] = $reviewRequest->paymentModeId;
+	$extracted['create_bank'] = $extracted['bank_mode'] === 'new' ? 1 : 0;
+	$extracted['update_buyprice'] = ($updateBuypriceMode !== 'deny' && $reviewRequest->updateBuyprice) ? 1 : 0;
+	$extracted['create_order'] = ($allowCreateOrder && $reviewRequest->createOrder) ? 1 : 0;
+	$saveLines = array();
+	foreach ($reviewRequest->lines as $i => $line) {
+		if (!empty($line['deleted'])) continue;
+		$mode = $line['mode'];
+		$line['mode_user_selected'] = 1;
+		unset($line['deleted'], $line['qty_input'], $line['price_input'], $line['vat_input'], $line['create_variant'], $line['product_input_id']);
+		if ($line['label'] !== '' || $line['ref_supplier'] !== '' || $line['qty'] !== null || $line['price'] !== null || $line['vat_rate'] !== null || $line['fk_product'] > 0 || $mode !== 'book') $saveLines[] = $line;
+	}
+	$extracted['lines'] = $saveLines;
+	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	if ($object->update($user) > 0) {
+		if ($action === 'savereview') {
+			setEventMessages($langs->trans('AuvoRechnungsimportReviewSaved'), null, 'mesgs');
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id);
+			exit;
+		}
+	} else {
+		setEventMessages($langs->trans('AuvoRechnungsimportReviewSaveFailed'), $object->errors, 'errors');
+		$reviewSaveFailed = true;
+	}
+}
+
+if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) && empty($reviewSaveFailed) && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+	auvorechnungsimport_check_token();
+	$invoiceLines = $reviewRequest ? $reviewRequest->lines : (isset($extracted['lines']) && is_array($extracted['lines']) ? $extracted['lines'] : array());
+	$smallBusiness19 = !empty($extracted['small_business_19_detected']);
+	if (empty($invoiceLines)) {
+		$invoiceLines = array(0 => array('label' => '', 'qty' => '', 'price' => null, 'price_base' => $smallBusiness19 ? 'TTC' : 'HT', 'vat_rate' => $smallBusiness19 ? 0 : null, 'total' => 0, 'fk_product' => 0, 'ref_supplier' => '', 'unit_code' => ''));
+	}
+	$postedLineCount = max(count($invoiceLines), count($reviewRequest ? $reviewRequest->lines : array()));
+	for ($i = count($invoiceLines); $i < $postedLineCount; $i++) {
+		$invoiceLines[$i] = array('source' => 'manual', 'label' => '', 'qty' => '', 'price' => null, 'price_base' => $invoiceLines[0]['price_base'] ?? 'HT', 'vat_rate' => null, 'total' => 0, 'fk_product' => 0, 'ref_supplier' => '', 'unit_code' => '');
+	}
+	$lineInputError = '';
+	$lineInputErrorMessage = '';
+	$totalMismatchDetected = false;
+	// Assign the posted modes before any check that depends on them.
+	$supplierMode = $reviewRequest->supplierMode;
+	$bankMode = $reviewRequest->bankMode;
+	$fieldLengthErrors =AuvoRechnungsimportInvoiceValidationService::validateFieldLengths($db, $reviewRequest, $supplierMode, $bankMode);
+	if (!empty($fieldLengthErrors)) {
+		$lengthMessages = array();
+		foreach ($fieldLengthErrors as $lengthError) {
+			$fieldLabel = $langs->trans('AuvoRechnungsimportFieldLimit'.$lengthError['field']);
+			if (strpos($fieldLabel, 'AuvoRechnungsimportFieldLimit') === 0) $fieldLabel = $lengthError['field'];
+			if (isset($lengthError['line'])) $fieldLabel = $langs->trans('AuvoRechnungsimportLineNumber', $lengthError['line']).': '.$fieldLabel;
+			$lengthMessages[] = $langs->trans('AuvoRechnungsimportErrFieldTooLong', $fieldLabel, $lengthError['length'], $lengthError['max']);
+		}
+		$lineInputError = 'AuvoRechnungsimportErrFieldTooLong';
+		$lineInputErrorMessage = implode(' ', $lengthMessages);
+	}
+	$allowDraftTotalMismatch = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_DRAFT_TOTAL_MISMATCH', 0) === 1;
+	$refSupplier = trim($reviewRequest->invoiceRef);
+	$invoiceDate = trim($reviewRequest->invoiceDate);
+	$headerInputError = $refSupplier === '' ? 'AuvoRechnungsimportErrSupplierRefRequired' : '';
+	if ($headerInputError === '' && ($invoiceDate === '' || dol_stringtotime($invoiceDate) <= 0)) $headerInputError = 'AuvoRechnungsimportErrInvoiceDateRequired';
+	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct);
+	if ($lineInputError === '') $lineInputError = $lineValidation['error'];
+	$bookableLineCount = $lineValidation['bookable_count'];
+	$hasPositiveVat = $lineValidation['has_positive_vat'];
+	$reviewNet = $lineValidation['net'];
+	$reviewGross = $lineValidation['gross'];
+	$skippedNet = $lineValidation['skipped_net'];
+	$skippedGross = $lineValidation['skipped_gross'];
+	$netMismatch = $lineValidation['net_mismatch'];
+	$grossMismatch = $lineValidation['gross_mismatch'];
+	$totalMismatchDetected = $netMismatch || $grossMismatch;
+	if ($lineInputError === '' && $bookableLineCount > 0) {
+		if ($totalMismatchDetected) {
+			$totalMismatchDetected = true;
+			$numberFormat = array('decimal' => $langs->transnoentitiesnoconv('SeparatorDecimal'), 'thousands' => $langs->transnoentitiesnoconv('SeparatorThousand'));
+			$decimalSeparator = $numberFormat['decimal'] === 'SeparatorDecimal' ? ',' : $numberFormat['decimal'];
+			$thousandsSeparator = in_array($numberFormat['thousands'], array('SeparatorThousand', 'None'), true) ? '.' : $numberFormat['thousands'];
+			$formatReviewAmount = function ($amount) use ($decimalSeparator, $thousandsSeparator) { return number_format((float) $amount, 2, $decimalSeparator, $thousandsSeparator); };
+			$details = array();
+			if ($grossMismatch) $details[] = $langs->trans('AuvoRechnungsimportMismatchGross', $formatReviewAmount((float) $extracted['amount_ttc'] - $skippedGross), $formatReviewAmount($reviewGross));
+			if ($netMismatch) $details[] = $langs->trans('AuvoRechnungsimportMismatchNet', $formatReviewAmount((float) $extracted['amount_ht'] - $skippedNet), $formatReviewAmount($reviewNet));
+			if (empty($extracted['lines'])) $details[] = $langs->trans('AuvoRechnungsimportMismatchNoLines');
+			$lineInputErrorMessage = implode(' ', $details).' '.$langs->trans('AuvoRechnungsimportMismatchAdvice');
+			if ($action === 'createinvoice_validate') {
+				$lineInputError = 'AuvoRechnungsimportErrReviewTotalMismatch';
+				$lineInputErrorMessage .= ' '.$langs->trans('AuvoRechnungsimportMismatchBlocked');
+			} elseif (!$allowDraftTotalMismatch) {
+				$lineInputError = 'AuvoRechnungsimportErrReviewTotalMismatch';
+				$lineInputErrorMessage .= ' '.$langs->trans('AuvoRechnungsimportMismatchDraftDenied');
+			}
+		}
+	}
+	if ($action === 'createinvoice_validate' && $lineInputError === '' && $bookableLineCount === 0) {
+		$lineInputError = 'AuvoRechnungsimportErrValidateNoLines';
+	}
+	$supplierCreateDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
+	// German rule: above the small-amount limit the invoice must show a VAT ID or tax number. Blocks only direct validation.
+	$taxIdMissing = ($checkGermanTaxId || $requireGermanTaxId) && auvorechnungsimport_german_tax_id_missing(
+		$supplierCreateDetails['country'] ?? '',
+		$supplierCreateDetails['vat'] ?? '',
+		$supplierCreateDetails['tax_id'] ?? '',
+		isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? (float) $extracted['amount_ttc'] : (float) $reviewGross
+	);
+	// Recheck supplier/bank conflict choices and mandatory values because posted UI state is untrusted.
+	$fkSoc = $supplierMode === 'new' ? 0 : $reviewRequest->supplierId;
+	$existingSupplierForReview = null;
+	if ($supplierMode === 'existing' && $fkSoc > 0) {
+		$existingSupplierForReview = new Societe($db);
+		if ($existingSupplierForReview->fetch($fkSoc) <= 0) $existingSupplierForReview = null;
+	}
+	$reviewChoiceError = '';
+	foreach (array('name', 'vat', 'tax_id', 'address', 'zip', 'town', 'email', 'phone', 'country') as $supplierField) {
+		if (!array_key_exists($supplierField, $reviewRequest->supplierValues)) continue;
+		$supplierValue = $reviewRequest->supplierValues[$supplierField];
+		$fieldAction = $reviewRequest->supplierActions[$supplierField] ?? '';
+		$currentValue = '';
+		if ($existingSupplierForReview) {
+			$currentProperties = AuvoRechnungsimportSupplierReviewService::supplierPropertyMap();
+			$currentProperty = $currentProperties[$supplierField] ?? '';
+			if ($currentProperty !== '') $currentValue = (string) ($existingSupplierForReview->{$currentProperty} ?? '');
+		}
+		$requiredSupplierField = in_array($supplierField, array('name', 'country', 'address', 'zip', 'town'), true);
+		$onlyNonEmptySupplierChoice = AuvoRechnungsimportFieldComparisonService::requiresNonEmptyChoice($currentValue, $supplierValue, $requiredSupplierField);
+		$hasConflict = AuvoRechnungsimportFieldComparisonService::isConflict($currentValue, $supplierValue, (bool) $existingSupplierForReview, $requiredSupplierField);
+		if ($hasConflict && !in_array($fieldAction, array('take', 'skip'), true)) $reviewChoiceError = 'AuvoRechnungsimportErrResolveDataConflicts';
+		if ($fieldAction === 'skip') {
+			$supplierValue = $supplierMode === 'existing' ? $currentValue : '';
+		}
+		$supplierCreateDetails[$supplierField] = $supplierValue;
+	}
+	$bankDetails = array_merge(array(
+		'iban' => $extracted['iban'] ?? $extracted['supplier_iban'] ?? '',
+		'account_holder' => $extracted['account_name'] ?? '',
+		'bic' => $extracted['bic'] ?? '',
+		'bank_name' => $extracted['supplier_bank_details']['bank_name'] ?? '',
+	), is_array($extracted['bank_details'] ?? null) ? $extracted['bank_details'] : array());
+	$bankDetails = array_merge($bankDetails, $reviewRequest->bankValues);
+	$bankActions = array();
+	$existingBankForReview = null;
+	$postedBankId = $reviewRequest->bankId;
+	if ($bankMode === 'existing' && $postedBankId > 0 && $fkSoc > 0) {
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';
+		$existingBankForReview = new CompanyBankAccount($db);
+		if ($existingBankForReview->fetch($postedBankId, '', $fkSoc) <= 0) $existingBankForReview = null;
+	}
+	foreach (array('iban' => 'iban', 'account_holder' => 'owner_name', 'bic' => 'bic', 'bank_name' => 'label') as $bankField => $currentProperty) {
+		$bankActionInput = $reviewRequest->bankActions[$bankField] ?? '';
+		$bankActions[$bankField] = in_array($bankActionInput, array('take', 'skip'), true) ? $bankActionInput : '';
+		$currentValue = $existingBankForReview ? (string) ($existingBankForReview->{$currentProperty} ?? '') : '';
+		$recognizedValue = (string) ($bankDetails[$bankField] ?? '');
+		$onlyNonEmptyBankChoice = $bankField === 'iban' && $bankMode !== 'skip'
+			&& AuvoRechnungsimportFieldComparisonService::requiresNonEmptyChoice($currentValue, $recognizedValue, true);
+		$hasConflict = AuvoRechnungsimportFieldComparisonService::isConflict($currentValue, $recognizedValue, $bankMode === 'existing', $bankField === 'iban' && $bankMode !== 'skip');
+		if ($bankMode !== 'skip' && $hasConflict && $bankActions[$bankField] === '') $reviewChoiceError = 'AuvoRechnungsimportErrResolveDataConflicts';
+		// Take/skip only decides how an existing account is changed; a new account always takes the recognized values.
+		if ($bankMode === 'existing' && $bankActions[$bankField] === 'skip') $bankDetails[$bankField] = $currentValue;
+	}
+	if ($bankMode === 'existing' && $postedBankId <= 0) {
+		$reviewChoiceError = 'AuvoRechnungsimportErrBankAccountRequired';
+	} elseif ($bankMode !== 'skip' && trim((string) ($bankDetails['iban'] ?? '')) === '') {
+		$reviewChoiceError = 'AuvoRechnungsimportErrBankIbanRequired';
+	} elseif ($bankMode !== 'skip' && !checkIbanForAccount(null, (string) $bankDetails['iban'])) {
+		$reviewChoiceError = 'AuvoRechnungsimportErrBankIbanInvalid';
+	}
+	if ($bankMode !== 'skip' && !$canCreateSupplierAndBank && array_intersect(array_values($bankActions), array('take'))) {
+		$reviewChoiceError = 'AuvoRechnungsimportErrSupplierPromotionPermission';
+	}
+	$extracted['bank_mode'] = $bankMode;
+	$extracted['bank_set_default'] = $reviewRequest->bankSetDefault ? 1 : 0;
+	$extracted['bank_details'] = $bankDetails;
+	$extracted['bank_field_actions'] = $bankActions;
+	$extracted['existing_bank_id'] = $reviewRequest->bankId;
+	$extracted['iban'] = $bankDetails['iban'];
+	$extracted['bic'] = $bankDetails['bic'];
+	$extracted['account_name'] = $bankDetails['account_holder'];
+	$supplierCreateError = $reviewChoiceError;
+	$supplierCountryForTax = strtoupper(trim((string) ($supplierCreateDetails['country'] ?? '')));
+	$supplierVatForTax = (string) ($supplierCreateDetails['vat'] ?? '');
+	$selectedSupplierLoadFailed = false;
+	if ($supplierMode === 'existing' && $fkSoc > 0) {
+		$selectedSupplierForTax = new Societe($db);
+		if ($selectedSupplierForTax->fetch($fkSoc) > 0) {
+			if (!$canCreateSupplierAndBank) {
+				foreach (array('name', 'vat', 'tax_id', 'address', 'zip', 'town', 'email', 'phone', 'country') as $supplierField) {
+					if (($reviewRequest->supplierActions[$supplierField] ?? '') === 'take') {
+						$supplierCreateError = 'AuvoRechnungsimportErrSupplierPromotionPermission';
+						break;
+					}
+				}
+			}
+		} else {
+			$selectedSupplierLoadFailed = true;
+		}
+	}
+	$supplierCountryMissing = ($supplierMode === 'new' || ($supplierMode === 'existing' && $fkSoc > 0 && !$selectedSupplierLoadFailed)) && $supplierCountryForTax === '';
+	$supplierNameMissing = ($supplierMode === 'new' || ($supplierMode === 'existing' && $fkSoc > 0 && !$selectedSupplierLoadFailed)) && trim((string) ($supplierCreateDetails['name'] ?? '')) === '';
+	$supplierAddressMissing = ($supplierMode === 'new' || ($supplierMode === 'existing' && $fkSoc > 0 && !$selectedSupplierLoadFailed))
+		&& (trim((string) ($supplierCreateDetails['address'] ?? '')) === '' || trim((string) ($supplierCreateDetails['zip'] ?? '')) === '' || trim((string) ($supplierCreateDetails['town'] ?? '')) === '');
+	$supplierVatIdNeedsValidation = $supplierMode === 'new' || ($reviewRequest->supplierActions['vat'] ?? '') === 'take';
+	$supplierVatForFormatCheck = array_key_exists('vat', $reviewRequest->supplierValues)
+		? $reviewRequest->supplierValues['vat']
+		: (string) ($supplierCreateDetails['vat'] ?? '');
+	$supplierVatIdInvalid = $supplierVatIdNeedsValidation && trim($supplierVatForFormatCheck) !== ''
+		&& auvorechnungsimport_vat_id_format_is_valid($supplierVatForFormatCheck) === false;
+	$tenantCountry = strtoupper(trim((string) ($mysoc->country_code ?? '')));
+	$tenantUsesVat = getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1;
+	$taxCountryMismatch = auvorechnungsimport_tax_country_mismatch($tenantUsesVat, $tenantCountry, $supplierCountryForTax, $supplierVatForTax, $hasPositiveVat);
+	$selfSupplierGuard = AuvoRechnungsimportSupplierReviewService::selfSupplierGuard($db, $supplierCreateDetails, $fkSoc, $supplierMode,
+		$extracted['own_company_override_name'] ?? '', $reviewRequest->supplierOverrideName, $structuredState['active']);
+	$detectedOwnCompany = $selfSupplierGuard['detected'];
+	$selfSupplierBlocked = $selfSupplierGuard['blocked'];
+	$overrideNeedsSave = $selfSupplierGuard['override_needs_save'];
+	if ($supplierCreateError === '' && $overrideNeedsSave) {
+		$supplierCreateError = 'AuvoRechnungsimportOwnCompanyOverrideMustSave';
+	} elseif ($supplierCreateError === '' && $selfSupplierBlocked) {
+		$supplierCreateError = 'AuvoRechnungsimportErrOwnCompanySupplier';
+	} elseif ($supplierCreateError === '' && $selectedSupplierLoadFailed) {
+		$supplierCreateError = 'AuvoRechnungsimportErrNoSupplier';
+	} elseif ($supplierCreateError === '' && $supplierNameMissing) {
+		$supplierCreateError = 'AuvoRechnungsimportErrSupplierNameRequired';
+	} elseif ($supplierCreateError === '' && $supplierAddressMissing) {
+		$supplierCreateError = 'AuvoRechnungsimportErrSupplierAddressRequired';
+	} elseif ($supplierCreateError === '' && $supplierCountryMissing) {
+		$supplierCreateError = 'AuvoRechnungsimportErrSupplierCountryRequired';
+	} elseif ($supplierCreateError === '' && $supplierVatIdInvalid) {
+		$supplierCreateError = 'AuvoRechnungsimportErrVatIdFormat';
+	} elseif ($supplierCreateError === '' && $tenantUsesVat && $hasPositiveVat && $tenantCountry === '') {
+		$supplierCreateError = 'AuvoRechnungsimportErrTenantCountryMissing';
+	} elseif ($supplierCreateError === '' && $taxCountryMismatch) {
+		$supplierCreateError = 'AuvoRechnungsimportErrTaxCountryMismatch';
+	} elseif ($supplierCreateError === '' && $taxIdMissing && ($requireGermanTaxId || $action === 'createinvoice_validate')) {
+		// Strict mode blocks the draft as well; otherwise only the direct validation is blocked.
+		$supplierCreateError = $requireGermanTaxId ? 'AuvoRechnungsimportErrTaxIdMissingRequired' : 'AuvoRechnungsimportErrTaxIdMissingValidate';
+	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && !$canCreateSupplierAndBank) {
+		$supplierCreateError = 'AuvoRechnungsimportErrSupplierCreatePermission';
+	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && $lineInputError === '' && $headerInputError === '') {
+		if ($supplierCreateDetails['name'] === '') {
+			$supplierCreateError = 'AuvoRechnungsimportErrSupplierNameRequired';
+		} else {
+			// Save the reviewed seller details with the imported record and reuse
+			// the same values for supplier and bank-account creation.
+			$extracted['supplier'] = $supplierCreateDetails;
+			$extracted['supplier_name'] = $supplierCreateDetails['name'];
+			$extracted['supplier_vat'] = $supplierCreateDetails['vat'];
+			$extracted['supplier_tax_id'] = $supplierCreateDetails['tax_id'];
+			$extracted['supplier_email'] = $supplierCreateDetails['email'];
+			$extracted['supplier_phone'] = $supplierCreateDetails['phone'];
+			$extracted['supplier_country'] = $supplierCreateDetails['country'];
+			// Bank values come from the reviewed bank block, not from the stale supplier_* fields.
+			$extracted['supplier_account_holder'] = (string) ($bankDetails['account_holder'] ?? '');
+			$extracted['account_name'] = (string) ($bankDetails['account_holder'] ?? '');
+			$extracted['supplier_iban'] = (string) ($bankDetails['iban'] ?? '');
+			$extracted['iban'] = (string) ($bankDetails['iban'] ?? '');
+			$extracted['bic'] = (string) ($bankDetails['bic'] ?? '');
+			if (!isset($extracted['supplier_bank_details']) || !is_array($extracted['supplier_bank_details'])) $extracted['supplier_bank_details'] = array();
+			$extracted['supplier_bank_details']['bank_name'] = (string) ($bankDetails['bank_name'] ?? '');
+			$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		}
+	}
+	if ($supplierMode === 'existing' && $fkSoc <= 0 && $lineInputError === '' && $headerInputError === '' && !$selfSupplierBlocked) {
+		$supplierCreateError = 'AuvoRechnungsimportErrNoSupplier';
+	}
 
 	$existingInvoice = auvorechnungsimport_find_existing_invoice($db, $fkSoc, $refSupplier);
 	$isCreditNote = !empty($extracted['is_credit_note']);
-	$sourceId = $isCreditNote ? GETPOSTINT('fac_avoir') : 0;
+	$sourceId = $isCreditNote ? $reviewRequest->sourceInvoiceId : 0;
 	$creditNoteError = '';
 	if ($isCreditNote) {
 		// A credit note corrects an invoice of the same supplier (Dolibarr: fk_facture_source).
@@ -134,8 +517,9 @@ if ($action == 'createinvoice' && $user->hasRight('auvorechnungsimport', 'import
 		} elseif ($sourceId <= 0 && !getDolGlobalString('INVOICE_CREDIT_NOTE_STANDALONE')) {
 			$creditNoteError = 'AuvoRechnungsimportErrCreditNeedsSource';
 		} else {
-			foreach (isset($extracted['lines']) && is_array($extracted['lines']) ? $extracted['lines'] : array() as $i => $l) {
-				if (GETPOST('line_mode_'.$i, 'aZ09') !== 'skip' && ((float) price2num(GETPOST('line_qty_'.$i, 'alpha')) * (float) price2num(GETPOST('line_price_'.$i, 'alpha'), 'MU')) < 0) {
+			foreach ($invoiceLines as $i => $l) {
+				$submittedLine = $reviewRequest->lines[$i] ?? array();
+				if (empty($submittedLine['deleted']) && ($submittedLine['mode'] ?? 'book') !== 'skip' && ((float) ($submittedLine['qty'] ?? 0) * (float) ($submittedLine['price'] ?? 0)) < 0) {
 					$creditNoteError = 'AuvoRechnungsimportErrCreditNegativeLine';
 					break;
 				}
@@ -144,181 +528,83 @@ if ($action == 'createinvoice' && $user->hasRight('auvorechnungsimport', 'import
 	}
 	if ($creditNoteError !== '') {
 		setEventMessages($langs->trans($creditNoteError), null, 'errors');
-	} elseif ($fkSoc <= 0) {
+	} elseif ($headerInputError !== '') {
+		setEventMessages($langs->trans($headerInputError), null, 'errors');
+	} elseif ($lineInputError !== '') {
+		setEventMessages($lineInputErrorMessage !== '' ? $lineInputErrorMessage : $langs->trans($lineInputError), null, 'errors');
+	} elseif ($supplierCreateError !== '') {
+		setEventMessages($langs->trans($supplierCreateError), null, 'errors');
+	} elseif ($supplierMode === 'existing' && empty($fkSoc)) {
 		setEventMessages($langs->trans('AuvoRechnungsimportErrNoSupplier'), null, 'errors');
 	} elseif ($existingInvoice) {
 		// Dolibarr allows each supplier invoice number only once per supplier.
-		setEventMessages($langs->trans('AuvoRechnungsimportErrDuplicateRef', dol_escape_htmltag($refSupplier), $existingInvoice->getNomUrl(1)), null, 'errors');
+		setEventMessages($langs->trans('AuvoRechnungsimportErrDuplicateRef', dol_escape_htmltag($refSupplier), auvorechnungsimport_supplier_invoice_link($existingInvoice)), null, 'errors');
 	} else {
-		$db->begin();
-		$invoice = new FactureFournisseur($db);
-		$invoice->socid = $fkSoc;
-		$invoice->ref_supplier = $refSupplier;
-		$invoice->date = $invoiceDate ? dol_stringtotime($invoiceDate) : dol_now();
-		$invoice->type = $isCreditNote ? FactureFournisseur::TYPE_CREDIT_NOTE : FactureFournisseur::TYPE_STANDARD;
-		$invoice->fk_facture_source = $sourceId > 0 ? $sourceId : '';
-		$invoice->fk_project = 0;
-		$invoice->note_private = $langs->trans('AuvoRechnungsimportCreatedFrom', $object->ref);
-		$headerNote = auvorechnungsimport_header_note($extracted, auvorechnungsimport_header_labels($langs));
-		if ($headerNote !== '') {
-			$invoice->note_private .= "\n".$headerNote;
-		}
-		$invoice->cond_reglement_id = GETPOSTINT('cond_reglement_id');
-		$invoice->mode_reglement_id = GETPOSTINT('mode_reglement_id');
-		$dueDate = GETPOST('due_date', 'alpha');
-		if ($dueDate) {
-			$invoice->date_echeance = dol_stringtotime($dueDate);
-		} elseif ($invoice->cond_reglement_id > 0) {
-			$invoice->date_echeance = $invoice->calculate_date_lim_reglement();
-		}
-
-		$result = $invoice->create($user);
-		if ($result > 0) {
-			// addline() computes taxes with the supplier as seller.
-			$invoice->fetch_thirdparty();
-		}
-
-		// Invoice lines: everything the user ticked in the review table, with the
-		// values as corrected there. The chosen product is learned for next time.
-		$extractedLines = isset($extracted['lines']) && is_array($extracted['lines']) ? $extracted['lines'] : array();
-		$updateBuyprice = GETPOSTINT('update_buyprice') && $canUpdateBuyprice && !$isCreditNote;
-		$productTypes = array();
-		$createdVariants = array();
-		foreach ($extractedLines as $i => $line) {
-			if ($result <= 0) {
-				break;
-			}
-			$mode = GETPOST('line_mode_'.$i, 'aZ09');
-			if (!in_array($mode, AUVORECHNUNGSIMPORT_LINE_MODES, true)) {
-				$mode = 'book';
-			}
-			$fkProduct = ($mode === 'book') ? GETPOSTINT('lineprod_'.$i) : 0;
-			$line['label'] = GETPOST('line_label_'.$i, 'restricthtml');
-			// Remember cost/skip (or that it's booked normally again) for next time.
-			if (auvorechnungsimport_learn_line_mode($db, $user, $fkSoc, $line, $mode) < 0) {
-				$invoice->errors[] = $db->lasterror();
-				$result = -1;
-				break;
-			}
-			if ($mode === 'skip') {
-				continue;
-			}
-			$line['qty'] = (float) price2num(GETPOST('line_qty_'.$i, 'alpha'));
-			$line['price'] = (float) price2num(GETPOST('line_price_'.$i, 'alpha'), 'MU');
-			$line['vat_rate'] = (float) price2num(GETPOST('line_vat_'.$i, 'alpha'));
-
-			// Variant to be created from this line (only if no product was chosen).
-			// Planned again here from the label as submitted - the user may have
-			// corrected it, e.g. an OCR misread color.
-			if ($mode === 'book' && $fkProduct <= 0 && GETPOSTINT('create_variant_'.$i) && $canCreateProduct) {
-				$planned = auvorechnungsimport_match_lines($db, $fkSoc, array($line));
-				$planned = $planned[0];
-				if (!empty($planned['fk_product'])) {
-					$fkProduct = (int) $planned['fk_product'];
-				} elseif (!empty($planned['variant_plan'])) {
-					$fkProduct = auvorechnungsimport_create_variant($db, $user, (int) $planned['variant_parent'], $planned['variant_plan'], $variantErrors);
-					if ($fkProduct <= 0) {
-						$invoice->errors[] = $langs->trans('AuvoRechnungsimportErrCreateVariant', $planned['variant_plan']['ref']);
-						$invoice->errors = array_merge($invoice->errors, $variantErrors);
-						$result = -1;
-						break;
-					}
-					$createdVariants[] = $planned['variant_plan']['ref'];
-				}
-			}
-
-			$type = 0;
-			if ($fkProduct > 0) {
-				if (!isset($productTypes[$fkProduct])) {
-					$product = new Product($db);
-					$productTypes[$fkProduct] = ($product->fetch($fkProduct) > 0) ? (int) $product->type : 0;
-				}
-				$type = $productTypes[$fkProduct];
-			}
-
-			// addline() wants a positive unit price; allowances (negative) are booked
-			// as a negative quantity instead, like Dolibarr does for discount lines.
-			$qty = $line['qty'];
-			$pu = $line['price'];
-			if ($pu < 0) {
-				$pu = -$pu;
-				$qty = -$qty;
-			}
-			// Unit of measure (BT-130) - only where Dolibarr uses units
-			$fkUnit = getDolGlobalInt('PRODUCT_USE_UNITS') ? auvorechnungsimport_unit_id($db, (string) ($line['unit_code'] ?? '')) : null;
-			$resline = $invoice->addline($line['label'], $pu, $line['vat_rate'], 0, 0, $qty, $fkProduct, 0, '', '', 0, 0, (($line['price_base'] ?? 'HT') === 'TTC' ? 'TTC' : 'HT'), $type, -1, 1, array(), $fkUnit, 0, 0, (string) ($line['ref_supplier'] ?? ''));
-			if ($resline <= 0) {
-				$result = -1;
-				break;
-			}
-			// Product mapping only for normally booked lines - a cost line keeps
-			// whatever product mapping the label may have had.
-			if ($mode === 'book' && auvorechnungsimport_learn_line($db, $user, $fkSoc, $line, $fkProduct) < 0) {
-				$invoice->errors[] = $db->lasterror();
-				$result = -1;
-				break;
-			}
-			if ($updateBuyprice && $fkProduct > 0 && $line['price'] > 0 && auvorechnungsimport_update_buyprice($db, $user, $fkSoc, $fkProduct, $line) < 0) {
-				$invoice->errors[] = $langs->trans('AuvoRechnungsimportErrBuyprice', $line['label']);
-				$result = -1;
-				break;
-			}
-		}
-
-		if ($result > 0 && GETPOSTINT('create_bank') && $canCreateBank && !empty($extracted['iban'])) {
-			if (auvorechnungsimport_create_supplier_bank($db, $user, $fkSoc, (string) $extracted['iban'], (string) ($extracted['bic'] ?? ''), (string) ($extracted['account_name'] ?? '')) < 0) {
-				setEventMessages($langs->trans('AuvoRechnungsimportErrBank'), null, 'warnings');
-			}
-		}
-
-		if ($result > 0) {
-			// The lines are only a proposal - warn (but don't block) if what we booked
-			// doesn't add up to the invoice total the PDF states. Dolibarr rounds VAT
-			// per line while invoices usually round on the total, so allow a cent of
-			// drift per few lines.
-			$tolerance = max(0.02, 0.0025 * count($extractedLines));
-			if (!empty($extracted['amount_ttc']) && $invoice->fetch($invoice->id) > 0
-				&& abs(abs((float) $invoice->total_ttc) - abs((float) $extracted['amount_ttc'])) > $tolerance && (float) $invoice->total_ttc != 0) {
-				setEventMessages($langs->trans('AuvoRechnungsimportWarnTotalMismatch', price(abs($invoice->total_ttc)), price(abs($extracted['amount_ttc']))), null, 'warnings');
-			}
-
-			if (!empty($createdVariants)) {
-				setEventMessages($langs->trans('AuvoRechnungsimportVariantsCreated', implode(', ', $createdVariants)), null, 'mesgs');
-			}
-			if (auvorechnungsimport_attach_original($object, $invoice) < 0) {
-				setEventMessages($langs->trans('AuvoRechnungsimportErrAttach'), null, 'warnings');
-			}
-			$object->fk_facture_fourn = $invoice->id;
-			$object->status = ImportedInvoice::STATUS_IMPORTED;
-			$resultupdate = $object->update($user);
-			if ($resultupdate > 0) {
-				$db->commit();
-				// After the commit: a failing order must not take the invoice with it.
-				if (GETPOSTINT('create_order') && $canCreateOrder && !$isCreditNote && $invoice->fetch($invoice->id) > 0) {
-					auvorechnungsimport_card_create_order($db, $user, $langs, $invoice, $extracted);
-				}
-				$nextId = auvorechnungsimport_next_to_review($db, $object->id);
-				if ($nextId) {
-					setEventMessages($langs->trans('AuvoRechnungsimportNextHint', dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.$nextId), null, 'mesgs');
-				}
-				header('Location: '.dol_buildpath('/fourn/facture/card.php', 1).'?facid='.$invoice->id);
+		$command = new AuvoRechnungsimportSupplierInvoiceCommand();
+		$command->import = $object;
+		$command->extracted = $extracted;
+		$command->request = $reviewRequest;
+		$command->supplierId = $fkSoc;
+		$command->supplierMode = $supplierMode;
+		$command->supplierDetails = $supplierCreateDetails;
+		$command->allowSupplierChanges = $canCreateSupplierAndBank;
+		$command->bankMode = $bankMode;
+		$command->bankId = $postedBankId;
+		$command->bankSetDefault = $reviewRequest->bankSetDefault;
+		$command->bankActions = $bankActions;
+		$command->bankDetails = $bankDetails;
+		$command->canUpdateBuyprice = $canUpdateBuyprice;
+		$command->updateBuypriceMode = $updateBuypriceMode;
+		$command->updateBuyprice = $reviewRequest->updateBuyprice;
+		$command->canCreateProduct = $canCreateProduct;
+		$command->isCreditNote = $isCreditNote;
+		$command->sourceInvoiceId = $sourceId;
+		$command->smallBusiness19 = $smallBusiness19;
+		$command->taxIdMissing = $taxIdMissing;
+		$command->totalMismatchDetected = $totalMismatchDetected;
+		$command->action = $action;
+		$command->lineInputErrorMessage = $lineInputErrorMessage;
+		$command->lines = $invoiceLines;
+		$createOrder = $reviewRequest->createOrder && $createOrderMode !== 'deny' && $allowCreateOrder && !$isCreditNote;
+		$workflow = new AuvoRechnungsimportSupplierInvoiceWorkflowService($db, $user, $langs);
+		$invoiceResult = $workflow->create($command, $action === 'createinvoice_validate', $createOrder);
+		$invoice = $invoiceResult['invoice'];
+		if (!$invoiceResult['success']) {
+			setEventMessages($langs->trans('AuvoRechnungsimportErrCreate'), $invoiceResult['errors'], 'errors');
+		} else {
+			if (!empty($invoiceResult['warnings'])) setEventMessages('', $invoiceResult['warnings'], 'warnings');
+			if (!empty($invoiceResult['messages'])) setEventMessages('', $invoiceResult['messages'], 'mesgs');
+			if (!empty($invoiceResult['validation_failed'])) {
+				setEventMessages($invoiceResult['validation_error'], $invoiceResult['validation_details'], 'errors');
+				header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id);
 				exit;
 			}
+			if (!empty($invoiceResult['order_result'])) auvorechnungsimport_card_report_order_result($invoiceResult['order_result'], $langs);
+			$nextId = auvorechnungsimport_next_to_review($db, $object->id);
+			if ($nextId) setEventMessages($langs->trans('AuvoRechnungsimportNextHint', dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.$nextId), null, 'mesgs');
+			if ($action === 'createinvoice_validate') {
+				header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id);
+			} else {
+				header('Location: '.dol_buildpath('/fourn/facture/card.php', 1).'?facid='.$invoice->id);
+			}
+			exit;
 		}
-		$db->rollback();
-		setEventMessages($langs->trans('AuvoRechnungsimportErrCreate'), array_merge($invoice->errors, $object->errors), 'errors');
 	}
 }
 
-if (in_array($action, array('createorder', 'attachpdf'), true) && $object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_fourn > 0
+if (in_array($action, array('createorder', 'releaseorder', 'attachpdf'), true) && $object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_fourn > 0
 	&& $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) {
-		accessforbidden('CSRF');
-	}
+	auvorechnungsimport_check_token();
 	$invoice = new FactureFournisseur($db);
 	if ($invoice->fetch($object->fk_facture_fourn) > 0) {
-		if ($action == 'createorder' && $canCreateOrder && !auvorechnungsimport_linked_order_id($db, $invoice)) {
-			auvorechnungsimport_card_create_order($db, $user, $langs, $invoice, $extracted);
+		if ($action == 'createorder' && $allowCreateOrder && !auvorechnungsimport_linked_order_id($db, $invoice)) {
+			auvorechnungsimport_card_report_order_result(AuvoRechnungsimportSupplierOrderService::create($db, $user, $invoice), $langs);
+		} elseif ($action === 'releaseorder' && $allowCreateOrder) {
+			$orderId = auvorechnungsimport_linked_order_id($db, $invoice);
+			if ($orderId > 0) {
+				$releaseResult = AuvoRechnungsimportSupplierOrderService::release($db, $user, $langs, $orderId);
+				setEventMessages($langs->trans($releaseResult['done'] ? 'AuvoRechnungsimportOrderReleased' : 'AuvoRechnungsimportOrderReleasePending'), $releaseResult['errors'] ? $releaseResult['errors'] : $releaseResult['messages'], $releaseResult['errors'] ? 'errors' : ($releaseResult['done'] ? 'mesgs' : 'warnings'));
+			}
 		} elseif ($action == 'attachpdf') {
 			$res = auvorechnungsimport_attach_original($object, $invoice);
 			setEventMessages($langs->trans($res < 0 ? 'AuvoRechnungsimportErrAttach' : 'AuvoRechnungsimportAttached'), null, $res < 0 ? 'errors' : 'mesgs');
@@ -328,10 +614,8 @@ if (in_array($action, array('createorder', 'attachpdf'), true) && $object->statu
 	exit;
 }
 
-if ($action == 'reprocess' && $user->hasRight('auvorechnungsimport', 'imports', 'write') && !in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_SPAM_CONFIRMED), true)) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) {
-		accessforbidden('CSRF');
-	}
+if ($action == 'reprocess' && $user->hasRight('auvorechnungsimport', 'imports', 'write') && !in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED), true)) {
+	auvorechnungsimport_check_token();
 	$srcfile = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
 	if (is_readable($srcfile)) {
 		// In the background like an upload: OCR of a long scan can exceed the
@@ -351,7 +635,7 @@ if ($action == 'reprocess' && $user->hasRight('auvorechnungsimport', 'imports', 
 }
 
 if ($action === 'confirmspam' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
+	auvorechnungsimport_check_token();
 	if ((int) $object->status !== ImportedInvoice::STATUS_SPAM_REVIEW) accessforbidden('Invalid import status');
 	$confirmedAt = dol_now();
 	$extracted['spam_confirmation'] = array('date' => $confirmedAt, 'user_id' => (int) $user->id);
@@ -366,7 +650,7 @@ if ($action === 'confirmspam' && $user->hasRight('auvorechnungsimport', 'imports
 }
 
 if ($action === 'releasespam' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
+	auvorechnungsimport_check_token();
 	if ((int) $object->status !== ImportedInvoice::STATUS_SPAM_REVIEW) accessforbidden('Invalid import status');
 	$object->status = ImportedInvoice::STATUS_QUEUED;
 	if ($object->update($user) > 0) {
@@ -381,8 +665,23 @@ if ($action === 'releasespam' && $user->hasRight('auvorechnungsimport', 'imports
 	setEventMessages($langs->trans('AuvoRechnungsimportSpamReleaseFailed'), $object->errors, 'errors');
 }
 
+if ($action === 'reject' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+	auvorechnungsimport_check_token();
+	$rejectableStatuses = array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR);
+	if (!in_array((int) $object->status, $rejectableStatuses, true)) accessforbidden('Invalid import status');
+	$extracted['rejection'] = array('source_status' => (int) $object->status, 'date' => dol_now(), 'user_id' => (int) $user->id);
+	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	$object->status = ImportedInvoice::STATUS_REJECTED;
+	if ($object->update($user) > 0) {
+		setEventMessages($langs->trans('AuvoRechnungsimportRejected'), null, 'mesgs');
+		header('Location: '.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1).'?search_status=8');
+		exit;
+	}
+	setEventMessages($langs->trans('AuvoRechnungsimportRejectFailed'), $object->errors, 'errors');
+}
+
 if ($action === 'confirmduplicate' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
+	auvorechnungsimport_check_token();
 	if (!in_array((int) $object->status, array(ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR), true)) accessforbidden('Invalid import status');
 	$duplicateId = GETPOSTINT('duplicate_id');
 	$duplicate = null;
@@ -416,9 +715,7 @@ if ($action === 'confirmduplicate' && $user->hasRight('auvorechnungsimport', 'im
 }
 
 if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) {
-		accessforbidden('CSRF');
-	}
+	auvorechnungsimport_check_token();
 	$filetoremove = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
 	$result = $object->delete($user);
 	if ($result > 0) {
@@ -430,10 +727,53 @@ if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && $user->hasRigh
 	setEventMessages($langs->trans('AuvoRechnungsimportErrDelete'), $object->errors, 'errors');
 }
 
+$viewSupplier = auvorechnungsimport_supplier_details_from_fields($extracted);
+$viewSupplierMode = $reviewRequest ? $reviewRequest->supplierMode : (isset($_POST['supplier_mode']) ? GETPOST('supplier_mode', 'alpha') : (string) ($extracted['supplier_mode'] ?? ''));
+if (!in_array($viewSupplierMode, array('existing', 'new'), true)) {
+	$viewSupplierMode = $object->fk_soc > 0 ? 'existing' : (trim((string) ($viewSupplier['name'] ?? '')) !== '' ? 'new' : 'existing');
+}
+if (!$canCreateSupplierAndBank) $viewSupplierMode = 'existing';
+$viewSupplierId = $reviewRequest ? $reviewRequest->supplierId : (isset($_POST['fk_soc']) ? GETPOSTINT('fk_soc') : (int) $object->fk_soc);
+// Structured e-invoice: show the identifier-based supplier (one match fixed, several restricted, none = new).
+$viewStructuredSupplier = auvorechnungsimport_structured_supplier_decision($structuredSupplierMatch, $viewSupplierId);
+if ($viewStructuredSupplier['locked']) {
+	$viewSupplierMode = $viewStructuredSupplier['mode'];
+	$viewSupplierId = $viewStructuredSupplier['id'];
+}
+$hasStatusPanel = ((int) $object->status === ImportedInvoice::STATUS_IMPORTED && (int) $object->fk_facture_fourn > 0)
+	|| in_array((int) $object->status, array(ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_PROCESSING, ImportedInvoice::STATUS_SPAM_REVIEW,
+		ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_REJECTED), true);
+$showReviewEditor = !$hasStatusPanel && $user->hasRight('auvorechnungsimport', 'imports', 'write');
+$reviewPaymentInput = array(
+	'invoice_date' => $reviewRequest ? $reviewRequest->invoiceDate : (isset($_POST['invoice_date']) ? GETPOST('invoice_date', 'alpha') : null),
+	'due_date' => $reviewRequest ? $reviewRequest->dueDate : (isset($_POST['due_date']) ? GETPOST('due_date', 'alpha') : null),
+	'due_date_submitted' => $reviewRequest ? $reviewRequest->dueDateSubmitted : isset($_POST['due_date']),
+	'condition_id' => $reviewRequest ? $reviewRequest->paymentConditionId : (isset($_POST['cond_reglement_id']) ? GETPOSTINT('cond_reglement_id') : null),
+	'mode_id' => $reviewRequest ? $reviewRequest->paymentModeId : (isset($_POST['mode_reglement_id']) ? GETPOSTINT('mode_reglement_id') : null),
+);
+$reviewView = AuvoRechnungsimportReviewViewModel::build($db, $object, $extracted, array(
+	'supplier_mode' => $viewSupplierMode,
+	'supplier_id' => $viewSupplierId,
+	'editor_enabled' => $showReviewEditor,
+	'payment' => $reviewPaymentInput,
+	'langs' => $langs,
+	'duplicate_candidates' => $duplicateCandidates,
+	'request' => $reviewRequest,
+	'structured' => array('active' => $structuredState['active'], 'missing' => $structuredState['missing'], 'allow_save' => $structuredAllowSave, 'supplier' => $viewStructuredSupplier,
+		'supplier_vat' => (string) ($structuredState['locked']['supplier']['vat'] ?? ''), 'supplier_tax_id' => (string) ($structuredState['locked']['supplier']['tax_id'] ?? '')),
+	'can_create_supplier_bank' => $canCreateSupplierAndBank,
+	'tenant_country' => (string) ($mysoc->country_code ?? ''),
+	'tenant_uses_vat' => getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1,
+	'tax_country_mismatch' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTaxCountryMismatch'),
+	'tenant_country_missing' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTenantCountryMissing'),
+	'supplier_name' => $viewSupplier['name'] ?? '',
+));
+$statusView = AuvoRechnungsimportInvoiceStatusViewModel::build($db, $object, isModEnabled('supplier_order'));
+
 llxHeader('', $object->ref);
 
-if ($action == 'delete') {
-	print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('AuvoRechnungsimportDeleteTitle'), $langs->trans('AuvoRechnungsimportDeleteConfirm'), 'confirm_delete', '', '', 1);
+	if ($action == 'delete' && $canDeleteImport) {
+	print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('AuvoRechnungsimportDeleteTitle'), $langs->trans('AuvoRechnungsimportDeleteConfirm'), 'confirm_delete', '', '', 0);
 }
 
 // Back to the list this record belongs to (to review / imported / ...)
@@ -441,443 +781,183 @@ $backStatus = array(
 	ImportedInvoice::STATUS_NEEDS_REVIEW => '1,3', ImportedInvoice::STATUS_MATCHED => '1,3',
 	ImportedInvoice::STATUS_QUEUED => '4,0', ImportedInvoice::STATUS_PROCESSING => '4,0',
 	ImportedInvoice::STATUS_SPAM_REVIEW => '5',
-	ImportedInvoice::STATUS_DUPLICATE => '6,7', ImportedInvoice::STATUS_SPAM_CONFIRMED => '6,7',
+	ImportedInvoice::STATUS_DUPLICATE => '6,7', ImportedInvoice::STATUS_SPAM_CONFIRMED => '6,7', ImportedInvoice::STATUS_REJECTED => '8',
 	ImportedInvoice::STATUS_ERROR => '9', ImportedInvoice::STATUS_IMPORTED => '2',
 );
 $backUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1).(isset($backStatus[(int) $object->status]) ? '?search_status='.$backStatus[(int) $object->status] : '');
-print '<a href="'.$backUrl.'">'.img_picto('', 'back', 'class="paddingrightonly"').$langs->trans('BackToList').'</a>';
+$backLink = '<a href="'.dol_escape_htmltag($backUrl).'">'.img_picto('', 'back', 'class="paddingrightonly"').$langs->trans('BackToList').'</a>';
 
 
 $morehtmlright = '';
 if ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
 	if ((int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW) {
-		$morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportConfirmSpam'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirmspam&token='.newToken(), '', 1, array('confirm' => array('content' => $langs->trans('AuvoRechnungsimportConfirmSpamPrompt'))));
-		$morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportSpamRelease'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=releasespam&token='.newToken(), '', 1, array('confirm' => array('content' => $langs->trans('AuvoRechnungsimportSpamReleaseConfirm'))));
-	} elseif (!in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED), true)) {
-		$morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportReprocessBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=reprocess&token='.newToken(), '', 1);
+		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'confirmspam', $langs->trans('AuvoRechnungsimportConfirmSpam'), 'butAction', array(), $langs->trans('AuvoRechnungsimportConfirmSpamPrompt'));
+		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'releasespam', $langs->trans('AuvoRechnungsimportSpamRelease'), 'butAction', array(), $langs->trans('AuvoRechnungsimportSpamReleaseConfirm'));
+	} elseif (!in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED), true)) {
+		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'reprocess', $langs->trans('AuvoRechnungsimportReprocessBtn'), 'butAction');
 	}
 	foreach ($duplicateCandidates as $duplicateCandidate) {
 		$duplicateRef = dol_escape_htmltag($duplicateCandidate['ref']);
 		$duplicateLabel = $langs->trans('AuvoRechnungsimportConfirmDuplicate').' ('.$duplicateRef.')';
 		$duplicatePrompt = $langs->trans('AuvoRechnungsimportConfirmDuplicatePrompt', $duplicateRef);
-		$duplicateUrl = $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirmduplicate&duplicate_id='.(int) $duplicateCandidate['id'].'&token='.newToken();
-		$morehtmlright .= dolGetButtonAction('', $duplicateLabel, 'default', $duplicateUrl, '', 1, array('confirm' => array('content' => $duplicatePrompt)));
+		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'confirmduplicate', $duplicateLabel, 'butAction', array('duplicate_id' => (int) $duplicateCandidate['id']), $duplicatePrompt);
 	}
-	$morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
+	if (in_array((int) $object->status, array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR), true)) {
+		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'reject', $langs->trans('AuvoRechnungsimportReject'), 'butAction', array(), $langs->trans('AuvoRechnungsimportRejectPrompt'));
+	}
+	if ($canDeleteImport) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 }
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;
-$nextId = auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
+$nextId = (int) $object->status === ImportedInvoice::STATUS_REJECTED ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
 if ($nextId) {
 	$morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportNextBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$nextId, '', 1);
 }
 
-// No tabs: a single "Card" tab only linked to the page itself.
-print dol_get_fiche_head(array(), '', '', -1, '', 0, $morehtmlright);
-
-print '<div class="fichecenter">';
-print '<div class="fichehalfleft">';
-print '<div class="underbanner clearboth"></div>';
-print '<table class="border centpercent tableforfield">';
-print '<tr><td class="titlefield">'.$langs->trans('Ref').'</td><td>'.dol_escape_htmltag($object->ref).'</td></tr>';
-print '<tr><td>'.$langs->trans('AuvoRechnungsimportOriginalFilename').'</td><td>'.dol_escape_htmltag($object->original_filename).'</td></tr>';
-print '<tr><td>'.$langs->trans('AuvoRechnungsimportExtractionMethod').'</td><td>'.dol_escape_htmltag($object->extraction_method).'</td></tr>';
-print '<tr><td>'.$langs->trans('Status').'</td><td>'.$object->getLibStatut(1).'</td></tr>';
-print '</table>';
-print '</div>';
-
-print '<div class="fichehalfright">';
-print '<div class="underbanner clearboth"></div>';
-print '<table class="border centpercent tableforfield">';
-print '<tr><td class="titlefield">'.$langs->trans('AuvoRechnungsimportDetectedVat').'</td><td>'.dol_escape_htmltag($extracted['supplier_vat'] ?? '').'</td></tr>';
-print '<tr><td>'.$langs->trans('AuvoRechnungsimportDetectedName').'</td><td>'.dol_escape_htmltag($extracted['supplier_name'] ?? '').'</td></tr>';
-print '<tr><td>'.$langs->trans('AuvoRechnungsimportMatchConfidence').'</td><td>'.dol_escape_htmltag($object->supplier_match_confidence).'</td></tr>';
-print '<tr><td>'.$langs->trans('AuvoRechnungsimportDetectedAmount').'</td><td>'.(isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? price($extracted['amount_ttc']).' '.dol_escape_htmltag($extracted['currency'] ?? '') : '').'</td></tr>';
-print '</table>';
-print '</div>';
-print '<div class="clearboth"></div>';
-print '</div>';
-
-print dol_get_fiche_end();
-
-$srcfile = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
-if (is_readable($srcfile)) {
-	$fileUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_file.php', 1).'?id='.$object->id;
-	$einvoice = auvorechnungsimport_load_einvoice($srcfile);
-	if (auvorechnungsimport_is_xml_file($srcfile)) {
-		// XML e-invoice: no picture to show - the readable view instead.
-		print '<div class="marginbottomonly"><a href="'.$fileUrl.'">'.img_picto('', 'download', 'class="pictofixedwidth"').$langs->trans('AuvoRechnungsimportDownloadXml').'</a></div>';
-		if ($einvoice !== null) {
-			print auvorechnungsimport_render_einvoice($einvoice, $fileUrl.'&att=');
-		} else {
-			print '<div class="error">'.$langs->trans('AuvoRechnungsimportErrNotEInvoice').'</div>';
-		}
-	} else {
-		print '<div class="div-table-responsive-no-min marginbottomonly">';
-		print '<div class="center">';
-		print '<iframe src="'.$fileUrl.'" width="100%" height="600" style="border:1px solid #ccc;"></iframe>';
-		print '</div>';
-		print '</div>';
-		if ($einvoice !== null) {
-			// ZUGFeRD/Factur-X PDF: the embedded data, collapsed below the picture
-			print '<details class="marginbottomonly"><summary class="cursorpointer">'.$langs->trans('AuvoRechnungsimportShowStructured').'</summary>';
-			print auvorechnungsimport_render_einvoice($einvoice, $fileUrl.'&att=');
-			print '</details>';
-		}
-	}
-}
-
+// Keep repeated review UI panels in templates so the card entry point stays navigable.
+require __DIR__.'/tpl/card.toolbar.php';
+require __DIR__.'/tpl/card.banner.php';
+require __DIR__.'/tpl/card.viewer.php';
 print '<div class="div-table-responsive-no-min">';
-if ($object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_fourn > 0) {
-	print '<div class="info">'.$langs->trans('AuvoRechnungsimportAlreadyImported').' ';
-	$invoice = new FactureFournisseur($db);
-	if ($invoice->fetch($object->fk_facture_fourn) > 0) {
-		print $invoice->getNomUrl(1);
-	}
-	print '</div>';
-	if ($invoice->id > 0 && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-		print '<table class="border centpercent">';
-		// Goods receipt needs a supplier order (see auvorechnungsimport_create_supplier_order)
-		if (isModEnabled('supplier_order')) {
-			print '<tr><td class="titlefield">'.$langs->trans('AuvoRechnungsimportOrderForReception').'</td><td>';
-			$orderId = auvorechnungsimport_linked_order_id($db, $invoice);
-			if ($orderId) {
-				$order = new CommandeFournisseur($db);
-				$order->fetch($orderId);
-				print $order->getNomUrl(1).' '.$order->getLibStatut(5);
-			} elseif ($canCreateOrder) {
-				print '<a class="button smallpaddingimp" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=createorder&token='.newToken().'">'.$langs->trans('AuvoRechnungsimportCreateOrderBtn').'</a>';
-			}
-			print '</td></tr>';
-		}
-		print '<tr><td>'.$langs->trans('AuvoRechnungsimportOriginalAttached').'</td><td>';
-		if (is_file(auvorechnungsimport_invoice_docdir($invoice).'/'.dol_sanitizeFileName($object->original_filename))) {
-			print img_picto('', 'tick').' '.$langs->trans('Yes');
-		} else {
-			print '<a class="button smallpaddingimp" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=attachpdf&token='.newToken().'">'.$langs->trans('AuvoRechnungsimportAttachBtn').'</a>';
-		}
-		print '</td></tr>';
-		print '</table>';
-	}
-} elseif (in_array((int) $object->status, array(ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_PROCESSING), true)) {
-	print '<div class="info"><span class="fas fa-spinner fa-spin paddingright"></span>'.$langs->trans('AuvoRechnungsimportBeingAnalysed').'</div>';
-	print '<script>setTimeout(function () { location.reload(); }, 5000);</script>';
-	} elseif ((int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW) {
-	$spamDetection = is_array($extracted['spam_detection'] ?? null) ? $extracted['spam_detection'] : array();
-	print '<div class="warning">'.$langs->trans('AuvoRechnungsimportSpamHeld', dol_escape_htmltag((string) ($spamDetection['header'] ?? '')),
-		dol_escape_htmltag((string) ($spamDetection['value'] ?? ''))).'</div>';
-	} elseif ((int) $object->status === ImportedInvoice::STATUS_SPAM_CONFIRMED) {
-	print '<div class="info">'.$langs->trans('AuvoRechnungsimportSpamConfirmed').'</div>';
-	} elseif ((int) $object->status === ImportedInvoice::STATUS_DUPLICATE) {
-	$duplicateConfirmation = is_array($extracted['duplicate_confirmation'] ?? null) ? $extracted['duplicate_confirmation'] : array();
-	print '<div class="warning">'.$langs->trans('AuvoRechnungsimportDuplicateConfirmed').'</div>';
-	if (!empty($duplicateConfirmation['duplicate_of_import_id'])) {
-		$duplicateTarget = new ImportedInvoice($db);
-		if ($duplicateTarget->fetch((int) $duplicateConfirmation['duplicate_of_import_id']) > 0) print '<p>'.$langs->trans('AuvoRechnungsimportDuplicateOf').' '.$duplicateTarget->getNomUrl(1).'</p>';
-	}
-} elseif ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	print load_fiche_titre($langs->trans('AuvoRechnungsimportReviewTitle'), '', '');
+require __DIR__.'/tpl/card.status.php';
+if (!empty($showReviewEditor)) {
+	print load_fiche_titre($langs->trans('AuvoRechnungsimportReviewTitle'), '', 'supplier_invoice');
 	if (!empty($extracted['is_credit_note'])) {
 		print '<div class="info">'.$langs->trans('AuvoRechnungsimportCreditNoteInfo').'</div>';
 	}
-	// Plausibility hints: arithmetic and details of the e-invoice, and a record of the same invoice
-	$hints = array();
-	$srcForCheck = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
-	$einvoiceForCheck = is_readable($srcForCheck) ? auvorechnungsimport_load_einvoice($srcForCheck) : null;
-	if ($einvoiceForCheck !== null) {
-		foreach (auvorechnungsimport_check_einvoice($einvoiceForCheck) as $h) {
-			$hints[] = call_user_func_array(array($langs, 'transnoentities'), array_merge(array('AuvoRechnungsimportCheck'.$h['key']), $h['args']));
-		}
+	require __DIR__.'/tpl/card.hints.php';
+	$previewSupplier = $reviewView->supplierPreview;
+	$previewSupplierGuard = $reviewView->selfSupplierGuard;
+	$detectedOwnCompany = !empty($previewSupplierGuard['detected']);
+	$previewOverrideMatches = !empty($previewSupplierGuard['override_matches']);
+	$previewOverridePending = !empty($previewSupplierGuard['override_pending']);
+	$selfSupplierBlocked = !empty($previewSupplierGuard['blocked']);
+	$ownCompanyNames = array((string) getDolGlobalString('MAIN_INFO_SOCIETE_NOM'));
+	if (is_object($mysoc) && !empty($mysoc->name)) $ownCompanyNames[] = (string) $mysoc->name;
+	$ownAliasValue = str_replace(array('\\r\\n', '\\n', '\\r', "\r\n", "\r", "\n"), ';', getDolGlobalString('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES'));
+	foreach (explode(';', $ownAliasValue) as $ownAlias) if (trim($ownAlias) !== '') $ownCompanyNames[] = trim($ownAlias);
+	$ownCompanyNames = array_values(array_unique(array_filter($ownCompanyNames, 'strlen')));
+	$ownCompanyNamesJson = json_encode($ownCompanyNames, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
+	$ownCompanyGuardClass = $selfSupplierBlocked ? 'error' : 'warning';
+	$ownCompanyGuardMessage = $selfSupplierBlocked ? $langs->trans('AuvoRechnungsimportOwnCompanyGuardBlocked') : $langs->trans('AuvoRechnungsimportOwnCompanySupplierOverrideWarning');
+	if ($selfSupplierBlocked && $structuredState['active']) {
+		// A structured e-invoice cannot be changed in the form, so the whole message is built here (the script leaves it alone).
+		$guardCauses = $previewSupplierGuard['causes'] ?? array();
+		$causeTexts = array();
+		if (!empty($guardCauses['name'])) $causeTexts[] = $langs->trans('AuvoRechnungsimportOwnCompanyCauseName');
+		if (!empty($guardCauses['vat'])) $causeTexts[] = $langs->trans('AuvoRechnungsimportOwnCompanyCauseVat');
+		if (!empty($guardCauses['tax_id'])) $causeTexts[] = $langs->trans('AuvoRechnungsimportOwnCompanyCauseTaxId');
+		if (!$causeTexts && !empty($guardCauses['selected'])) $causeTexts[] = $langs->trans('AuvoRechnungsimportOwnCompanyCauseSelectedStructured');
+		$causeTexts[] = $langs->trans($canDeleteImport ? 'AuvoRechnungsimportOwnCompanyCauseStructuredDelete' : 'AuvoRechnungsimportOwnCompanyCauseStructured');
+		$ownCompanyGuardMessage .= ' '.implode(' ', $causeTexts);
 	}
-	if (!empty($hints) || !empty($duplicateCandidates)) {
-		print '<div class="warning"><b>'.$langs->trans('AuvoRechnungsimportCheckTitle').'</b><ul class="nomargintop nomarginbottom">';
-		foreach ($hints as $h) {
-			print '<li>'.dol_escape_htmltag($h).'</li>';
+	$ownCompanyGuardVisible = $selfSupplierBlocked || $detectedOwnCompany;
+	print '<span id="auvorechnungsimport-own-company-guard-config" class="hideobject" data-own-names="'.dol_escape_htmltag($ownCompanyNamesJson).'" data-own-vat="'.dol_escape_htmltag(auvorechnungsimport_normalize_vat(getDolGlobalString('MAIN_INFO_TVAINTRA'))).'" data-own-tax-id="'.dol_escape_htmltag(auvorechnungsimport_normalize_vat(str_replace('/', '', getDolGlobalString('MAIN_INFO_SIREN') !== '' ? getDolGlobalString('MAIN_INFO_SIREN') : (is_object($mysoc) ? (string) ($mysoc->idprof1 ?? '') : '')))).'" data-selected-own="'.(!empty($previewSupplierGuard['selected']) ? '1' : '0').'" data-saved-override="'.dol_escape_htmltag((string) ($extracted['own_company_override_name'] ?? '')).'" data-cause-selected="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyCauseSelected')).'" data-cause-name="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyCauseName')).'" data-cause-vat="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyCauseVat')).'" data-cause-tax-id="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyCauseTaxId')).'" data-structured="'.($structuredState['active'] ? '1' : '0').'" data-cause-structured="'.dol_escape_htmltag($langs->transnoentitiesnoconv($canDeleteImport ? 'AuvoRechnungsimportOwnCompanyCauseStructuredDelete' : 'AuvoRechnungsimportOwnCompanyCauseStructured')).'" data-blocked-text="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyGuardBlocked')).'" data-warning-text="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanySupplierOverrideWarning')).'"></span>';
+	print '<div id="auvorechnungsimport-own-company-guard" class="'.$ownCompanyGuardClass.'"'.($ownCompanyGuardVisible ? '' : ' style="display:none"').'><span id="auvorechnungsimport-own-company-error-icon"'.($selfSupplierBlocked ? '' : ' style="display:none"').'>'.img_error().' </span><span id="auvorechnungsimport-own-company-warning-icon"'.($selfSupplierBlocked ? ' style="display:none"' : '').'>'.img_warning().' </span><span id="auvorechnungsimport-own-company-guard-message">'.dol_escape_htmltag($ownCompanyGuardMessage).'</span>';
+	print ' <a href="#" id="auvorechnungsimport-own-company-override-link"'.($selfSupplierBlocked && !$structuredState['active'] ? '' : ' hidden')
+			.' data-title="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideTitle')).'"'
+			.' data-instructions="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideInstructions')).'"'
+			.' data-detected-label="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideDetectedName')).'"'
+			.' data-detected-name="'.dol_escape_htmltag((string) ($extracted['supplier_name_detected'] ?? $extracted['supplier_name'] ?? $previewSupplier['name'])).'"'
+			.' data-placeholder="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverridePlaceholder')).'"'
+			.' data-name-required="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideNameRequired')).'"'
+			.' data-save-unavailable="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideSaveUnavailable')).'"'
+			.' data-cancel="'.dol_escape_htmltag($langs->transnoentitiesnoconv('Cancel')).'"'
+			.' data-confirm="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportOwnCompanyOverrideConfirm')).'">'
+			.$langs->trans('AuvoRechnungsimportOwnCompanyOverrideLink').'</a></div>';
+	if ($previewOverrideMatches) {
+		print '<div class="warning">'.img_warning().' '.$langs->trans('AuvoRechnungsimportOwnCompanyOverrideSaved').'</div>';
+	}
+	// Structured e-invoice: say why fields are read-only, and list missing mandatory values with their EN 16931 term.
+	if (!empty($reviewView->structured['incomplete'])) {
+		$missingTexts = array();
+		foreach ($reviewView->structured['missing'] as $entry) {
+			$text = $langs->transnoentitiesnoconv('AuvoRechnungsimportEinvoiceField_'.$entry['key']);
+			if (isset($entry['line'])) $text = $langs->transnoentitiesnoconv('AuvoRechnungsimportLineNumber', (int) $entry['line'] + 1).': '.$text;
+			if ($entry['bt'] !== '') $text .= ' ('.$entry['bt'].')';
+			$missingTexts[] = dol_escape_htmltag($text);
 		}
-		foreach ($duplicateCandidates as $duplicateCandidate) {
-			$duplicateLink = '<a href="'.$_SERVER['PHP_SELF'].'?id='.(int) $duplicateCandidate['id'].'">'.dol_escape_htmltag($duplicateCandidate['ref']).' ('.dol_escape_htmltag($duplicateCandidate['filename']).')</a>';
-			print '<li>'.$langs->trans('AuvoRechnungsimportCheckDuplicate', $duplicateLink).'</li>';
-		}
-		print '</ul></div>';
+		print '<div class="error">'.img_error().' '.$langs->trans('AuvoRechnungsimportEinvoiceIncomplete')
+			.'<ul class="auvorechnungsimport-einvoice-missing"><li>'.implode('</li><li>', $missingTexts).'</li></ul>'
+			.$langs->trans(!empty($reviewView->structured['allow_save']) ? 'AuvoRechnungsimportEinvoiceIncompleteSaveAllowed' : 'AuvoRechnungsimportEinvoiceIncompleteRejectOnly').'</div>';
+	} elseif (!empty($reviewView->structured['active']) && !$structuredSelfBlocked) {
+		print '<div class="info small">'.$langs->trans('AuvoRechnungsimportEinvoiceLocked').'</div>';
 	}
 	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="createinvoice">';
+	// Own-company e-invoice: every field is shown read-only (disabled fieldset), nothing can be submitted.
+	if ($structuredSelfBlocked) print '<fieldset disabled class="auvorechnungsimport-frozen">';
+	$overrideFieldValue = (string) ($previewSupplierGuard['override_field_value'] ?? '');
+	print '<input type="hidden" id="supplier_self_guard_override_name" name="supplier_self_guard_override_name" value="'.dol_escape_htmltag($overrideFieldValue).'">';
+	$overridePendingStyle = $previewOverridePending ? '' : 'display:none';
+	$overridePendingText = $previewOverridePending ? $langs->trans('AuvoRechnungsimportOwnCompanyOverridePendingSave') : '';
+	print '<div id="auvorechnungsimport-own-company-override-status" class="warning small" style="'.$overridePendingStyle.'">'.dol_escape_htmltag($overridePendingText).'</div>';
+	print '<input type="hidden" name="line_count" id="auvorechnungsimport-line-count" value="'.max(1, count($extracted['lines'] ?? array())).'">';
 	print '<table class="border centpercent">';
-	print '<tr><td class="titlefield fieldrequired">'.$langs->trans('ThirdParty').'</td><td>';
-	print $form->select_company($object->fk_soc, 'fk_soc', '(fournisseur:=:1)', 1, 0, 0, array(), 0, 'minwidth300');
-	$newSupplier = $extracted['supplier'] ?? array();
-	if (empty($object->fk_soc) && !empty($newSupplier['name']) && $canCreateBank) {
-		// Seller data of an e-invoice: offer to create the supplier from it
-		print '<br><label><input type="checkbox" name="create_supplier" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER') ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportSupplierCreate').'</label>';
-		print '<div class="opacitymedium small">'.dol_escape_htmltag($newSupplier['name']).', '.dol_escape_htmltag(trim($newSupplier['zip'].' '.$newSupplier['town'].' '.$newSupplier['country']));
-		print ($newSupplier['vat'] !== '' ? ', '.dol_escape_htmltag($newSupplier['vat']) : '').'</div>';
-	}
-	print '</td></tr>';
-	print '<tr><td>'.$langs->trans('RefSupplier').'</td><td><input type="text" name="ref_supplier" class="minwidth200" value="'.dol_escape_htmltag($extracted['invoice_ref'] ?? '').'">';
-	$existingInvoice = auvorechnungsimport_find_existing_invoice($db, (int) $object->fk_soc, (string) ($extracted['invoice_ref'] ?? ''));
-	if ($existingInvoice) {
-		print ' '.img_warning().' '.$langs->trans('AuvoRechnungsimportWarnDuplicateRef', $existingInvoice->getNomUrl(1));
-	}
-	print '</td></tr>';
-	if (!empty($extracted['is_credit_note'])) {
-		$candidates = auvorechnungsimport_source_invoice_candidates($db, (int) $object->fk_soc, (string) $extracted['invoice_ref']);
-		$wanted = array();
-		foreach ($extracted['preceding_invoices'] ?? array() as $pi) {
-			$wanted[] = (string) $pi['ref'];
-		}
-		print '<tr><td class="'.(getDolGlobalString('INVOICE_CREDIT_NOTE_STANDALONE') ? '' : 'fieldrequired').'">'.$langs->trans('AuvoRechnungsimportCreditSource').'</td><td>';
-		print '<select name="fac_avoir" class="minwidth300"><option value="0"></option>';
-		$preselected = 0;
-		foreach ($candidates as $c) {
-			$isWanted = in_array($c['ref_supplier'], $wanted, true);
-			if ($isWanted && !$preselected) {
-				$preselected = $c['id'];
-			}
-			print '<option value="'.$c['id'].'"'.($isWanted ? ' selected' : '').'>'.dol_escape_htmltag($c['ref_supplier'].' ('.$c['ref'].') '.dol_print_date($c['date'], 'day').' '.price($c['total_ttc']).' '.($object->fk_soc > 0 ? '' : '- '.$c['socname'])).'</option>';
-		}
-		print '</select>';
-		if (!$preselected && !empty($wanted)) {
-			print ' <span class="opacitymedium">'.img_warning().' '.$langs->trans('AuvoRechnungsimportCreditSourceNotFound', dol_escape_htmltag(implode(', ', $wanted))).'</span>';
-		}
-		print '</td></tr>';
-	}
-	print '<tr><td>'.$langs->trans('Date').'</td><td><input type="date" name="invoice_date" value="'.dol_escape_htmltag($extracted['invoice_date'] ?? '').'"></td></tr>';
-	print '<tr><td>'.$langs->trans('DateDue').'</td><td><input type="date" name="due_date" value="'.dol_escape_htmltag($extracted['due_date'] ?? '').'"></td></tr>';
+	require __DIR__.'/tpl/card.invoice.php';
+	require __DIR__.'/tpl/card.supplier.php';
 
-	// Payment terms and type: from the e-invoice, else the supplier's defaults
-	$supplierPay = new Societe($db);
-	if ($object->fk_soc > 0) {
-		$supplierPay->fetch($object->fk_soc);
+	if (!empty($extracted['is_credit_note'])) {
+		require __DIR__.'/tpl/card.creditnote.php';
 	}
-	$modeId = auvorechnungsimport_payment_type_id($db, auvorechnungsimport_payment_means_to_dolibarr($extracted['payment_means_code'] ?? ''));
-	if ($modeId <= 0) {
-		$modeId = (int) $supplierPay->mode_reglement_supplier_id;
-	}
-	print '<tr><td>'.$langs->trans('PaymentConditionsShort').'</td><td>';
-	print $form->getSelectConditionsPaiements((int) $supplierPay->cond_reglement_supplier_id, 'cond_reglement_id', -1, 1);
-	if (!empty($extracted['payment_terms'])) {
-		print ' <span class="opacitymedium small">'.auvorechnungsimport_render_terms($extracted['payment_terms']).'</span>';
-	}
-	print '</td></tr>';
-	print '<tr><td>'.$langs->trans('PaymentMode').'</td><td>';
-	$form->select_types_paiements($modeId, 'mode_reglement_id', 'DBIT', 0, 1);
-	print '</td></tr>';
-	if (!empty($extracted['iban'])) {
-		print '<tr><td>'.$langs->trans('IBAN').'</td><td>'.dol_escape_htmltag($extracted['iban']).(!empty($extracted['bic']) ? ' / '.dol_escape_htmltag($extracted['bic']) : '');
-		if ($object->fk_soc > 0 && auvorechnungsimport_find_supplier_bank($db, (int) $object->fk_soc, (string) $extracted['iban'])) {
-			print ' '.img_picto('', 'tick').' '.$langs->trans('AuvoRechnungsimportBankKnown');
-		} elseif ($canCreateBank) {
-			print ' <label><input type="checkbox" name="create_bank" value="1" checked> '.$langs->trans('AuvoRechnungsimportBankCreate').'</label>';
-		}
-		print '</td></tr>';
-	}
-	$headerNote = auvorechnungsimport_header_note($extracted, auvorechnungsimport_header_labels($langs));
-	if ($headerNote !== '') {
-		print '<tr><td>'.$langs->trans('NotePrivate').'</td><td class="opacitymedium small">'.dol_nl2br(dol_escape_htmltag($headerNote)).'</td></tr>';
-	}
+
 	print '</table>';
 
-	$lines = isset($extracted['lines']) && is_array($extracted['lines']) ? $extracted['lines'] : array();
-	if (!empty($lines)) {
-		// Matched at display time against the currently assigned supplier, so what
-		// was learned since the upload (or a supplier corrected via re-run) applies.
-		$lines = auvorechnungsimport_match_lines($db, (int) $object->fk_soc, $lines);
-		$sourceLabels = array(
-			'supplier_price' => array('AuvoRechnungsimportMatchSupplierPrice', 'status4'),
-			'learned_ref' => array('AuvoRechnungsimportMatchLearned', 'status4'),
-			'learned_label' => array('AuvoRechnungsimportMatchLearned', 'status4'),
-			'barcode' => array('AuvoRechnungsimportMatchBarcode', 'status4'),
-			'buyer_ref' => array('AuvoRechnungsimportMatchBuyerRef', 'status4'),
-			'variant' => array('AuvoRechnungsimportMatchVariant', 'status4'),
-			'suggest_ref' => array('AuvoRechnungsimportMatchSuggest', 'status1'),
-			'suggest_label' => array('AuvoRechnungsimportMatchSuggest', 'status1'),
-		);
-
-		// All lines of one invoice share the price base: text detection decides
-		// net vs. gross per invoice, Factur-X is always net.
-		$gross = (($lines[0]['price_base'] ?? 'HT') === 'TTC');
-		$compareTotal = $gross ? ($extracted['amount_ttc'] ?? null) : ($extracted['amount_ht'] ?? null);
-		$supplierForVat = null;
-		if ($object->fk_soc > 0) {
-			$supplierForVat = new Societe($db);
-			if ($supplierForVat->fetch($object->fk_soc) <= 0) {
-				$supplierForVat = null;
-			}
-		}
-
-		print '<br>';
-		print load_fiche_titre($langs->trans('AuvoRechnungsimportLinesTitle'), '', '');
-		if (($lines[0]['source'] ?? '') === 'text') {
-			$hintKey = (($extracted['lines_check'] ?? '') === 'ok') ? 'AuvoRechnungsimportLinesFromTextOk' : 'AuvoRechnungsimportLinesFromTextCheck';
-			print '<div class="'.($hintKey === 'AuvoRechnungsimportLinesFromTextOk' ? 'info' : 'warning').'">'.$langs->trans($hintKey).($gross ? ' '.$langs->trans('AuvoRechnungsimportLinesGross') : '').'</div>';
-		}
-		print '<div class="div-table-responsive">';
-		print '<table class="noborder centpercent">';
-		print '<tr class="liste_titre">';
-		print '<td>'.$langs->trans('AuvoRechnungsimportLineMode').'</td>';
-		print '<td>'.$langs->trans('RefSupplier').'</td>';
-		print '<td>'.$langs->trans('Description').'</td>';
-		print '<td class="right">'.$langs->trans('Qty').'</td>';
-		print '<td class="right">'.$langs->trans($gross ? 'PriceUTTC' : 'PriceUHT').'</td>';
-		print '<td class="right">'.$langs->trans('VAT').' %</td>';
-		print '<td class="right">'.$langs->trans($gross ? 'TotalTTC' : 'TotalHT').'</td>';
-		print '<td>'.$langs->trans('Product').'</td>';
-		print '</tr>';
-
-		// One product picker per line: with the full product list in every <select>
-		// the page grows by the whole catalog per line (MBs for a long invoice).
-		// Use Dolibarr's ajax product search for this table regardless of the
-		// global setting - for this request only, nothing is saved.
-		$savedSearchToSelect = getDolGlobalString('PRODUIT_USE_SEARCH_TO_SELECT');
-		$conf->global->PRODUIT_USE_SEARCH_TO_SELECT = $savedSearchToSelect ?: '2';
-
-		$sumLines = 0;
-		foreach ($lines as $i => $line) {
-			$total = $line['total'] ?? ((float) $line['qty'] * (float) $line['price']);
-			$sumLines += (float) $total;
-			$mode = $line['mode'] ?? 'book';
-			print '<tr class="oddeven auvorechnungsimport-line'.($mode === 'skip' ? ' opacitymedium' : '').'" data-total="'.price2num($total).'">';
-			print '<td class="nowraponall">';
-			print '<select name="line_mode_'.$i.'" class="flat auvorechnungsimport-mode">';
-			foreach (AUVORECHNUNGSIMPORT_LINE_MODES as $m) {
-				print '<option value="'.$m.'"'.($m === $mode ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportMode'.ucfirst($m)).'</option>';
-			}
-			print '</select>';
-			if (!empty($line['mode_source'])) {
-				print '<br><span class="badge status4 small">'.$langs->trans($line['mode_source'] === 'learned' ? 'AuvoRechnungsimportMatchLearned' : 'AuvoRechnungsimportModeKeyword').'</span>';
-			}
-			print '</td>';
-			print '<td class="nowraponall">'.dol_escape_htmltag($line['ref_supplier'] ?? '');
-			if (!empty($line['gtin'])) {
-				print '<br><span class="opacitymedium small">EAN '.dol_escape_htmltag($line['gtin']).'</span>';
-			}
-			print '</td>';
-			print '<td><input type="text" name="line_label_'.$i.'" class="minwidth200 maxwidth300 widthcentpercentminusx" value="'.dol_escape_htmltag($line['label'] ?? '').'"></td>';
-			print '<td class="right"><input type="text" name="line_qty_'.$i.'" class="width50 right" value="'.dol_escape_htmltag(price2num($line['qty'] ?? 1)).'">'.(!empty($line['unit_code']) && $line['unit_code'] !== 'C62' ? '<br><span class="opacitymedium small">'.dol_escape_htmltag($line['unit_code']).'</span>' : '').'</td>';
-			print '<td class="right"><input type="text" name="line_price_'.$i.'" class="width75 right" value="'.dol_escape_htmltag($line['price'] !== null ? price($line['price'], 0, '', 0, -1, -1) : '').'"></td>';
-			$vatRate = $line['vat_rate'];
-			if ($vatRate === null && $supplierForVat) {
-				// Invoice names no (or several) rates: fall back to Dolibarr's default
-				// rate for this supplier/product, as on a manually added line.
-				$vatRate = get_default_tva($supplierForVat, $mysoc, (int) $line['fk_product']);
-			}
-			print '<td class="right"><input type="text" name="line_vat_'.$i.'" class="width40 right" value="'.dol_escape_htmltag($vatRate !== null ? price2num($vatRate) : '').'"></td>';
-			print '<td class="right nowraponall">'.price($total).'</td>';
-			print '<td class="nowraponall">';
-			print $form->select_produits($line['fk_product'], 'lineprod_'.$i, '', 0, 0, -1, 2, '', 1, array(), 0, '1', 0, 'minwidth250', 1, '', null, 1, 1);
-			if (!empty($line['match_source']) && isset($sourceLabels[$line['match_source']])) {
-				list($labelKey, $badge) = $sourceLabels[$line['match_source']];
-				print ' <span class="badge '.$badge.'">'.$langs->trans($labelKey).'</span>';
-			}
-			if (!empty($line['fk_product'])) {
-				$p = new Product($db);
-				if ($p->fetch($line['fk_product']) > 0 && empty($p->status_buy)) {
-					print '<br><span class="warning small">'.img_warning().' '.$langs->trans('AuvoRechnungsimportProductNotBuyable').'</span>';
-				}
-			}
-			if (!empty($line['variant_parent'])) {
-				$parent = new Product($db);
-				if ($parent->fetch($line['variant_parent']) > 0) {
-					if (!empty($line['variant_plan'])) {
-						$plan = $line['variant_plan'];
-						$newValues = array();
-						foreach ($plan['attrs'] as $fkAttr => $v) {
-							if (!empty($v['new'])) {
-								$newValues[] = dol_escape_htmltag($v['ref'].' = '.$v['value']);
-							}
-						}
-						print '<br><span class="small">'.$langs->trans('AuvoRechnungsimportVariantMissing', $parent->getNomUrl(0)).'</span>';
-						if ($canCreateProduct) {
-							print '<br><label class="small"><input type="checkbox" name="create_variant_'.$i.'" value="1"> '.$langs->trans('AuvoRechnungsimportCreateVariant', '<strong>'.dol_escape_htmltag($plan['ref']).'</strong>', dol_escape_htmltag($plan['label'])).'</label>';
-							if ($newValues) {
-								print '<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportCreateVariantNewValue', implode(', ', $newValues)).'</span>';
-							}
-						}
-					} else {
-						print '<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportVariantUnclear', $parent->getNomUrl(0)).'</span>';
-					}
-				}
-			}
-			print '</td>';
-			print '</tr>';
-		}
-
-		$conf->global->PRODUIT_USE_SEARCH_TO_SELECT = $savedSearchToSelect;
-
-		print '<tr class="liste_total">';
-		print '<td colspan="6" class="right">'.$langs->trans('Total').'</td>';
-		print '<td class="right nowraponall">'.price($sumLines).'</td>';
-		print '<td>';
-		if ($compareTotal !== null && abs($sumLines - (float) $compareTotal) > 0.01) {
-			print img_warning().' '.$langs->trans($gross ? 'AuvoRechnungsimportLinesSumMismatchGross' : 'AuvoRechnungsimportLinesSumMismatch', price($compareTotal));
-		}
-		print '</td>';
-		print '</tr>';
-		// What will actually be booked: without skipped lines (updated live)
-		print '<tr class="liste_total">';
-		print '<td colspan="6" class="right">'.$langs->trans('AuvoRechnungsimportToBook').'</td>';
-		print '<td class="right nowraponall" id="auvorechnungsimport-tobook"></td>';
-		print '<td id="auvorechnungsimport-skipwarn" class="warning small"></td>';
-		print '</tr>';
-		print '</table>';
-		print '</div>';
-		$fmt = array('dec' => $langs->transnoentitiesnoconv('SeparatorDecimal'), 'th' => $langs->transnoentitiesnoconv('SeparatorThousand'));
-		print '<script>
-(function () {
-	var dec = '.json_encode($fmt['dec'] === 'SeparatorDecimal' ? ',' : $fmt['dec']).', th = '.json_encode(in_array($fmt['th'], array('SeparatorThousand', 'None'), true) ? '.' : $fmt['th']).';
-	var warn = '.json_encode($langs->transnoentitiesnoconv('AuvoRechnungsimportSkipWarning', '__AMOUNT__')).';
-	function fmt(n) {
-		var p = Math.abs(n).toFixed(2).split(".");
-		return (n < 0 ? "-" : "") + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, th) + dec + p[1];
-	}
-	function update() {
-		var sum = 0, skipped = 0;
-		document.querySelectorAll("tr.auvorechnungsimport-line").forEach(function (tr) {
-			var mode = tr.querySelector("select.auvorechnungsimport-mode").value, t = parseFloat(tr.dataset.total) || 0;
-			tr.classList.toggle("opacitymedium", mode === "skip");
-			if (mode === "skip") { skipped += t; } else { sum += t; }
-		});
-		document.getElementById("auvorechnungsimport-tobook").textContent = fmt(sum);
-		document.getElementById("auvorechnungsimport-skipwarn").textContent = Math.abs(skipped) > 0.005 ? warn.replace("__AMOUNT__", fmt(skipped)) : "";
-	}
-	document.querySelectorAll("select.auvorechnungsimport-mode").forEach(function (s) { s.addEventListener("change", update); });
-	update();
-})();
-</script>';
-
-		if ($canUpdateBuyprice && empty($extracted['is_credit_note'])) {
-			print '<div class="marginbottomonly"><label><input type="checkbox" name="update_buyprice" value="1"> '.$langs->trans('AuvoRechnungsimportUpdateBuyprice').'</label></div>';
-		}
-		if ($canCreateOrder && empty($extracted['is_credit_note'])) {
-			// Pre-ticked when stock is managed and the invoice has stockable products.
-			$hasStockable = false;
-			foreach ($lines as $line) {
-				if (!empty($line['fk_product'])) {
-					$p = new Product($db);
-					if ($p->fetch($line['fk_product']) > 0 && (int) $p->type == Product::TYPE_PRODUCT) {
-						$hasStockable = true;
-						break;
-					}
-				}
-			}
-			// Stock booked on validating the supplier invoice itself: the order is
-			// only needed if someone wants one anyway, so not pre-ticked then.
-			$stockOnBill = isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_SUPPLIER_BILL');
-			$checked = isModEnabled('stock') && $hasStockable && !$stockOnBill;
-			print '<div class="marginbottomonly"><label><input type="checkbox" name="create_order" value="1"'.($checked ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportCreateOrder').'</label>';
-			if ($stockOnBill && $hasStockable) {
-				print ' <span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportStockOnBillHint').'</span>';
-			}
-			print '</div>';
-		}
-	}
-
+	require __DIR__.'/tpl/card.lines.php';
+	print '<div id="auvorechnungsimport-tax-country-error" class="error small" style="display:none"></div>';
+	print '<div id="auvorechnungsimport-required-fields" class="warning small" style="display:none"></div>';
 	print '<div class="center marginbottomonly">';
-	print '<input type="submit" class="button" value="'.$langs->trans('AuvoRechnungsimportCreateInvoiceBtn').'">';
+	// Incomplete e-invoice: no creation; saving only if the admin setting allows it (enforced server-side as well).
+	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked;
+	$structuredBlocksSave = $structuredSelfBlocked || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
+	if (!$structuredBlocksSave) print '<button type="submit" name="action" value="savereview" class="button auvorechnungsimport-save-review">'.$langs->trans('AuvoRechnungsimportSaveReview').'</button>';
+	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) {
+		// Keep the dialog's translated labels together as one safely encoded payload (shared by the draft and the validate button).
+		$releaseConfirm = array(
+			'confirmTitle' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmTitle'),
+			'confirmCurrency' => $extracted['currency'] ?? 'EUR',
+			'confirmIntro' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmIntro'),
+			'confirmSupplier' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmSupplier'),
+			'confirmReference' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmReference'),
+			'confirmDate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmDate'),
+			'confirmDueDate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmDueDate'),
+			'confirmIban' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmIban'),
+			'confirmDetected' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmDetected'),
+			'confirmLinesTotal' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmLinesTotal'),
+			'confirmLinesCount' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmLinesCount'),
+			'confirmEffects' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmEffects'),
+			'confirmSupplierCreate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmSupplierCreate'),
+			'confirmSupplierUpdate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmSupplierUpdate'),
+			'confirmSupplierPromotion' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmSupplierPromotion', '%s'),
+			'confirmBankCreate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmBankCreate'),
+			'confirmBankCreateDefault' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmBankCreateDefault'),
+			'confirmBankUpdate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmBankUpdate'),
+			'confirmPriceUpdate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmPriceUpdate'),
+			'confirmOrder' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmOrder'),
+			'confirmInvoiceValidate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceValidate'),
+			'confirmTitleDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmTitleDraft'),
+			'confirmInvoiceDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceDraft'),
+			'confirmWarnings' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmWarnings'),
+			'confirmCancel' => $langs->transnoentitiesnoconv('Cancel'),
+			'confirmColumnField' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnField'),
+			'confirmColumnOld' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnOld'),
+			'confirmColumnNew' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnNew'),
+			'confirmContinue' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmContinue'),
+		);
+		$releaseConfirmJson = json_encode($releaseConfirm, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
+	}
+	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) print '<button type="submit" name="action" id="auvorechnungsimport-create-invoice" value="createinvoice" class="button auvorechnungsimport-create-invoice" data-confirm="'.dol_escape_htmltag($releaseConfirmJson).'">'.$langs->trans('AuvoRechnungsimportCreateInvoiceBtn').'</button>';
+	if ($allowValidateInvoiceButton && $canValidateSupplierInvoice && empty($extracted['is_credit_note']) && !$structuredBlocksCreate) {
+		print ' <button type="submit" name="action" id="auvorechnungsimport-create-invoice-validate" value="createinvoice_validate" class="butAction button auvorechnungsimport-validate-invoice"'
+			.' data-confirm="'.dol_escape_htmltag($releaseConfirmJson).'">'
+			.$langs->trans('AuvoRechnungsimportCreateInvoiceAndValidateBtn').'</button>';
+	}
 	print '</div>';
+	if ($structuredSelfBlocked) print '</fieldset>';
 	print '</form>';
-	print '<div class="opacitymedium">'.$langs->trans(!empty($lines) ? 'AuvoRechnungsimportLinesHint' : 'AuvoRechnungsimportNoLinesHint').'</div>';
 }
-print '</div>';
+print '</div></main></div></div>';
+$reviewJsPath = __DIR__.'/js/auvorechnungsimport_review.js';
+$reviewJsVersion = is_file($reviewJsPath) ? filemtime($reviewJsPath) : 1;
+	print '<script src="'.dol_buildpath('/auvorechnungsimport/js/auvorechnungsimport_review.js', 1).'?v='.(int) $reviewJsVersion.'"></script>';
 
 llxFooter();

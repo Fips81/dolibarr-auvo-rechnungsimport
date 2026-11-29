@@ -1,0 +1,112 @@
+<?php
+/* Copyright (C) 2026 auvo-design <r.vogel@auvo-design.de>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License, either version 3
+ * of the License, or (at your option) any later version.
+ */
+
+/**
+ * Validates submitted line fields and calculates server-side review totals.
+ */
+class AuvoRechnungsimportInvoiceValidationService
+{
+	/**
+	 * Validate review values against the current destination schema without truncating invoice data.
+	 *
+	 * @param DoliDB $db
+	 * @param AuvoRechnungsimportReviewRequest $request Parsed, untrusted form input
+	 * @param string $supplierMode existing or new
+	 * @param string $bankMode existing, new or skip
+	 * @return array<int,array{field:string,length:int,max:int,line?:int}> Values that exceed their column limit
+	 */
+	public static function validateFieldLengths($db, $request, $supplierMode, $bankMode)
+	{
+		return AuvoRechnungsimportFieldLimits::validate($db, $request, $supplierMode, $bankMode);
+	}
+
+	/**
+	 * Validate line inputs and recalculate net/gross amounts before invoice creation.
+	 *
+	 * @param AuvoRechnungsimportReviewRequest $request Parsed, untrusted form input
+	 * @param array<int,array<string,mixed>> $invoiceLines Persisted lines padded for manual entry
+	 * @param array<string,mixed> $extracted Extracted invoice totals
+	 * @param bool $smallBusiness19 Force gross pricing and zero VAT
+	 * @param bool $canCreateProduct Whether a product variant may be created
+	 * @return array<string,mixed>
+	 */
+	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct)
+	{
+		$result = array(
+			'error' => '',
+			'bookable_count' => 0,
+			'has_positive_vat' => false,
+			'net' => 0.0,
+			'gross' => 0.0,
+			'skipped_net' => 0.0,
+			'skipped_gross' => 0.0,
+			'net_mismatch' => false,
+			'gross_mismatch' => false,
+		);
+
+		foreach ($invoiceLines as $i => $line) {
+			$posted = $request->lines[$i] ?? array();
+			if (!empty($posted['deleted'])) continue;
+			$mode = $posted['mode'] ?? 'book';
+			$qtyInput = trim((string) ($posted['qty_input'] ?? ''));
+			$priceInput = trim((string) ($posted['price_input'] ?? ''));
+			$vatInput = trim((string) ($posted['vat_input'] ?? ''));
+			$refInput = trim((string) ($posted['ref_supplier'] ?? ''));
+			$productInput = (int) ($posted['product_input_id'] ?? 0);
+			$createVariant = !empty($posted['create_variant']);
+			$labelInput = trim((string) ($posted['label'] ?? ''));
+			$hasInput = $labelInput !== '' || $refInput !== '' || $qtyInput !== '' || $priceInput !== '' || $vatInput !== '' || $productInput > 0 || $createVariant;
+			if (!$hasInput) continue;
+
+			if ($mode !== 'skip' && ($labelInput === '' || $qtyInput === '' || (float) price2num($qtyInput) == 0 || $priceInput === '' || $vatInput === '')) {
+				$result['error'] = 'AuvoRechnungsimportErrManualLine';
+				break;
+			}
+			$vatNormalized = price2num($vatInput);
+			$priceNormalized = price2num($priceInput, 'MU');
+			if ($mode !== 'skip' && (!is_numeric($vatNormalized) || (float) $vatNormalized < 0 || (float) $vatNormalized > 100)) {
+				$result['error'] = 'AuvoRechnungsimportErrVatRate';
+				break;
+			}
+			if ($mode !== 'skip' && !is_numeric($priceNormalized)) {
+				$result['error'] = 'AuvoRechnungsimportErrManualLine';
+				break;
+			}
+			if ($mode === 'book' && $productInput <= 0 && !($createVariant && $canCreateProduct)) {
+				$result['error'] = 'AuvoRechnungsimportErrProductRequired';
+				break;
+			}
+
+			$qty = (float) price2num($qtyInput);
+			$unitPrice = (float) price2num($priceInput, 'MU');
+			$vat = (float) price2num($vatInput);
+			$priceBase = $posted['price_base'] ?? 'HT';
+			$priceBase = $smallBusiness19 ? 'TTC' : (in_array($priceBase, array('HT', 'TTC'), true) ? $priceBase : (($line['price_base'] ?? 'HT') === 'TTC' ? 'TTC' : 'HT'));
+			if ($smallBusiness19) $vat = 0.0;
+			if ($mode !== 'skip' && $vat > 0) $result['has_positive_vat'] = true;
+			$totals = auvorechnungsimport_calculate_review_line_totals($qty, $unitPrice, $vat, $priceBase);
+			if ($mode === 'skip') {
+				$result['skipped_net'] += $totals['net'];
+				$result['skipped_gross'] += $totals['gross'];
+			} else {
+				$result['bookable_count']++;
+				$result['net'] += $totals['net'];
+				$result['gross'] += $totals['gross'];
+			}
+		}
+
+		if ($result['error'] === '' && $result['bookable_count'] > 0) {
+			$tolerance = max(0.02, 0.01 * $result['bookable_count']);
+			$result['net_mismatch'] = isset($extracted['amount_ht']) && $extracted['amount_ht'] !== null
+				&& abs($result['net'] - ((float) $extracted['amount_ht'] - $result['skipped_net'])) > $tolerance;
+			$result['gross_mismatch'] = isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null
+				&& abs($result['gross'] - ((float) $extracted['amount_ttc'] - $result['skipped_gross'])) > $tolerance;
+		}
+		return $result;
+	}
+}

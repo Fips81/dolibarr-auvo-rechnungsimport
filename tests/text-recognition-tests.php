@@ -1,0 +1,80 @@
+<?php
+/*
+ * Recognition of invoice header values in the text layer (synthetic snippets, no real invoices).
+ * Loads the module library against Dolibarr's core functions (like own-company-tests.php), no database needed.
+ * Not part of CI because it needs the Dolibarr core next to the module.
+ * Run with: php tests/text-recognition-tests.php
+ */
+
+if (PHP_SAPI !== 'cli') exit(1);
+
+$coreRoot = realpath(__DIR__.'/../../../');
+if ($coreRoot === false || !is_file($coreRoot.'/core/lib/functions.lib.php')) {
+	fwrite(STDERR, "SKIP: Dolibarr core not found next to the module.\n");
+	exit(0);
+}
+define('DOL_DOCUMENT_ROOT', $coreRoot);
+
+$conf = new stdClass();
+$conf->global = new stdClass();
+$mysoc = new stdClass();
+
+require_once __DIR__.'/../core/lib/auvorechnungsimport.lib.php';
+
+$checks = 0;
+/**
+ * @param bool $condition
+ * @param string $label
+ * @return void
+ */
+function check($condition, $label)
+{
+	global $checks;
+	if (!$condition) {
+		fwrite(STDERR, "FAIL: $label\n");
+		exit(1);
+	}
+	$checks++;
+}
+
+/**
+ * @param string $text
+ * @return array<string,mixed>
+ */
+function parse($text)
+{
+	return auvorechnungsimport_parse_fields($text);
+}
+
+// Invoice number printed as the document title, without a label such as "Nr."
+check(parse("Rechnung RE2026-0042\n\nRechnungsdatum : 23.11.2026\n")['invoice_ref'] === 'RE2026-0042', 'title "Rechnung RE2026-0042" is the invoice number');
+check(parse("      Rechnung RE-2026/118   \nDatum 01.02.2026\n")['invoice_ref'] === 'RE-2026/118', 'indented title with slash and trailing spaces');
+check(parse("Rechnung Nr. 4711\nDatum 01.02.2026\n")['invoice_ref'] === '4711', 'a labelled number still wins');
+check(parse("Rechnung an Max Mustermann\n")['invoice_ref'] === '', 'a heading without a digit is not a number');
+check(parse("Rechnung 2026\n")['invoice_ref'] === '', 'a bare year is not a number');
+check(parse("Rechnung 12\n")['invoice_ref'] === '', 'too short to be a number');
+check(parse("Rechnung (PROV238) -\n")['invoice_ref'] === '', 'a draft reference in parentheses is not taken');
+check(parse("Rechnung RE2026-0042 vom 23.11.2026\n")['invoice_ref'] === '', 'a title line with more text is left alone');
+
+// Gross total labelled "Bruttosumme"
+check(abs((float) parse("Nettosumme 48,00\nBruttosumme 48,00\n")['amount_ttc'] - 48.0) < 0.005, 'Bruttosumme is the gross total');
+check(abs((float) parse("Summe brutto 119,00 EUR\n")['amount_ttc'] - 119.0) < 0.005, 'Summe brutto is the gross total');
+
+// Due date after a label, on the same line
+check(parse("Rechnung RE2026-0042\nRechnungsdatum : 23.11.2026\nFälligkeitsdatum : 24.11.2026\n")['due_date'] === '2026-11-24', 'Fälligkeitsdatum is taken');
+check(parse("Rechnungsdatum 01.03.2026\nZahlbar bis 15.03.2026\n")['due_date'] === '2026-03-15', 'Zahlbar bis is taken');
+check(parse("Invoice date 01.03.2026\nDue date: 2026-03-31\n")['due_date'] === '2026-03-31', 'ISO date after Due date is taken');
+check(parse("Rechnungsdatum 01.03.2026\nFälligkeit 14 Tage netto\n")['due_date'] === '', 'a term without a date gives no due date');
+check(parse("Rechnungsdatum 10.03.2026\nFälligkeitsdatum : 01.03.2026\n")['due_date'] === '', 'a due date before the invoice date is dropped');
+check(parse("Rechnungsdatum 01.03.2026\nFälligkeitsdatum : 31.02.2026\n")['due_date'] === '', 'an impossible date is dropped');
+// Payment type announced by the wording
+check(parse("Zahlung per Überweisung bitte auf folgendes Konto:\n")['payment_means_hint'] === 'transfer', 'Überweisung gives transfer');
+check(parse("Zahlung erfolgt durch Einzugsermächtigung des Kunden\n")['payment_means_hint'] === 'debit', 'Einzugsermächtigung gives debit');
+check(parse("Wir buchen den Betrag per SEPA-Lastschrift ab.\n")['payment_means_hint'] === 'debit', 'SEPA-Lastschrift gives debit');
+check(parse("Zahlbar per Überweisung oder Lastschrift\n")['payment_means_hint'] === 'both', 'both words give both');
+check(parse("Zahlbar innerhalb von 14 Tagen netto\n")['payment_means_hint'] === '', 'no payment wording gives nothing');
+// Dolibarr's own names for the payment types are used as well (German "Banküberweisung", French "Virement bancaire")
+check(parse("Zahlung per Banküberweisung\n")['payment_means_hint'] === 'transfer', 'Dolibarr label Banküberweisung gives transfer');
+check(parse("Paiement par virement bancaire\n")['payment_means_hint'] === 'transfer', 'Dolibarr label Virement bancaire gives transfer');
+check(parse("Please pay by direct debit\n")['payment_means_hint'] === 'debit', 'English direct debit gives debit');
+echo "OK: ".$checks." text recognition checks passed.\n";

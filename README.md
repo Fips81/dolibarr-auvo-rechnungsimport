@@ -1,24 +1,70 @@
-# AuVo Rechnungsimport
+# AuVo Rechnungsimport – Dolibarr Supplier Invoice Import
 
 [![Neueste Version](https://img.shields.io/github/v/release/Fips81/dolibarr-auvo-rechnungsimport?label=version&sort=semver)](https://github.com/Fips81/dolibarr-auvo-rechnungsimport/releases/latest)
 
-**Eingangsrechnungen für Dolibarr**: Rechnung als PDF oder E-Rechnung als XML
-hochladen. Das Modul liest Lieferant, Rechnungsnummer, Datum, Beträge und
-Positionen, schlägt Lieferant und Artikel vor und legt nach deiner Prüfung
-daraus eine Lieferantenrechnung an.
+**Lieferantenrechnungen in Dolibarr importieren und prüfen:** PDF-Rechnungen,
+gescannte Belege sowie E-Rechnungen als XRechnung, ZUGFeRD oder Factur-X
+hochladen. Das Modul erkennt Rechnungs- und Lieferantendaten, schlägt passende
+Geschäftspartner und Produkte vor und erstellt die Lieferantenrechnung erst
+nach der Prüfung.
 
-- **E-Rechnungen exakt:** XRechnung (CII und UBL), Peppol BIS, ZUGFeRD /
-  Factur-X – als XML-Datei oder in der PDF eingebettet. Seit 2025 müssen
-  Unternehmen in Deutschland E-Rechnungen empfangen können.
+**AuVo Rechnungsimport** is an open-source Dolibarr supplier invoice import
+module. It supports incoming invoice review from PDF and OCR, plus structured
+e-invoice formats including XRechnung, ZUGFeRD and Factur-X. Review extracted
+supplier details, bank data and invoice lines in one UI before creating a
+Dolibarr supplier invoice.
+
+- **Strukturierte E-Rechnungen:** XRechnung (CII und UBL), Peppol BIS, ZUGFeRD /
+  Factur-X – als XML-Datei oder in der PDF eingebettet. XML-Daten werden nach
+  EN 16931 ausgelesen; das Modul ist kein Validator für die formale Konformität.
 - **Normale PDFs und Scans:** Textlayer der PDF, sonst Texterkennung (OCR)
   mit Tesseract – lokal auf dem Server.
-- **Lernt mit:** Artikelzuordnung pro Lieferant, Produktvarianten, Kosten- und
-  Weglass-Positionen werden gemerkt.
+- **Lernt mit:** Artikelzuordnung pro Lieferant, Produktvarianten sowie die
+  Behandlung von Kosten- und Weglass-Positionen werden gemerkt.
 - **Viele Rechnungen auf einmal:** Mehrfach-Upload, Analyse im Hintergrund,
   danach eine Rechnung nach der anderen prüfen.
 
 Gegenstück zu [AuVo E-Rechnung](https://github.com/Fips81/dolibarr-auvo-erechnung)
 (Ausgangsrechnungen als ZUGFeRD und XRechnung).
+
+**Suchbegriffe:** Dolibarr supplier invoice import, incoming invoice review,
+accounts payable, PDF invoice OCR, XRechnung, ZUGFeRD, Factur-X, Peppol BIS.
+
+## Motivation und UX-Prinzip
+
+Wer regelmäßig Eingangsrechnungen prüft, soll diesen Ablauf möglichst vollständig
+auf **einer Review-Seite** erledigen können. Ziel ist, dass die prüfende Person
+erkannte Daten kontrolliert, fehlende Angaben ergänzt und die vorgesehenen
+Aktionen ausführt, ohne dafür durch mehrere Dolibarr-Karten, Entwurfsansichten
+und Stammdatenmasken springen zu müssen.
+
+Das spart viele kleine Arbeitsschritte, zum Beispiel:
+
+- Lieferant, Rechnungsnummer, Datum und erkannte Rechnungsdaten direkt im Review
+  prüfen und korrigieren.
+- Lieferantenstammdaten und Bankdaten dort ergänzen oder einen neuen Lieferanten
+  beziehungsweise ein Bankkonto anlegen. Bei einer deutschen IBAN kann die
+  Bank anhand der BLZ vorgeschlagen werden.
+- Positionen, Artikelzuordnung, Preise und Summen gemeinsam kontrollieren,
+  ergänzen und korrigieren.
+- Die Lieferantenrechnung erstellen und – wenn gewünscht und erlaubt – die
+  zugehörige Lieferantenbestellung im selben Ablauf anlegen oder freigeben.
+
+Für diese einfache Bedienung nimmt das Modul bewusst in Kauf, Teile der
+Dolibarr-Eingabemasken und der dazugehörigen Prüfregeln in der Review-Oberfläche
+abzubilden. Das kann ähnliche Felder oder Prüfungen an mehreren Stellen
+bedeuten. Die eigentlichen Geschäftsvorgänge sollen, soweit möglich, weiterhin
+über Dolibarr-Klassen und deren Methoden laufen; die zusätzliche Oberfläche
+führt die dafür nötigen Angaben und Aktionen jedoch an einem Ort zusammen.
+
+**Leitlinie für Wartung und Weiterentwicklung:** Eine Änderung soll nicht
+allein deshalb auf einen anderen Dolibarr-Bildschirm verweisen, weil es dort
+bereits eine Standardmaske oder ähnliche Geschäftslogik gibt. Wenn ein
+zusätzlicher Schritt für den Review nötig ist, darf das Modul die passende
+Eingabe und Prüfung bewusst in seiner Review-Seite bereitstellen. Komfort darf
+dabei die Sicherheits- und Buchungsprüfungen nicht umgehen: wichtige Regeln
+müssen serverseitig gelten; clientseitige Prüfungen dienen zusätzlich der
+direkten Rückmeldung.
 
 > AuVo Rechnungsimport ist ein unabhängiges Modul für Dolibarr und kein
 > offizielles Produkt der Dolibarr Foundation, der KoSIT oder des FeRD.
@@ -60,8 +106,8 @@ Wenn das Dolibarr-Modul **E-Mail-Sammler** aktiviert ist, füge bei den
 Aktionen eines Sammlers **In Rechnungsimport übernehmen** hinzu. Dadurch werden
 nicht leere PDF- und XML-Anhänge als Rechnungsimporte eingereiht. Das Modul
 startet seinen vorhandenen Hintergrundprozess, nachdem der Sammler seine
-Datenbanktransaktion abgeschlossen hat. Das Cron-Modul und BlockedLog sind
-nicht erforderlich. Kann der Prozess nicht gestartet werden, bleiben die
+Datenbanktransaktion abgeschlossen hat. Das Cron-Modul ist dafür nicht
+erforderlich. Kann der Prozess nicht gestartet werden, bleiben die
 Anhänge in der Warteschlange und der Fehler wird im Dolibarr-Log vermerkt.
 Nach dem Update auf diese Version AuVo Rechnungsimport einmal deaktivieren und
 wieder aktivieren, damit Dolibarr den Hook registriert und die neue Spalte
@@ -76,8 +122,9 @@ Moduleinstellungen kann optional ein Spam-Header mit erwartetem Wert
 konfiguriert werden. Passende Anhänge werden vor der Analyse zur Prüfung
 zurückgehalten und können freigegeben oder als Spam bestätigt werden.
 Vorhandene Hinweise auf gleiche Rechnungsnummer und gleichen Betrag können auf
-der Importkarte als Duplikat bestätigt werden. Bestätigte Importe bleiben in
-der Ansicht **Spam & Duplikate** verfügbar.
+der Importkarte als Duplikat bestätigt werden. Bestätigte Spam-Eingänge und
+Duplikate erscheinen unter **Spam & Duplikate**; fachlich zurückgewiesene
+Importe haben einen eigenen Menüpunkt **Zurückgewiesen**.
 
 Danach gibt es im Hauptmenü den Eintrag **Eingangsrechnungen**.
 
@@ -146,7 +193,8 @@ einmal):
   Zahlungsbedingung (Vorschlag aus den Lieferanten-Stammdaten, im Formular
   änderbar). Ist die IBAN beim Lieferanten noch nicht hinterlegt, legt eine
   Checkbox sie als zusätzliches Bankkonto an (nur gültige IBAN, das Standardkonto
-  wird nie ersetzt). Bestell-, Vertrags- und Käuferreferenz, Verwendungszweck,
+  wird nie ersetzt). Die IBAN wird vor der Anlage mit Dolibarrs eigener
+  IBAN-Prüfung validiert. Bestell-, Vertrags- und Käuferreferenz, Verwendungszweck,
   Leistungszeitraum und Zahlungsbedingungstext (inkl. Skonto) stehen in der
   privaten Notiz.
 - **Artikelzuordnung** bei E-Rechnungen, in dieser Reihenfolge: Lieferanten-Artikelnummer
@@ -169,8 +217,19 @@ einmal):
   Steuersatz zusammen (z. B. S mit 0 %, oder Z/E/AE/K/G mit Satz)? Fehlen Pflichtangaben
   (Verkäufername, Rechnungsnummer, Datum, Währung, USt-ID/Steuernummer, Fälligkeit)?
   Außerdem der Hinweis, wenn dieselbe Rechnung (Nummer, Betrag, ggf. USt-ID) schon als
-  Import vorliegt. Die Hinweise blockieren nichts. Eine Formalprüfung gegen die
-  Geschäftsregeln leistet das Modul nicht – dafür den KoSIT-Validator nutzen.
+  Import vorliegt. Diese Hinweise ersetzen keine Formalprüfung gegen die
+  Geschäftsregeln; dafür den KoSIT-Validator nutzen.
+- **Steuerland-Sperre vor der Anlage:** Das Lieferantenland muss beim neuen Lieferanten
+  ausgewählt sein beziehungsweise beim vorhandenen Geschäftspartner gepflegt sein. Wenn
+  Dolibarr für den Mandanten Umsatzsteuer verwendet (`FACTURE_TVAOPTION`) und mindestens
+  eine übernommene Position mehr als 0 % Steuer hat, wird die Anlage nur gesperrt, wenn
+  **sowohl** das Lieferantenland vom Mandantenland abweicht **als auch** das Präfix der
+  Lieferanten-USt-ID nicht zum ISO-2-Ländercode des Mandanten passt. Eine fehlende USt-ID
+  zählt dabei als nicht passendes Präfix. Ein passendes Lieferantenland **oder** ein
+  passendes USt-ID-Präfix verhindert die Sperre. Bei umsatzsteuerbefreitem Mandanten
+  entfällt diese Prüfung.
+  Die Meldung verlangt für den Beleg 0 % Steuer und Netto gleich dem erkannten Brutto;
+  Werte werden nicht automatisch geändert.
 
 ## Positionen, Artikelzuordnung und Ablauf
 
@@ -247,14 +306,13 @@ einmal):
   Preiszeile aktualisiert bzw. angelegt; Staffelpreise bleiben unberührt.
 - Positionen werden **nur nach Prüfung** im Formular angelegt. Weicht die Summe
   vom Rechnungsbetrag ab, gibt es eine Warnung.
-- **Unbekannte Lieferanten** lassen sich bei E-Rechnungen (XML, ZUGFeRD) aus den
-  Verkäuferdaten neu anlegen: Im Prüfformular erscheint die Checkbox „Lieferant
-  neu anlegen“ (Name, Adresse, Land, USt-ID, Steuernummer bzw. SIREN, E-Mail,
-  Telefon). Vorher wird noch einmal nach einem vorhandenen Lieferanten gesucht,
-  damit nichts doppelt entsteht. Die Einstellung `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER`
-  wählt die Checkbox vor. Angelegt wird immer erst beim Absenden des Formulars
-  (Recht „Dritte anlegen“ nötig). Bei Text-/OCR-Importen und Gutschriften
-  gibt es das nicht – die Daten sind dort zu unsicher.
+- **Unbekannte Lieferanten** können anhand erkannter XML-, PDF-Text- oder
+  OCR-Daten vorgeschlagen und nach Prüfung angelegt werden. Die Review-Maske
+  zeigt die erkannten Stammdaten; vor dem Anlegen wird erneut nach einem
+  vorhandenen Geschäftspartner gesucht. Die globale Einstellung
+  `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` erlaubt oder sperrt die Neuanlage
+  von Lieferanten und Bankkonten (Standard: aus, bewusst einzuschalten). Zusätzlich
+  ist die Dolibarr-Berechtigung zum Anlegen von Geschäftspartnern erforderlich.
 - **Mehrfach-Upload mit Hintergrundanalyse**: Beliebig viele PDFs und XML-Dateien
   auf einmal hochladen (Server-Grenzen `max_file_uploads`, `upload_max_filesize`,
   `post_max_size` werden im Formular angezeigt). Die Dateien werden nur
@@ -285,10 +343,108 @@ einmal):
   Rechnungslayout ab – deshalb immer ein Prüfschritt vor dem Anlegen der
   Lieferantenrechnung.
 
-## Datenschutz
+## Datenschutz und Grenzen
 
-Rechnungen verlassen den Server nicht: Lesen, Texterkennung und Zuordnung
-laufen vollständig lokal, ohne Cloud-Dienst oder externe API.
+PDF-/XML-Auswertung, OCR und Lieferantenzuordnung laufen lokal auf dem
+Dolibarr-Server; Rechnungsdateien werden dafür nicht an einen Cloud-OCR- oder
+KI-Dienst übertragen. Wenn eine deutsche IBAN erkannt wird, kann das Modul
+optional die Bank anhand der BLZ über einen externen Bankdaten-Webservice
+ermitteln (`fintechtoolbox.com`). Das ist standardmäßig aus und muss in den
+Moduleinstellungen ausdrücklich eingeschaltet werden; ohne Zustimmung fragt das
+Modul keinen externen Dienst an. Dabei wird die BLZ abgefragt, nicht der
+Rechnungsinhalt. Diese Anreicherung ist unverbindlich und kann fehlschlagen.
+
+Erkennungsergebnisse sind Vorschläge und müssen geprüft werden. Das Modul ist
+weder ein Steuerberater noch ein Validator für die formale E-Rechnungskonformität
+und zertifiziert keine GoBD- oder DSGVO-Konformität. Die Verantwortung für
+Prüfung, Buchung und Aufbewahrung bleibt beim betreibenden Unternehmen.
+
+## FAQ – Häufige Fragen
+
+### Welche Rechnungsformate werden unterstützt?
+
+PDF-Dateien mit digitalem Text oder Scan sowie XML-E-Rechnungen. Unterstützt
+werden unter anderem XRechnung (CII und UBL), Peppol BIS Billing und
+ZUGFeRD/Factur-X, einschließlich eingebettetem XML in PDF-Dateien.
+
+### Funktioniert die Erkennung bei gescannten Rechnungen?
+
+Ja. Für PDFs ohne Textschicht kann das Modul OCR mit Tesseract und Poppler
+verwenden. Diese Programme müssen auf dem Server installiert sein; die
+Texterkennung läuft lokal. OCR-Ergebnisse können unvollständig sein und müssen
+in der Review-Ansicht geprüft werden.
+
+### Wird die Lieferantenrechnung automatisch gebucht?
+
+Nein. Erkannte Lieferanten-, Rechnungs- und Positionsdaten werden zunächst zur
+Prüfung angezeigt. Erst eine Person löst die Anlage aus. Die normale
+Schaltfläche legt eine Lieferantenrechnung als Entwurf an. Die
+optionale orange Schaltfläche ist nur mit aktivierter Moduleinstellung und
+Dolibarr-Berechtigung verfügbar. Sie legt die Rechnung an und ruft anschließend
+Dolibarrs Core-Validierung auf. Damit laufen auch dessen Prüfungen und Trigger;
+konfigurierte Lagerbewegungen können bei der Validierung ausgeführt werden.
+Scheitert die Core-Validierung, bleibt die Rechnung als Entwurf bestehen und der
+Grund wird angezeigt. Wenn die optionale Checkbox aktiviert und erlaubt ist,
+wird zusätzlich eine Lieferantenbestellung angelegt und bis zum Status
+„genehmigt“ geführt (validieren und genehmigen, sofern die Berechtigung
+reicht) – sowohl beim Entwurf als auch nach erfolgreicher direkter
+Core-Validierung. Die Bestellung wird dabei nicht als „bestellt“ markiert und
+nicht als abgerechnet gesetzt; das geschieht weiterhin in Dolibarr. Ein Fehler
+beim Erstellen der Bestellung macht die bereits angelegte Rechnung nicht
+rückgängig. Eine Zahlung wird dabei nicht gebucht.
+
+### Kann das Modul einen neuen Lieferanten aus einer Rechnung anlegen?
+
+Ja. Erkannte Daten aus E-Rechnungs-XML, PDF-Text und OCR können in der
+Review-Ansicht geprüft und für eine Neuanlage verwendet werden. Die globale
+Moduleinstellung und die Dolibarr-Berechtigung zum Anlegen von Geschäftspartnern
+müssen dies erlauben. Bei deutschen Lieferanten sollte eine USt-ID oder
+Steuernummer vorliegen; fehlt beides und liegt die Rechnung über 250 € brutto, ist die
+direkte Freigabe gesperrt (die Option „Streng“ sperrt auch den Entwurf, siehe
+Changelog). Für die Rechnungsanlage müssen außerdem Lieferantenname,
+Straße, Postleitzahl, Ort und Land vorhanden sein. Fehlende Lieferantenangaben
+können in der Review-Maske ergänzt werden; beim bestehenden Lieferanten werden
+sie nur entsprechend der ausgewählten Übernahme gespeichert.
+
+Findet die Suche anhand einer Kennung einen Geschäftspartner, der noch nicht als
+Lieferant markiert ist, kann er im Review verwendet werden. Beim Anlegen der
+Lieferantenrechnung aktiviert das Modul den Lieferantenstatus, sofern Einstellung
+und Berechtigung dies erlauben. „Speichern“ allein ändert den Geschäftspartner
+nicht.
+
+Bei einer neu angelegten oder ausdrücklich zu übernehmenden USt-ID prüft das
+Modul das länderspezifische Format für unterstützte EU-Länder und Nordirland
+(`XI`). Leerzeichen einschließlich Unicode-Abständen, Punkte und Bindestriche
+werden vor der Prüfung entfernt; Buchstaben müssen großgeschrieben sein. Das ist
+eine Formatprüfung, keine Prüfung von Prüfziffern oder Echtheit über BZSt/VIES.
+Andere Länderpräfixe werden nicht durch diese Formatprüfung blockiert.
+
+### Lernt das Modul aus meinen Korrekturen?
+
+Ja. Die Zuordnung von Rechnungspositionen zu Produkten wird pro Lieferant
+gespeichert und bei passenden späteren Rechnungen wieder vorgeschlagen. Auch
+Produktvarianten sowie die Behandlung als Kosten- oder Weglass-Position können
+gelernt werden. Vorschläge bleiben überprüfbar.
+
+### Wie werden Duplikate erkannt?
+
+Das Modul weist auf bereits importierte Rechnungen mit gleicher
+Lieferanten-Rechnungsnummer und gleichem Betrag hin; bekannte, abweichende
+USt-IDs werden dabei berücksichtigt. Ein identischer PDF-Datei-Hash-Abgleich
+und die Suche in Dolibarrs ECM sind derzeit noch nicht implementiert.
+
+### Werden Rechnungsdaten an externe KI- oder OCR-Dienste gesendet?
+
+Nein. PDF-/XML-Auswertung, OCR und Lieferantenzuordnung erfolgen lokal auf dem
+Dolibarr-Server. Nur wenn in den Einstellungen die optionale Bankdaten-Anreicherung
+eingeschaltet wird (Standard: aus), wird die BLZ einer deutschen IBAN an
+`fintechtoolbox.com` übermittelt; der Rechnungsinhalt wird dafür nicht übertragen.
+
+### Ist das Modul ein GoBD-Archiv oder ein Steuer-/E-Rechnungsvalidator?
+
+Nein. Das Modul unterstützt den Import und die Prüfung, ersetzt aber weder ein
+Archivierungs- und Aufbewahrungskonzept noch eine steuerliche Prüfung oder den
+formalen Validator für E-Rechnungen.
 
 ## Tests
 
@@ -298,6 +454,68 @@ offizielle Testsuite der KoSIT und liest alle 86 Beispielrechnungen: jede wird
 gelesen, die Positionen ergeben die Nettosumme, CII- und UBL-Fassung desselben
 Falls liefern dieselben Daten. Beides läuft bei jedem Push und vor jedem
 Release in der GitHub-CI.
+
+`php tests/invoice-calculation-tests.php` ist ein zusätzlicher eigenständiger
+Regressionstest für die HT-/TTC-Zeilenberechnung. Er vergleicht ausgewählte
+Fälle mit Dolibarrs `calcul_price_total()` und deckt unter anderem gemischte
+Steuersätze, Rundung, kleine Preise, große Mengen und negative Zeilen ab. Dieser
+Test ist derzeit nicht in den CI-Workflow eingebunden.
+
+`php tests/invoice-validation-tests.php` prüft die serverseitige Validierung der
+Review-Positionen: Pflichtfelder, Produktzuordnung, ausgelassene Zeilen,
+Netto-/Bruttosummen und die §-19-Bruttopreisbehandlung. Der Test läuft im CI.
+
+`php tests/invoice-workflow-tests.php` prüft die Reihenfolge im Anlage-Workflow
+mit Platzhaltern für die Dolibarr-Klassen: Entwurf, direkte Freigabe,
+fehlgeschlagene Freigabe (Entwurf bleibt erhalten, keine Bestellung) und
+optionale Lieferantenbestellung (Fehler rollt die Rechnung nicht zurück). Der
+Test läuft im CI; Dolibarrs eigene Validierung wird dabei nicht ausgeführt.
+
+Weitere eigenständige Skripte ohne Testframework (jedes beendet sich mit
+Fehlercode, wenn eine Prüfung scheitert):
+
+- `php tests/structured-lock-tests.php` (CI): Sperre der Pflichtfelder bei
+  strukturierten E-Rechnungen und Lieferantenzuordnung über USt-ID/Steuernummer.
+- `php tests/tax-id-check-tests.php` (CI): Regel „deutscher Lieferant ohne
+  USt-IdNr./Steuernummer über 250 € brutto“.
+- `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
+  Steuernummer, Name; bei E-Rechnungen entscheiden die Kennungen).
+- `php tests/text-recognition-tests.php`: Kopfdaten-Erkennung im PDF-Text
+  (Rechnungsnummer, Bruttosumme, Fälligkeit, Zahlungsart, Land).
+
+Die beiden letzten laden den Dolibarr-Kern aus `../../` und laufen deshalb nicht
+in der CI. Die Tests deklarieren kleine Platzhalter für Modul- und
+Dolibarr-Funktionen; wer einen echten Helfer ändert, passt den Platzhalter an.
+
+## Hinweise für Entwickler
+
+- **Ablauf der Prüfseite:** `auvorechnungsimport_card.php` ist nur der Einstieg
+  (Rechte, Token, Weiterleitung). Formulardaten liest `ReviewRequest` genau einmal;
+  `class/service/` arbeitet mit DTOs und benannten Argumenten, nie mit
+  `GETPOST`/`$_POST` oder HTML. Die Anzeige kommt aus `class/dto/*viewmodel*` und
+  `tpl/card.*.php` (keine Abfragen oder Änderungen in den Templates). Neue
+  Klassen werden in `core/lib/bootstrap.inc.php` eingebunden.
+- **Speichern, Anlegen, Freigeben sind drei Schritte:** Entwurf (eine Transaktion),
+  danach optional `FactureFournisseur::validate()`, danach optional die
+  Lieferantenbestellung (eigene Transaktion). Spätere Schritte rollen frühere nie
+  zurück. Änderungen daran brauchen Tests für Entwurf, direkte Freigabe,
+  fehlgeschlagene Freigabe und Bestellung (`tests/invoice-workflow-tests.php`).
+- **Der Server prüft alles:** Die JavaScript-Hinweise sind nur Komfort. Positionen,
+  Summen, Lieferant und Bankdaten werden beim Absenden serverseitig geprüft
+  (`invoicevalidation.service.php`, `supplierreview.service.php`).
+- **Strukturierte E-Rechnungen:** Pflichtwerte kommen aus dem XML und sind
+  gesperrt; der Lieferant wird nur über USt-ID (BT-31) oder Steuernummer (BT-32)
+  gefunden. Der Leser `auvorechnungsimport_einvoice.php` ist unabhängig von Dolibarr,
+  damit die Tests ihn laden können.
+- **Keine externen Dienste ohne Zustimmung:** Neue Anfragen nach außen nur
+  hinter einer Einstellung, Standard aus.
+- **Sicherheit:** Aktionen, die etwas ändern, nur per POST mit Token und
+  Berechtigungsprüfung; Datenbankwerte mit `$db->escape()`/`(int)`, Ausgaben mit
+  `dol_escape_htmltag()`. Texte in `langs/de_DE` und `langs/en_US` pflegen.
+- **Vor einem Pull Request:** `php -l` auf alle PHP-Dateien, alle Skripte in
+  `tests/` laufen lassen, den Diff gegen den Zielbranch auf Fehler prüfen, bei
+  Änderungen an Rechten, AJAX, Dateizugriff, SQL oder Befehlsaufrufen zusätzlich auf
+  Sicherheit.
 
 Das Release-ZIP entsteht automatisch, sobald ein Tag `vX.Y.Z` gepusht wird
 (`.github/workflows/release-zip.yml`: Tag muss zur Modulversion passen, Tests
@@ -317,8 +535,29 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
-### 0.4.0 (in Arbeit)
+### 1.0.0 (in Arbeit)
 
+- Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
+  bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
+  bestehende Nutzer.
+- Geändert: `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` steht standardmäßig auf 0;
+  die Neuanlage von Lieferanten und Bankkonten muss bewusst eingeschaltet werden.
+- Neu: Auch „Als Entwurf anlegen“ zeigt vorher die Zusammenfassung (Lieferant, Beträge, Stammdatenänderungen, Hinweise), wie die Freigabe.
+- Neu: Die Bankdaten-Abfrage bei `fintechtoolbox.com` ist eine Einstellung
+  (`AUVORECHNUNGSIMPORT_BANK_LOOKUP`), Standard aus. Ist sie an, gibt es neben dem
+  Banknamen im Prüfformular eine Lupe, die die Abfrage für die eingetragene IBAN
+  von Hand auslöst.
+- Neu: Fehlen bei einem deutschen Lieferanten USt-IdNr. und Steuernummer und liegt
+  die Rechnung über 250 € brutto (§ 14 Abs. 4 Nr. 2 UStG; bis 250 € brauchen
+  Kleinbetragsrechnungen keine, § 33 UStDV), wird nur die direkte Freigabe
+  gesperrt. Speichern und Anlegen als Entwurf bleiben möglich; der Entwurf erhält
+  einen Hinweis in der internen Notiz. Die Prüfung gilt nur für Lieferanten mit Land
+  Deutschland (andere Länder haben eigene Regeln und werden nicht geprüft) und lässt
+  sich in den Einstellungen abschalten (`AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID`,
+  Standard an). Wer es strenger will, schaltet zusätzlich
+  `AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID` ein (Standard aus): Dann sind bei deutschen
+  Lieferanten ohne beide Angaben bei Rechnungen über 250 € brutto auch das Anlegen als
+  Entwurf gesperrt, nicht nur die Freigabe; nur Speichern bleibt möglich. Bis 250 € ändert sich nichts.
 - Neu: Geplanter Job „Rechnungsimport: Warteschlange analysieren“ (alle 5 Minuten)
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
@@ -326,6 +565,19 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Fix: Mit „Lieferant anlegen“ ohne ausgewählten Lieferanten wurde die Rechnung
   mit Lieferant -1 angelegt und von der Datenbank abgelehnt; jetzt wird der
   Lieferant angelegt bzw. „Bitte einen Lieferanten auswählen“ gemeldet (#6).
+- Neu: Lieferantenrechnungsprüfung mit Stammdaten-, Bankdaten- und
+  Positionsbearbeitung in einer Review-Ansicht; neue Lieferanten können nach
+  Prüfung auch aus PDF-Text und OCR angelegt werden.
+- Neu: Rechnung speichern, als Entwurf anlegen oder – wenn erlaubt – über die
+  Dolibarr-Core-Validierung direkt freigeben. Die optionale Lieferantenbestellung
+  kann bei beiden Anlagewegen zusätzlich gewählt werden.
+- Neu: Bei der Rechnungsanlage kann ein anhand einer Kennung gefundener
+  Geschäftspartner ohne Lieferantenstatus mit Berechtigung als Lieferant
+  aktiviert werden; bloßes Speichern ändert den Stammdatensatz nicht.
+- Neu: Zurückweisungen mit eigenem Status und Menüpunkt; Spam und Duplikate
+  bleiben in einer separaten Liste.
+- Neu: Administrierbare Regeln für Lieferanten-/Bankkontoanlage,
+  Bestellaktionen und Löschsperren nach Status.
 - Neu: Kopfdaten aus der E-Rechnung werden in die Lieferantenrechnung übernommen
   (Fälligkeit, Zahlungsart, Zahlungsbedingung, Referenzen und Leistungszeitraum
   als Notiz); IBAN optional als Bankkonto des Lieferanten.

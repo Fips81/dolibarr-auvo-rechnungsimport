@@ -25,3 +25,15 @@ jobs:
 
       - name: E-invoice reader tests (fixtures + official KoSIT testsuite)
         run: bash tests/kosit-testsuite.sh
+
+      - name: Invoice review validation tests
+        run: php tests/invoice-validation-tests.php
+
+      - name: Invoice workflow tests (draft, validate, failed validate, order)
+        run: php tests/invoice-workflow-tests.php
+
+      - name: Structured e-invoice field lock tests
+        run: php tests/structured-lock-tests.php
+
+      - name: German tax ID rule tests
+        run: php tests/tax-id-check-tests.php

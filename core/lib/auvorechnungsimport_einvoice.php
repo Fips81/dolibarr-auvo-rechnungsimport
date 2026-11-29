@@ -86,6 +86,7 @@ function auvorechnungsimport_xpath_helpers($xp)
 
 /**
  * CII date (format 102 = CCYYMMDD) to Y-m-d.
+ * This is the shared date parser; keep text extraction callers on this helper
  *
  * @param string $raw
  * @return string
@@ -680,6 +681,58 @@ function auvorechnungsimport_payment_means_to_dolibarr($code)
 		'20' => 'CHQ', '21' => 'CHQ',
 	);
 	return $map[trim((string) $code)] ?? '';
+}
+
+/**
+ * Words invoices use for a transfer or a direct debit that Dolibarr's own payment type names do not cover, by
+ * language (first two letters of the Dolibarr locale). Dolibarr's names (PaymentTypeVIR, PaymentTypePRE, ...) are
+ * read from its language files and come on top of these, see auvorechnungsimport_payment_hint_terms().
+ *
+ * @return array<string,array<string,array<int,string>>> language => transfer|debit => words
+ */
+function auvorechnungsimport_payment_hint_extra_terms()
+{
+	return array(
+		'de' => array(
+			'transfer' => array('Überweisung', 'Ueberweisung', 'überweisen', 'ueberweisen'),
+			'debit' => array('Einzugsermächtigung', 'Bankeinzug', 'SEPA-Mandat', 'Mandatsreferenz', 'Abbuchung', 'abgebucht', 'abbuchen'),
+		),
+		'en' => array(
+			'transfer' => array('wire transfer'),
+			'debit' => array('direct debit', 'SEPA mandate'),
+		),
+		'fr' => array(
+			'transfer' => array('virement'),
+			'debit' => array('prélèvement', 'mandat SEPA'),
+		),
+	);
+}
+
+/**
+ * Payment type a text invoice announces, judged from its wording: a transfer or a direct debit. When both are
+ * mentioned the text does not decide.
+ *
+ * @param string $text Text layer or OCR text
+ * @param array<string,array<int,string>> $terms transfer and debit => words or phrases to look for
+ * @return string transfer, debit, both or '' (nothing mentioned)
+ */
+function auvorechnungsimport_payment_hint_from_text($text, array $terms)
+{
+	$text = (string) $text;
+	$found = function (array $words) use ($text) {
+		foreach ($words as $word) {
+			$word = trim((string) $word);
+			if ($word === '') continue;
+			// A word counts when no letter stands directly before it ("Lastschrift" in "SEPA-Lastschrift", not "Banküberweisung" for "Überweisung").
+			if (preg_match('/(?<![\p{L}])'.preg_quote($word, '/').'/iu', $text) === 1) return true;
+		}
+		return false;
+	};
+	$transfer = $found($terms['transfer'] ?? array());
+	$debit = $found($terms['debit'] ?? array());
+	if ($transfer && $debit) return 'both';
+	if ($transfer) return 'transfer';
+	return $debit ? 'debit' : '';
 }
 
 /**
