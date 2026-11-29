@@ -1358,7 +1358,9 @@
 				supplierName = newName ? newName.value.trim() : "";
 			} else {
 				var supplierSelect = form.querySelector("#fk_soc");
-				if (supplierSelect && supplierSelect.selectedIndex >= 0) supplierName = supplierSelect.options[supplierSelect.selectedIndex].textContent.trim();
+				// Locked supplier of an e-invoice: a hidden field carrying the name in data-name.
+				if (supplierSelect && supplierSelect.tagName !== "SELECT") supplierName = (supplierSelect.getAttribute("data-name") || "").trim();
+				else if (supplierSelect && supplierSelect.selectedIndex >= 0) supplierName = supplierSelect.options[supplierSelect.selectedIndex].textContent.trim();
 			}
 			var reference = form.querySelector('[name="ref_supplier"]');
 			var invoiceDate = form.querySelector("#auvorechnungsimport-invoice-date");

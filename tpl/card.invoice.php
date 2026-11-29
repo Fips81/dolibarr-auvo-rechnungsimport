@@ -43,9 +43,10 @@
 		print '</ul>';
 	} elseif ($supplierLocked) {
 		// One partner (or a new one): fixed. The id travels in a hidden field with the id the scripts expect.
-		print '<input type="hidden" id="fk_soc" name="fk_soc" value="'.((int) $companyForForm).'">';
+		$partnerName = (int) $companyForForm > 0 ? (string) ($structuredSupplier['names'][(int) $companyForForm] ?? '') : '';
+		// data-name: the release summary shows the supplier; a hidden field has no option text to read.
+		print '<input type="hidden" id="fk_soc" name="fk_soc" value="'.((int) $companyForForm).'" data-name="'.dol_escape_htmltag($partnerName).'">';
 		if ((int) $companyForForm > 0) {
-			$partnerName = (string) ($structuredSupplier['names'][(int) $companyForForm] ?? '');
 			print '<a href="'.dol_escape_htmltag(DOL_URL_ROOT.'/societe/card.php?socid='.((int) $companyForForm)).'">'.img_picto('', 'company', 'class="pictofixedwidth"').dol_escape_htmltag($partnerName).'</a>';
 		}
 	} else {
