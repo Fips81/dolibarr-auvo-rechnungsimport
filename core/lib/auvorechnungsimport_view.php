@@ -118,7 +118,11 @@ function auvorechnungsimport_render_einvoice($inv, $attUrl = '')
 	$html .= $row($langs->trans('AuvoRechnungsimportViewPeriod'), $period);
 	$html .= $row($langs->trans('AuvoRechnungsimportViewDeliveryDate'), $date($inv['delivery']['date']));
 	$html .= '</table></div><div class="fichehalfright"><table class="border centpercent tableforfield">';
-	$html .= $row($langs->trans('AuvoRechnungsimportViewBuyerRef'), $e($doc['buyer_reference']));
+	$spec = (string) $doc['specification'];
+	// BT-10 is the Leitweg-ID only in an XRechnung; senders often repeat the order number there.
+	if (trim((string) $doc['buyer_reference']) !== trim((string) $doc['order_reference'])) {
+		$html .= $row($langs->trans(stripos($spec, 'xrechnung') !== false ? 'AuvoRechnungsimportViewLeitwegId' : 'AuvoRechnungsimportViewBuyerRef'), $e($doc['buyer_reference']));
+	}
 	$html .= $row($langs->trans('AuvoRechnungsimportViewOrderRef'), $e($doc['order_reference']));
 	$html .= $row($langs->trans('AuvoRechnungsimportViewContractRef'), $e($doc['contract_reference']));
 	$html .= $row($langs->trans('AuvoRechnungsimportViewProjectRef'), $e($doc['project_reference']));
@@ -127,9 +131,8 @@ function auvorechnungsimport_render_einvoice($inv, $attUrl = '')
 		$prev[] = $e($p['ref']).($p['date'] !== '' ? ' ('.$date($p['date']).')' : '');
 	}
 	$html .= $row($langs->trans('AuvoRechnungsimportViewPreceding'), implode(', ', $prev));
-	$spec = $doc['specification'];
-	$format = stripos($spec, 'xrechnung') !== false ? 'XRechnung' : (stripos($spec, 'peppol') !== false ? 'Peppol BIS' : 'EN 16931');
-	$html .= $row($langs->trans('AuvoRechnungsimportViewFormat'), $e($format.' ('.strtoupper($inv['syntax']).')').'<br><span class="opacitymedium small">'.$e($spec).'</span>');
+	// The specification identifier stays available as tooltip.
+	$html .= $row($langs->trans('AuvoRechnungsimportViewFormat'), '<span title="'.$e($spec).'">'.$e(auvorechnungsimport_einvoice_format_label($spec, (string) $inv['syntax'])).'</span>');
 	$html .= '</table></div></div><div class="clearboth"></div>';
 
 	// Parties

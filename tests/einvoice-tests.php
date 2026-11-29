@@ -228,6 +228,11 @@ check(strpos($note, 'Order: BEST-4711') !== false, 'header note has the order re
 check(strpos($note, 'Period: 2026-05-01 - 2026-05-31') !== false, 'header note has the period');
 check(strpos($note, "\n") !== false && strpos($note, 'Terms: Zahlbar innerhalb 14 Tagen. / #SKONTO#') !== false, 'header note has the terms on one line');
 eq('', auvorechnungsimport_header_note(array(), $labels), 'empty fields give no note');
+eq('Order: F 261617', auvorechnungsimport_header_note(array('order_reference' => 'F 261617', 'buyer_reference' => 'F 261617'), $labels), 'buyer reference equal to the order number is shown once');
+eq('ZUGFeRD/Factur-X EXTENDED (CII)', auvorechnungsimport_einvoice_format_label('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended', 'cii'), 'format: Factur-X EXTENDED');
+eq('ZUGFeRD/Factur-X BASIC WL (CII)', auvorechnungsimport_einvoice_format_label('urn:factur-x.eu:1p0:basicwl', 'cii'), 'format: Factur-X BASIC WL');
+eq('XRechnung 3.0 (UBL)', auvorechnungsimport_einvoice_format_label('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'ubl'), 'format: XRechnung with version');
+eq('EN 16931 (CII)', auvorechnungsimport_einvoice_format_label('urn:cen.eu:en16931:2017', 'cii'), 'format: plain EN 16931');
 eq('Period: 2026-05-01', auvorechnungsimport_header_note(array('period_start' => '2026-05-01', 'period_end' => '2026-05-01'), $labels), 'one-day period is shown once');
 
 // Seller master data for creating a supplier

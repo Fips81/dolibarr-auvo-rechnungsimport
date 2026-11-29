@@ -736,6 +736,27 @@ function auvorechnungsimport_payment_hint_from_text($text, array $terms)
 }
 
 /**
+ * Readable name of an e-invoice format from its specification identifier (BT-24) and syntax,
+ * e.g. "ZUGFeRD/Factur-X EXTENDED (CII)" or "XRechnung 3.0 (UBL)".
+ *
+ * @param string $spec BT-24
+ * @param string $syntax 'cii' or 'ubl'
+ * @return string
+ */
+function auvorechnungsimport_einvoice_format_label($spec, $syntax)
+{
+	$spec = (string) $spec;
+	if (preg_match('/xrechnung_(\d+(?:\.\d+)*)/i', $spec, $m)) $name = 'XRechnung '.$m[1];
+	elseif (stripos($spec, 'xrechnung') !== false) $name = 'XRechnung';
+	elseif (preg_match('/factur-x\.eu:1p0:(minimum|basicwl|basic|en16931|extended)/i', $spec, $m)) {
+		$profiles = array('minimum' => 'MINIMUM', 'basicwl' => 'BASIC WL', 'basic' => 'BASIC', 'en16931' => 'EN 16931', 'extended' => 'EXTENDED');
+		$name = 'ZUGFeRD/Factur-X '.$profiles[strtolower($m[1])];
+	} elseif (stripos($spec, 'peppol') !== false) $name = 'Peppol BIS';
+	else $name = 'EN 16931';
+	return $name.($syntax !== '' ? ' ('.strtoupper((string) $syntax).')' : '');
+}
+
+/**
  * Readable header details of an e-invoice that Dolibarr has no field for
  * (order/contract/buyer reference, service period, payment terms). They go
  * into the private note of the supplier invoice.
@@ -748,6 +769,8 @@ function auvorechnungsimport_header_note($fields, $labels)
 {
 	$out = array();
 	foreach (array('order_reference' => 'order', 'contract_reference' => 'contract', 'buyer_reference' => 'buyer', 'payment_reference' => 'reference') as $key => $label) {
+		// Many senders repeat the order number as buyer reference (BT-10): show it once.
+		if ($key === 'buyer_reference' && !empty($fields['order_reference']) && trim((string) ($fields[$key] ?? '')) === trim((string) $fields['order_reference'])) continue;
 		if (!empty($fields[$key])) {
 			$out[] = $labels[$label].': '.$fields[$key];
 		}
