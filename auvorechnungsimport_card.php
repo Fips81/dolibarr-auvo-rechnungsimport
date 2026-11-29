@@ -342,8 +342,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$supplierCreateDetails['country'] ?? '',
 		$supplierCreateDetails['vat'] ?? '',
 		$supplierCreateDetails['tax_id'] ?? '',
-		isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? (float) $extracted['amount_ttc'] : (float) $reviewGross,
-		$requireGermanTaxId
+		isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? (float) $extracted['amount_ttc'] : (float) $reviewGross
 	);
 	// Recheck supplier/bank conflict choices and mandatory values because posted UI state is untrusted.
 	$fkSoc = $supplierMode === 'new' ? 0 : $reviewRequest->supplierId;

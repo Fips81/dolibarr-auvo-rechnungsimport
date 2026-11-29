@@ -554,8 +554,8 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   sich in den Einstellungen abschalten (`AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID`,
   Standard an). Wer es strenger will, schaltet zusätzlich
   `AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID` ein (Standard aus): Dann sind bei deutschen
-  Lieferanten ohne beide Angaben auch Anlegen als Entwurf und Freigabe gesperrt, und
-  zwar unabhängig vom Betrag (auch Kleinbetragsrechnungen); nur Speichern bleibt möglich.
+  Lieferanten ohne beide Angaben bei Rechnungen über 250 € brutto auch das Anlegen als
+  Entwurf gesperrt, nicht nur die Freigabe; nur Speichern bleibt möglich. Bis 250 € ändert sich nichts.
 - Neu: Geplanter Job „Rechnungsimport: Warteschlange analysieren“ (alle 5 Minuten)
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder

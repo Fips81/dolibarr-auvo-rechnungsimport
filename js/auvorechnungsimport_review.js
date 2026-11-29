@@ -1088,10 +1088,10 @@
 			// Invoices up to 250 EUR gross (§ 33 UStDV) need neither. Above that the row is flagged and, if the check is
 			// on, only the direct-validation button is blocked; saving a draft stays possible.
 			var taxIdGross = expectedGross !== null ? expectedGross : sumGross;
-			// Strict setting: any amount, and the draft is blocked as well.
-			germanTaxIdWarned = germanTaxRequire || (germanTaxCheck && Math.abs(taxIdGross) > 250);
+			// Above the limit; the strict setting additionally blocks the draft.
+			germanTaxIdWarned = (germanTaxCheck || germanTaxRequire) && Math.abs(taxIdGross) > 250;
 			germanTaxIdBlocksValidate = germanTaxIdWarned;
-			germanTaxIdBlocksDraft = germanTaxRequire;
+			germanTaxIdBlocksDraft = germanTaxRequire && germanTaxIdWarned;
 			// Strict: a missing mandatory value like any other, listed in the required-fields box and blocking creation.
 			if (germanTaxIdWarned && germanTaxRequire) { missing.push(germanTaxIdLabel); valid = false; }
 		}
