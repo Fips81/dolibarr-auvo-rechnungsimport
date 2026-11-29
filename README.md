@@ -562,6 +562,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder
   aktivieren, damit Dolibarr den Job anlegt.
+- Fix: E-Rechnungs-Positionen mit Menge 0 und Preis 0 (etwa „Lieferschein … vom …“)
+  galten als fehlende Menge (BT-129) und sperrten die Rechnung. Sie gelten jetzt
+  als Infozeile und sind auf „Überspringen“ vorbelegt.
 - Fix: Mit „Lieferant anlegen“ ohne ausgewählten Lieferanten wurde die Rechnung
   mit Lieferant -1 angelegt und von der Datenbank abgelehnt; jetzt wird der
   Lieferant angelegt bzw. „Bitte einen Lieferanten auswählen“ gemeldet (#6).

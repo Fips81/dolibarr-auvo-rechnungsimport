@@ -229,6 +229,7 @@ AuvoRechnungsimportModeBook=Take over
 AuvoRechnungsimportModeCost=Book without product
 AuvoRechnungsimportModeSkip=Leave out
 AuvoRechnungsimportModeKeyword=Keyword
+AuvoRechnungsimportModeInfoLine=Information line (quantity and price 0)
 AuvoRechnungsimportToBook=To be booked
 AuvoRechnungsimportSkipWarning=Left-out lines of %s - the supplier invoice will be lower than the PDF.
 AuvoRechnungsimportKeywordsCost=Keywords: book without product

@@ -99,6 +99,13 @@ $terms = array();
 foreach ($missing as $m) $terms[$m['key']] = $m['bt'];
 check($terms['invoice_date'] === 'BT-2' && $terms['supplier_address'] === 'BT-35', 'EN 16931 terms attached');
 
+// Quantity 0 at price 0 is an information line (delivery note reference), not a missing quantity.
+$info = $base;
+$info['lines'][0]['qty'] = 0.0;
+$info['lines'][0]['price'] = 0.0;
+check(!in_array('line_qty#0', missing_keys(auvorechnungsimport_structured_missing($info)), true), 'information line (qty 0, price 0) is not missing BT-129');
+check(auvorechnungsimport_is_info_line($info['lines'][0]) && !auvorechnungsimport_is_info_line($broken['lines'][0]), 'only qty 0 at price 0 is an information line');
+
 // 0 % is an explicit rate, not a missing one.
 $zero = $base;
 $zero['lines'][0]['vat_rate'] = 0.0;

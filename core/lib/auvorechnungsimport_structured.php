@@ -70,6 +70,19 @@ function auvorechnungsimport_structured_locked_values(array $fields)
 }
 
 /**
+ * An information-only line: quantity and price both present and 0. Some senders put
+ * delivery-note or order references into such a line instead of a note.
+ *
+ * @param array<string,mixed> $line
+ * @return bool
+ */
+function auvorechnungsimport_is_info_line(array $line)
+{
+	return isset($line['qty'], $line['price']) && $line['qty'] !== '' && $line['price'] !== ''
+		&& (float) $line['qty'] == 0 && (float) $line['price'] == 0;
+}
+
+/**
  * Mandatory values missing in the e-invoice. Each entry names the review field and the EN 16931 term.
  * Rules match the review's own requirements (full supplier address per § 14 UStG, German supplier
  * needs VAT ID or tax number, booked line needs description, quantity, price and an explicit VAT rate).
@@ -90,7 +103,9 @@ function auvorechnungsimport_structured_missing(array $locked)
 	if (empty($lines)) $missing[] = array('key' => 'lines', 'bt' => 'BG-25');
 	foreach ($lines as $i => $line) {
 		if (($line['label'] ?? '') === '') $missing[] = array('key' => 'line_label', 'bt' => 'BT-153', 'line' => $i);
-		if (($line['qty'] ?? null) === null || (float) $line['qty'] == 0) $missing[] = array('key' => 'line_qty', 'bt' => 'BT-129', 'line' => $i);
+		// Quantity 0 at price 0 is an information line (e.g. "Lieferschein ... vom ..."):
+		// BT-129 is present, the line is skipped, not booked.
+		if (($line['qty'] ?? null) === null || ((float) $line['qty'] == 0 && !auvorechnungsimport_is_info_line($line))) $missing[] = array('key' => 'line_qty', 'bt' => 'BT-129', 'line' => $i);
 		if (($line['price'] ?? null) === null) $missing[] = array('key' => 'line_price', 'bt' => 'BT-146', 'line' => $i);
 		if (($line['vat_rate'] ?? null) === null) $missing[] = array('key' => 'line_vat', 'bt' => 'BT-152', 'line' => $i);
 	}

@@ -114,8 +114,9 @@
 			}
 			if (empty($reviewView->structured['active'])) print '<option value="delete">🗑️ '.$langs->trans('AuvoRechnungsimportDeleteLine').'</option>';
 			print '</select></span>';
-			if (in_array($line['mode_source'] ?? '', array('learned', 'keyword'), true)) {
-				print '<br><span class="badge status4 small">'.$langs->trans($line['mode_source'] === 'learned' ? 'AuvoRechnungsimportMatchLearned' : 'AuvoRechnungsimportModeKeyword').'</span>';
+			if (in_array($line['mode_source'] ?? '', array('learned', 'keyword', 'info'), true)) {
+				$modeSourceLabels = array('learned' => 'AuvoRechnungsimportMatchLearned', 'keyword' => 'AuvoRechnungsimportModeKeyword', 'info' => 'AuvoRechnungsimportModeInfoLine');
+				print '<br><span class="badge status4 small">'.$langs->trans($modeSourceLabels[$line['mode_source']]).'</span>';
 			}
 			print '</td>';
 			print '<td class="nowraponall"><input type="text" name="line_ref_supplier_'.$i.'" value="'.dol_escape_htmltag($line['ref_supplier'] ?? '').'" title="'.dol_escape_htmltag($langs->trans('RefSupplier')).'"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, 'line_ref_supplier').$disabledAttr.$lineLock('line_ref').'>';

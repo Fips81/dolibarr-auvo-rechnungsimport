@@ -2867,6 +2867,10 @@ function auvorechnungsimport_line_mode($db, $fkSoc, $line, $hasProduct)
 	if ($hasProduct) {
 		return array('book', '');
 	}
+	require_once __DIR__.'/auvorechnungsimport_structured.php';
+	if (auvorechnungsimport_is_info_line($line)) {
+		return array('skip', 'info');
+	}
 	// Skip before cost: "Versandkosten" in a skip list is the more specific wish.
 	$keywords = auvorechnungsimport_line_mode_keywords();
 	foreach (array('skip', 'cost') as $mode) {
