@@ -125,10 +125,12 @@
 			}
 			print '</td>';
 			print '<td><input type="text" name="line_label_'.$i.'" value="'.dol_escape_htmltag($line['label'] ?? '').'"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, 'line_label').$disabledAttr.$lineLock('line_label').'></td>';
-			$quantityValue = $manualLine ? '' : price2num($line['qty'] ?? 1);
+			// Quantity and VAT rate in the user's number format like the price: the review script
+			// reads the fields with the locale's separators, so "31.5" would become 315 in German.
+			$quantityValue = $manualLine ? '' : price((float) price2num($line['qty'] ?? 1), 0, '', 0, -1, -1);
 			print '<td class="right"><input type="text" name="line_qty_'.$i.'" class="right auvorechnungsimport-line-qty" value="'.dol_escape_htmltag($isTemplateRow ? '' : $quantityValue).'"'.$disabledAttr.$lineLock('line_qty').'>'.(!empty($line['unit_code']) && $line['unit_code'] !== 'C62' ? '<br><span class="opacitymedium small">'.dol_escape_htmltag($line['unit_code']).'</span>' : '').'</td>';
 			print '<td class="right nowraponall"><input type="text" name="line_price_'.$i.'" class="right auvorechnungsimport-line-price" value="'.dol_escape_htmltag($line['price'] !== null ? price($line['price'], 0, '', 0, -1, -1) : '').'"'.$disabledAttr.$lineLock('line_price').'><input type="hidden" name="line_price_base_'.$i.'" value="'.$priceBase.'"'.$disabledAttr.'></td>';
-			print '<td class="right"><input type="text" name="line_vat_'.$i.'" class="right auvorechnungsimport-line-vat" value="'.dol_escape_htmltag($vatRate !== null ? price2num($vatRate) : '').'"'.$disabledAttr.$lineLock('line_vat').'></td>';
+			print '<td class="right"><input type="text" name="line_vat_'.$i.'" class="right auvorechnungsimport-line-vat" value="'.dol_escape_htmltag($vatRate !== null ? price((float) price2num($vatRate), 0, '', 0, -1, -1) : '').'"'.$disabledAttr.$lineLock('line_vat').'></td>';
 			$displayLineTotal = $gross ? $lineTotals['gross'] : $lineTotals['net'];
 			print '<td class="right nowraponall auvorechnungsimport-line-total">'.price($displayLineTotal).'</td>';
 			print '<td class="nowraponall">';
