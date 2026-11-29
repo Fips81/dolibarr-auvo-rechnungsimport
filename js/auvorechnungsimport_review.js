@@ -847,6 +847,9 @@
 	var dateLabel = feedback.dataset.fieldDate || "Date";
 	var germanTaxIdRequired = feedback.dataset.germanTaxIdRequired || "German suppliers should have a VAT ID or a tax number.";
 	var germanTaxCheck = feedback.dataset.germanTaxCheck !== "0";
+	var germanTaxRequire = feedback.dataset.germanTaxRequire === "1";
+	var germanTaxIdLabel = feedback.dataset.fieldTaxId || "VAT ID or tax number";
+	var germanTaxDraftBlocked = feedback.dataset.germanTaxDraftBlocked || "Creating is not possible: the supplier's VAT ID or tax number is missing.";
 	var germanTaxValidateBlocked = feedback.dataset.germanTaxValidateBlocked || "Direct validation is not possible: the supplier's VAT ID or tax number is missing.";
 	var bankIbanRequiredNode = document.getElementById("auvorechnungsimport-bank-iban-required-text");
 	var bankAccountRequiredNode = document.getElementById("auvorechnungsimport-bank-account-required-text");
@@ -1065,6 +1068,7 @@
 		var taxCountryMismatch = false;
 		var germanTaxIdWarned = false;
 		var germanTaxIdBlocksValidate = false;
+		var germanTaxIdBlocksDraft = false;
 		var taxCountryErrorMessage = "";
 		if (tenantUsesVat && hasPositiveVat) {
 			if (!tenantCountry) taxCountryErrorMessage = taxCountryConfig.dataset.tenantMissing || "";
@@ -1082,8 +1086,12 @@
 			// Invoices up to 250 EUR gross (§ 33 UStDV) need neither. Above that the row is flagged and, if the check is
 			// on, only the direct-validation button is blocked; saving a draft stays possible.
 			var taxIdGross = expectedGross !== null ? expectedGross : sumGross;
-			germanTaxIdWarned = germanTaxCheck && Math.abs(taxIdGross) > 250;
+			// Strict setting: any amount, and the draft is blocked as well.
+			germanTaxIdWarned = germanTaxRequire || (germanTaxCheck && Math.abs(taxIdGross) > 250);
 			germanTaxIdBlocksValidate = germanTaxIdWarned;
+			germanTaxIdBlocksDraft = germanTaxRequire;
+			// Strict: a missing mandatory value like any other, listed in the required-fields box and blocking creation.
+			if (germanTaxIdWarned && germanTaxRequire) { missing.push(germanTaxIdLabel); valid = false; }
 		}
 		if (!germanTaxIdWarned) {
 			markRequiredCell(document.querySelector('[name="supplier_value_vat"]'), false, effectiveSupplierCountry.toUpperCase() === "DE" && !!effectiveSupplierVat);
@@ -1142,6 +1150,8 @@
 		if (requiredFields) {
 			var requirements = [];
 			if (missing.length) requirements.push(missingFieldsText.replace("__FIELDS__", missing.join(", ")));
+			// Not strict: visible hint (the direct-validation button is blocked, drafts stay possible).
+			if (germanTaxIdWarned && !germanTaxRequire) requirements.push(germanTaxIdRequired);
 			requiredFields.style.display = requirements.length ? "" : "none";
 			requiredFields.textContent = requirements.join(" ");
 		}
@@ -1164,11 +1174,15 @@
 		if (toBook) toBook.textContent = formatAmount(booked);
 		if (skipFeedback) skipFeedback.textContent = Math.abs(skipped) > 0.005 ? skipWarning.replace("__AMOUNT__", formatAmount(skipped)) : "";
 		var createButton = document.getElementById("auvorechnungsimport-create-invoice");
-		if (createButton) createButton.disabled = !valid || ((netMismatch || grossMismatch) && !allowDraftMismatch);
+		if (createButton) {
+			createButton.disabled = !valid || ((netMismatch || grossMismatch) && !allowDraftMismatch) || germanTaxIdBlocksDraft;
+			if (germanTaxIdBlocksDraft) createButton.title = germanTaxDraftBlocked;
+			else createButton.removeAttribute("title");
+		}
 		var validateInvoiceButton = document.getElementById("auvorechnungsimport-create-invoice-validate");
 		if (validateInvoiceButton) {
 			validateInvoiceButton.disabled = !valid || count === 0 || netMismatch || grossMismatch || germanTaxIdBlocksValidate;
-			if (germanTaxIdBlocksValidate) validateInvoiceButton.title = germanTaxValidateBlocked;
+			if (germanTaxIdBlocksValidate) validateInvoiceButton.title = germanTaxIdBlocksDraft ? germanTaxDraftBlocked : germanTaxValidateBlocked;
 			else validateInvoiceButton.removeAttribute("title");
 		}
 	};

@@ -551,7 +551,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   einen Hinweis in der internen Notiz. Die Prüfung gilt nur für Lieferanten mit Land
   Deutschland (andere Länder haben eigene Regeln und werden nicht geprüft) und lässt
   sich in den Einstellungen abschalten (`AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID`,
-  Standard an).
+  Standard an). Wer es strenger will, schaltet zusätzlich
+  `AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID` ein (Standard aus): Dann sind bei deutschen
+  Lieferanten ohne beide Angaben auch Anlegen als Entwurf und Freigabe gesperrt, und
+  zwar unabhängig vom Betrag (auch Kleinbetragsrechnungen); nur Speichern bleibt möglich.
 - Neu: Geplanter Job „Rechnungsimport: Warteschlange analysieren“ (alle 5 Minuten)
   als Ersatzweg, wenn der Hintergrundprozess nicht starten kann, z. B. unter
   Windows (#5). Nach dem Update das Modul einmal deaktivieren und wieder

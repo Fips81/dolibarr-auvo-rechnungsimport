@@ -42,5 +42,8 @@ check(!auvorechnungsimport_german_tax_id_missing('DE', '', '12/345/67890', 5000.
 check(!auvorechnungsimport_german_tax_id_missing('AT', '', '', 5000.0), 'other countries are never reported');
 check(!auvorechnungsimport_german_tax_id_missing('', '', '', 5000.0), 'unknown country is never reported');
 check(auvorechnungsimport_german_tax_id_missing('DE', '', '', null), 'unknown amount counts as above the limit');
+check(auvorechnungsimport_german_tax_id_missing('DE', '', '', 80.0, true), 'strict mode reports small amounts too');
+check(!auvorechnungsimport_german_tax_id_missing('DE', 'DE123456789', '', 80.0, true), 'strict mode accepts an identifier');
+check(!auvorechnungsimport_german_tax_id_missing('FR', '', '', 80.0, true), 'strict mode never reports other countries');
 
 echo "OK: $checks tax-ID check passed.\n";

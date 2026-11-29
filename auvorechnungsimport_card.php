@@ -95,6 +95,7 @@ $allowCreateOrder = $canCreateOrder && $createOrderMode !== 'deny';
 $allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) === 1;
 $canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
 $checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
+$requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
 
 /**
@@ -337,11 +338,12 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	}
 	$supplierCreateDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
 	// German rule: above the small-amount limit the invoice must show a VAT ID or tax number. Blocks only direct validation.
-	$taxIdMissing = $checkGermanTaxId && auvorechnungsimport_german_tax_id_missing(
+	$taxIdMissing = ($checkGermanTaxId || $requireGermanTaxId) && auvorechnungsimport_german_tax_id_missing(
 		$supplierCreateDetails['country'] ?? '',
 		$supplierCreateDetails['vat'] ?? '',
 		$supplierCreateDetails['tax_id'] ?? '',
-		isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? (float) $extracted['amount_ttc'] : (float) $reviewGross
+		isset($extracted['amount_ttc']) && $extracted['amount_ttc'] !== null ? (float) $extracted['amount_ttc'] : (float) $reviewGross,
+		$requireGermanTaxId
 	);
 	// Recheck supplier/bank conflict choices and mandatory values because posted UI state is untrusted.
 	$fkSoc = $supplierMode === 'new' ? 0 : $reviewRequest->supplierId;
@@ -470,8 +472,9 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$supplierCreateError = 'AuvoRechnungsimportErrTenantCountryMissing';
 	} elseif ($supplierCreateError === '' && $taxCountryMismatch) {
 		$supplierCreateError = 'AuvoRechnungsimportErrTaxCountryMismatch';
-	} elseif ($supplierCreateError === '' && $taxIdMissing && $action === 'createinvoice_validate') {
-		$supplierCreateError = 'AuvoRechnungsimportErrTaxIdMissingValidate';
+	} elseif ($supplierCreateError === '' && $taxIdMissing && ($requireGermanTaxId || $action === 'createinvoice_validate')) {
+		// Strict mode blocks the draft as well; otherwise only the direct validation is blocked.
+		$supplierCreateError = $requireGermanTaxId ? 'AuvoRechnungsimportErrTaxIdMissingRequired' : 'AuvoRechnungsimportErrTaxIdMissingValidate';
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && !$canCreateSupplierAndBank) {
 		$supplierCreateError = 'AuvoRechnungsimportErrSupplierCreatePermission';
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && $lineInputError === '' && $headerInputError === '') {

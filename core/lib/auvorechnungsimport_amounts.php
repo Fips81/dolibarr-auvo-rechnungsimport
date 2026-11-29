@@ -73,11 +73,12 @@ const AUVORECHNUNGSIMPORT_SMALL_AMOUNT_LIMIT = 250.0;
  * @param string $vat Supplier VAT ID
  * @param string $taxId Supplier tax number
  * @param float|null $gross Gross invoice total (sign is ignored); null = unknown, treated as above the limit
+ * @param bool $ignoreLimit Report regardless of the amount (strict mode: also invoices up to 250 EUR)
  * @return bool
  */
-function auvorechnungsimport_german_tax_id_missing($country, $vat, $taxId, $gross)
+function auvorechnungsimport_german_tax_id_missing($country, $vat, $taxId, $gross, $ignoreLimit = false)
 {
 	if (strtoupper(trim((string) $country)) !== 'DE') return false;
 	if (trim((string) $vat) !== '' || trim((string) $taxId) !== '') return false;
-	return $gross === null || abs((float) $gross) > AUVORECHNUNGSIMPORT_SMALL_AMOUNT_LIMIT;
+	return $ignoreLimit || $gross === null || abs((float) $gross) > AUVORECHNUNGSIMPORT_SMALL_AMOUNT_LIMIT;
 }
