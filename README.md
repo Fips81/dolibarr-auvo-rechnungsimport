@@ -376,7 +376,11 @@ Die Endpunkte stehen im API-Explorer von Dolibarr unter `auvorechnungsimport`:
 
 - `POST /auvorechnungsimport/imports` mit `{"filename": "rechnung.pdf", "filecontent": "<base64>"}`:
   legt einen Import an und stellt ihn in die Warteschlange (PDF oder XML, bis 20 MB). Antwort:
-  `id`, `status`, `queue_started`.
+  `id`, `status`, `queue_started`. Gibt es dieselbe Datei (gleicher Inhalt) schon als Import oder im ECM, wird sie wie beim
+  Hochladen im Browser nicht gespeichert: `409` mit den Fundstellen in `error.duplicates`, zum Beispiel
+  `{"error":{"code":409,"message":"Conflict: File already exists","duplicates":[{"type":"import","id":7,"ref":"AI-0007","supplier_invoice_id":12},{"type":"supplier_invoice","id":12},{"type":"document","path":"pfad/datei.pdf"}]}}`.
+  Import und Rechnung haben dort auch eine `url` (Karte in Dolibarr), ein Import zusätzlich `file` (der Aufruf für die Datei, `GET imports/{id}/file`, an die API-Basisadresse angehängt), außer für einen Aufrufer mit nur „eigene“.
+  Die Statusliste der Einstellung `AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES` gilt auch hier.
 - `GET /auvorechnungsimport/imports/{id}`: Status (`queued`, `processing`, `needs_review`, `matched`,
   `imported`, `duplicate`, `spam_review`, `spam_confirmed`, `rejected`, `error`) und die erkannten
   Werte in einem festen Modell: `invoice_ref`, `invoice_date`, `due_date`, `currency`, `amount_ht`,

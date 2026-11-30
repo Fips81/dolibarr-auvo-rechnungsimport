@@ -73,3 +73,19 @@ function auvorechnungsimport_api_check_upload($filename, $base64, $maxBytes = AU
 	}
 	return array('ok' => true, 'error' => '', 'name' => $name, 'content' => $content);
 }
+
+/**
+ * One match of the duplicate check as an entry for the API error: type import (id, ref, supplier_invoice_id),
+ * supplier_invoice (id) or document (path).
+ *
+ * @param array<string,mixed> $match A match of AuvoRechnungsimportFileDuplicateService
+ * @return array<string,mixed>
+ */
+function auvorechnungsimport_api_describe_duplicate(array $match)
+{
+	if (!empty($match['id'])) {
+		return array('type' => 'import', 'id' => (int) $match['id'], 'ref' => (string) $match['ref'], 'supplier_invoice_id' => ((int) $match['fk_facture_fourn']) ?: null);
+	}
+	if (!empty($match['fk_facture_fourn'])) return array('type' => 'supplier_invoice', 'id' => (int) $match['fk_facture_fourn']);
+	return array('type' => 'document', 'path' => trim((string) ($match['filepath'] ?? ''), '/').'/'.($match['filename'] ?? ''));
+}

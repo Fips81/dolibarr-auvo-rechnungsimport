@@ -75,4 +75,10 @@ check(!$bad['ok'] && $bad['error'] === 'size', 'a file over the limit is refused
 $bad = auvorechnungsimport_api_check_upload('r.pdf', str_repeat('QUJD', 1000), 100);
 check(!$bad['ok'] && $bad['error'] === 'size', 'a too long base64 string is refused before it is decoded');
 
+// Where an identical file already is (entries of the 409 error).
+check(auvorechnungsimport_api_describe_duplicate(array('id' => 7, 'ref' => 'AI-0007', 'fk_facture_fourn' => 0)) === array('type' => 'import', 'id' => 7, 'ref' => 'AI-0007', 'supplier_invoice_id' => null), 'an import is named with id and ref');
+check(auvorechnungsimport_api_describe_duplicate(array('id' => 7, 'ref' => 'AI-0007', 'fk_facture_fourn' => 12))['supplier_invoice_id'] === 12, 'an import with an invoice adds its id');
+check(auvorechnungsimport_api_describe_duplicate(array('id' => 0, 'ref' => '', 'fk_facture_fourn' => 12, 'filename' => 'a.pdf', 'filepath' => 'x')) === array('type' => 'supplier_invoice', 'id' => 12), 'an ECM file of an invoice is named by the invoice');
+check(auvorechnungsimport_api_describe_duplicate(array('id' => 0, 'ref' => '', 'fk_facture_fourn' => 0, 'filename' => 'a.pdf', 'filepath' => '/ecm/x/')) === array('type' => 'document', 'path' => 'ecm/x/a.pdf'), 'a bare ECM file is named by its path');
+
 echo "OK: $checks API upload checks passed.\n";

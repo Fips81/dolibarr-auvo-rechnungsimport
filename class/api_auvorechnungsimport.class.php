@@ -64,6 +64,7 @@ class Auvorechnungsimport extends DolibarrApi
 	 *
 	 * @throws RestException 400 The file is not acceptable
 	 * @throws RestException 403 A right of the module is missing (the message names it)
+	 * @throws RestException 409 The same file is already there (the message says where)
 	 * @throws RestException 500 System error
 	 */
 	public function postImport($filename, $filecontent)
@@ -71,15 +72,35 @@ class Auvorechnungsimport extends DolibarrApi
 		global $conf;
 
 		$this->access('upload');
+		$ownOnly = $this->access('read'); // upload implies read; true for a caller who may see only his own imports
 		$check = auvorechnungsimport_api_check_upload($filename, $filecontent);
 		if (!$check['ok']) {
 			throw new RestException(400, 'File not accepted ('.$check['error'].'): a PDF or XML file up to 20 MB, sent as base64, is expected');
+		}
+
+		// Same bytes as an earlier import or an ECM file: not stored again, the error says where it is (as in the user interface).
+		$hashes = auvorechnungsimport_content_hashes($check['content']);
+		$matches = AuvoRechnungsimportFileDuplicateService::findAll($this->db, $hashes['sha256'], $hashes['md5']);
+		if ($matches) {
+			// The details become fields of "error" in the answer
+			$found = array_values(array_unique(array_map('auvorechnungsimport_api_describe_duplicate', $matches), SORT_REGULAR));
+			// Links, but not for a caller who may see only his own imports: url = card, file = the call that returns the document (this API, same key)
+			foreach ($found as &$entry) {
+				if ($ownOnly) continue;
+				if ($entry['type'] === 'import') {
+					$entry['url'] = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 2).'?id='.$entry['id'];
+					$entry['file'] = 'GET imports/'.$entry['id'].'/file';
+				} elseif ($entry['type'] === 'supplier_invoice') $entry['url'] = DOL_MAIN_URL_ROOT.'/fourn/facture/card.php?id='.$entry['id'];
+			}
+			unset($entry);
+			throw new RestException(409, 'File already exists', array('duplicates' => $found));
 		}
 
 		$object = new ImportedInvoice($this->db);
 		$object->date_creation = dol_now();
 		$object->fk_user_creat = DolibarrApiAccess::$user->id;
 		$object->original_filename = $check['name'];
+		$object->file_hash = $hashes['sha256'];
 		$object->source = 'upload';
 		$object->filepath = '';
 		$object->status = ImportedInvoice::STATUS_QUEUED;
