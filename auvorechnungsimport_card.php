@@ -808,6 +808,8 @@ $reviewView = AuvoRechnungsimportReviewViewModel::build($db, $object, $extracted
 		'supplier_vat' => (string) ($structuredState['locked']['supplier']['vat'] ?? ''), 'supplier_tax_id' => (string) ($structuredState['locked']['supplier']['tax_id'] ?? '')),
 	'can_create_supplier_bank' => $canCreateSupplierAndBank,
 	'can_fill_supplier_ids' => $canFillSupplierIds,
+	// Why new suppliers/bank accounts cannot be created: the module setting is off, or the user lacks the right.
+	'create_disabled_reason' => $canCreateSupplierAndBank ? '' : (getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) ? 'right' : 'setting'),
 	'tenant_country' => (string) ($mysoc->country_code ?? ''),
 	'tenant_uses_vat' => getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1,
 	'tax_country_mismatch' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTaxCountryMismatch'),

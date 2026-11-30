@@ -19,7 +19,13 @@
 	$radioLock = $supplierLocked ? ' disabled' : '';
 	print '<tr><td class="titlefield fieldrequired">'.$langs->trans('AuvoRechnungsimportSupplier').'</td><td>';
 	print '<label class="marginrightonly"><input type="radio" name="supplier_mode" value="existing"'.($supplierModeForForm === 'existing' ? ' checked' : '').$radioLock.'> '.$langs->trans('AuvoRechnungsimportExistingSupplier').'</label>';
-	if ($reviewView->canCreateSupplierBank || ($supplierLocked && $supplierModeForForm === 'new')) print '<label><input type="radio" name="supplier_mode" value="new"'.($supplierModeForForm === 'new' ? ' checked' : '').$radioLock.'> '.$langs->trans('AuvoRechnungsimportNewSupplier').'</label>';
+	if ($reviewView->canCreateSupplierBank || ($supplierLocked && $supplierModeForForm === 'new')) {
+		print '<label><input type="radio" name="supplier_mode" value="new"'.($supplierModeForForm === 'new' ? ' checked' : '').$radioLock.'> '.$langs->trans('AuvoRechnungsimportNewSupplier').'</label>';
+	} elseif (!$supplierLocked) {
+		// Not allowed: shown disabled with the reason, so the option is not just missing.
+		print '<label class="opacitymedium"><input type="radio" value="new" disabled> '.$langs->trans('AuvoRechnungsimportNewSupplier').'</label>';
+		print '<div class="opacitymedium small">'.$reviewView->createDisabledHint($langs, $user).'</div>';
+	}
 	if ($supplierLocked) {
 		print '<input type="hidden" name="supplier_mode" value="'.dol_escape_htmltag($supplierModeForForm).'">';
 		$identifierText = $structuredSupplier['by'] === 'tax_id'

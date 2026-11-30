@@ -69,6 +69,8 @@ class AuvoRechnungsimportReviewViewModel
 	public bool $canCreateSupplierBank = false;
 	/** Whether a missing VAT ID / tax number of an unmatched e-invoice may be added to the chosen partner. */
 	public bool $canFillSupplierIds = false;
+	/** Why creating suppliers/bank accounts is not offered: '' (it is), 'setting' (module setting off) or 'right'. */
+	public string $createDisabledReason = '';
 
 	/** @var array<string,mixed> */
 	public array $taxCountryConfig = array();
@@ -105,6 +107,7 @@ class AuvoRechnungsimportReviewViewModel
 		$view->editorEnabled = !empty($pageState['editor_enabled']);
 		$view->canCreateSupplierBank = !empty($pageState['can_create_supplier_bank']);
 		$view->canFillSupplierIds = !empty($pageState['can_fill_supplier_ids']);
+		$view->createDisabledReason = (string) ($pageState['create_disabled_reason'] ?? '');
 		$view->prepareStructured($db, is_array($pageState['structured'] ?? null) ? $pageState['structured'] : array());
 		if ($view->editorEnabled) $view->fieldLimits = AuvoRechnungsimportFieldLimits::all($db);
 		$view->taxCountryConfig = array(
@@ -167,6 +170,23 @@ class AuvoRechnungsimportReviewViewModel
 		$supplier['vat'] = (string) ($state['supplier_vat'] ?? '');
 		$supplier['tax_id'] = (string) ($state['supplier_tax_id'] ?? '');
 		$this->structured['supplier'] = $supplier;
+	}
+
+	/**
+	 * Why "create new supplier/bank account" is not available, as HTML for the review page (empty when it is).
+	 * The setting is linked for administrators.
+	 *
+	 * @param Translate $langs
+	 * @param User $user
+	 * @return string
+	 */
+	public function createDisabledHint($langs, $user)
+	{
+		if ($this->createDisabledReason === '') return '';
+		if ($this->createDisabledReason === 'right') return dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportCreateDisabledRight'));
+		$setting = dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportAutocreateSupplier'));
+		if (!empty($user->admin)) $setting = '<a href="'.dol_buildpath('/auvorechnungsimport/admin/setup.php', 1).'">'.$setting.'</a>';
+		return $langs->transnoentitiesnoconv('AuvoRechnungsimportCreateDisabledSetting', $setting);
 	}
 
 	/**

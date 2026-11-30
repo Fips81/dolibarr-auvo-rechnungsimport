@@ -22,8 +22,22 @@
 	print '<table class="border centpercent auvorechnungsimport-review-data-table"><colgroup><col class="auvorechnungsimport-col-field"><col class="auvorechnungsimport-col-current"><col class="auvorechnungsimport-col-recognized"><col class="auvorechnungsimport-col-action"></colgroup>';
 	print '<tr><td class="titlefield">'.$langs->trans('AuvoRechnungsimportBankMode').'</td><td colspan="3">';
 	print '<label class="marginrightonly"><input type="radio" name="bank_mode" value="existing"'.($bankModeForForm === 'existing' ? ' checked' : '').(empty($bankAccounts) ? ' disabled' : '').'> '.$langs->trans('AuvoRechnungsimportBankUseExisting').'</label>';
+	$bankCreateDisabledHint = '';
+	if (!$reviewView->canCreateSupplierBank) {
+		// Not allowed: shown disabled with the reason; mention when the invoice's IBAN is not on file for the supplier.
+		print '<label class="marginrightonly opacitymedium"><input type="radio" value="new" disabled> '.$langs->trans('AuvoRechnungsimportBankCreateNew').'</label>';
+		$invoiceIban = preg_replace('/\\s+/', '', strtoupper((string) ($bankDetailsForForm['iban'] ?? '')));
+		$ibanOnFile = false;
+		foreach ($bankAccounts as $bankAccount) {
+			if (preg_replace('/\\s+/', '', strtoupper((string) ($bankAccount->iban ?? ''))) === $invoiceIban) $ibanOnFile = true;
+		}
+		if ($invoiceIban !== '' && !$ibanOnFile) $bankCreateDisabledHint .= dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportBankIbanNotOnFile', $invoiceIban)).' ';
+		$bankCreateDisabledHint .= $reviewView->createDisabledHint($langs, $user);
+	}
 	if ($reviewView->canCreateSupplierBank) print '<label class="marginrightonly"><input type="radio" name="bank_mode" value="new"'.($bankModeForForm === 'new' ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportBankCreateNew').'</label>';
-	print '<label><input type="radio" name="bank_mode" value="skip"'.($bankModeForForm === 'skip' ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportBankSkip').'</label></td></tr>';
+	print '<label><input type="radio" name="bank_mode" value="skip"'.($bankModeForForm === 'skip' ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportBankSkip').'</label>';
+	if ($bankCreateDisabledHint !== '') print '<div class="opacitymedium small">'.$bankCreateDisabledHint.'</div>';
+	print '</td></tr>';
 	print '<tr id="auvorechnungsimport-existing-bank-row"><td class="titlefield">'.$langs->trans('AuvoRechnungsimportBankExistingAccount').'</td><td colspan="3"><select name="existing_bank_id" class="minwidth300">';
 	// No empty option: "skip" is a separate radio. Only without any account keep a placeholder (row is not offered then).
 	if (empty($bankAccounts)) print '<option value="0"></option>';

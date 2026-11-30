@@ -599,6 +599,11 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Geändert: Ist die Neuanlage von Lieferanten und Bankkonten ausgeschaltet (Einstellung
+  oder fehlendes Recht), zeigt die Prüfseite „Neuen Lieferanten anlegen“ und „Neues
+  Bankkonto anlegen“ ausgegraut mit dem Grund an (für Admins mit Link zur Einstellung),
+  statt sie wegzulassen. Bei den Bankdaten steht dann auch, wenn die IBAN der Rechnung
+  beim Lieferanten noch nicht hinterlegt ist.
 - Geändert: E-Rechnung, deren USt-IdNr. bzw. Steuernummer bei keinem Geschäftspartner
   hinterlegt ist: Der Lieferant ist nicht mehr fest auf „neu anlegen“ gesetzt, sondern
   frei wählbar (vorhandener Lieferant oder, wenn erlaubt, neu), mit Hinweis. Fehlt die
