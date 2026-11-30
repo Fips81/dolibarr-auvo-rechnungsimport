@@ -1,0 +1,75 @@
+<?php
+
+/*
+ * Copyright (C) 2026 auvo-design <r.vogel@auvo-design.de>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+/**
+ * Checks of a file sent through the REST API (base64 in JSON). Standalone, loaded by tests/api-upload-tests.php.
+ */
+
+/** Largest accepted file, in bytes. */
+const AUVORECHNUNGSIMPORT_API_MAX_BYTES = 20971520;
+
+/**
+ * The name of an uploaded file: no path, no control characters, only a PDF or XML extension.
+ *
+ * @param string $filename Name as sent
+ * @return string The clean name, or '' if the name or the extension is not acceptable
+ */
+function auvorechnungsimport_api_clean_filename($filename)
+{
+	$name = basename(str_replace('\\', '/', (string) $filename));
+	$name = preg_replace('/[\x00-\x1f\x7f<>:"|?*]+/u', '', $name);
+	$name = trim((string) $name, ". \t");
+	if ($name === '' || strlen($name) > 200) return '';
+	if (!in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), array('pdf', 'xml'), true)) return '';
+	return $name;
+}
+
+/**
+ * Checks and decodes a file sent through the API.
+ *
+ * @param string $filename Name as sent
+ * @param string $base64 File content, base64
+ * @param int $maxBytes Largest accepted size of the decoded file
+ * @return array{ok:bool,error:string,name:string,content:string} error is a short code: filename, content, size, type
+ */
+function auvorechnungsimport_api_check_upload($filename, $base64, $maxBytes = AUVORECHNUNGSIMPORT_API_MAX_BYTES)
+{
+	$result = array('ok' => false, 'error' => '', 'name' => '', 'content' => '');
+	$name = auvorechnungsimport_api_clean_filename($filename);
+	if ($name === '') {
+		$result['error'] = 'filename';
+		return $result;
+	}
+	$base64 = preg_replace('/\s+/', '', (string) $base64);
+	if ($base64 === '' || strlen($base64) > (int) ceil($maxBytes * 4 / 3) + 8) {
+		$result['error'] = $base64 === '' ? 'content' : 'size';
+		return $result;
+	}
+	$content = base64_decode($base64, true);
+	if ($content === false || $content === '') {
+		$result['error'] = 'content';
+		return $result;
+	}
+	if (strlen($content) > $maxBytes) {
+		$result['error'] = 'size';
+		return $result;
+	}
+	// The content must match the extension (PDF: %PDF-, XML: a tag).
+	$extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+	$head = ltrim(substr($content, 0, 1024), "\xEF\xBB\xBF \t\r\n");
+	$isPdf = strpos(substr($content, 0, 1024), '%PDF-') !== false;
+	$isXml = isset($head[0]) && $head[0] === '<';
+	if (($extension === 'pdf' && !$isPdf) || ($extension === 'xml' && !$isXml)) {
+		$result['error'] = 'type';
+		return $result;
+	}
+	return array('ok' => true, 'error' => '', 'name' => $name, 'content' => $content);
+}

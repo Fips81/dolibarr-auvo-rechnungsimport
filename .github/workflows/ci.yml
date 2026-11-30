@@ -52,3 +52,9 @@ jobs:
 
       - name: Bank lookup answer tests
         run: php tests/bank-lookup-tests.php
+
+      - name: REST API upload check tests
+        run: php tests/api-upload-tests.php
+
+      - name: REST API model tests
+        run: php tests/api-model-tests.php
