@@ -49,3 +49,6 @@ jobs:
 
       - name: Mail attachment name tests
         run: php tests/attachment-name-tests.php
+
+      - name: Bank lookup answer tests
+        run: php tests/bank-lookup-tests.php
