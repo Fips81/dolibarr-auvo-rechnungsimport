@@ -1,15 +1,13 @@
 <?php
 /*
- * Test invoice generator: writes invented supplier invoices as PDF with a text layer, to try the review and the booking
- * by hand. Everything in them is made up (companies, addresses, tax numbers, IBANs); nothing here is real data.
+ * Writes invented supplier invoices as PDF with a text layer (nothing real: companies, addresses, tax numbers, IBANs are made up)
+ * and a manifest.json with the expected values per file.
  *
  * Usage: php tests/tools/generate-invoices.php [count] [output directory] [seed] [layout]
  *   count     number of invoices (default 5)
  *   directory default: "auvo-test-invoices" in the system temp directory
  *   seed      same seed, same invoices (default: random)
- *   layout    simple, dolibarr (a table with a grid and a totals box, like the Dolibarr invoice templates)
- *             or mixed (default: both, at random)
- * Next to the PDFs it writes manifest.json (number, net, gross, lines per file), which import-roundtrip.php compares with the analysis.
+ *   layout    simple, dolibarr (grid table and totals box) or mixed (default: both, at random)
  */
 
 if (PHP_SAPI !== 'cli') exit(1);
@@ -109,8 +107,7 @@ function draw_simple($pdf, array $inv)
 }
 
 /**
- * Layout "dolibarr": title and dates top right, customer left and sender right, a table with a grid,
- * a totals box with a grey gross line, bank data under the table and a centered footer.
+ * Layout "dolibarr": like the Dolibarr invoice templates (grid table, totals box, centered footer).
  *
  * @param FPDF $pdf
  * @param array<string,mixed> $inv The invoice data
