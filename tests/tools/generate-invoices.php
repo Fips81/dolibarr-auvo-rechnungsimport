@@ -9,6 +9,7 @@
  *   seed      same seed, same invoices (default: random)
  *   layout    simple, dolibarr (a table with a grid and a totals box, like the Dolibarr invoice templates)
  *             or mixed (default: both, at random)
+ * Next to the PDFs it writes manifest.json (number, net, gross, lines per file), which import-roundtrip.php compares with the analysis.
  */
 
 if (PHP_SAPI !== 'cli') exit(1);
@@ -242,6 +243,7 @@ $items = array(
 	array('Mitgliedsbeitrag', 'Stk', 48.00, 0, '(Von 01.01.2026 bis 31.12.2026)'),
 );
 
+$manifest = array();
 for ($n = 1; $n <= $count; $n++) {
 	$layout = $layoutArg === 'mixed' ? array('simple', 'dolibarr')[mt_rand(0, 1)] : $layoutArg;
 	$supplier = $suppliers[mt_rand(0, count($suppliers) - 1)];
@@ -287,6 +289,8 @@ for ($n = 1; $n <= $count; $n++) {
 
 	$file = $outDir.DIRECTORY_SEPARATOR.sprintf('rechnung-%02d-%s.pdf', $n, $number);
 	$pdf->Output('F', $file);
+	$manifest[] = array('file' => basename($file), 'layout' => $layout, 'number' => $number, 'supplier' => $supplier[0], 'vat_id' => $inv['vatId'], 'net' => round($totalNet, 2), 'gross' => round($inv['gross'], 2), 'lines' => count($lines));
 	echo sprintf("%s  %-9s %s  netto %s  brutto %s EUR\n", basename($file), $layout, $supplier[0], money($totalNet), money($inv['gross']));
 }
+file_put_contents($outDir.DIRECTORY_SEPARATOR.'manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 echo "\n$count Rechnung(en) in $outDir (Seed $seed)\n";
