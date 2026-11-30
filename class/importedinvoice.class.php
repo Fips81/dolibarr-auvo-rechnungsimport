@@ -74,6 +74,8 @@ class ImportedInvoice extends CommonObject
 	public $ref;
 	public $entity;
 	public $date_creation;
+	/** @var int|string Time of receipt (= date_creation), for trigger listeners such as audit trails. Not stored, not the invoice date. */
+	public $date;
 	public $tms;
 	public $fk_user_creat;
 	public $fk_user_modif;
@@ -105,6 +107,10 @@ class ImportedInvoice extends CommonObject
 		if (empty($this->ref)) {
 			$this->ref = '(PROV)';
 		}
+		if (empty($this->date_creation)) {
+			$this->date_creation = dol_now();
+		}
+		$this->date = $this->date_creation;
 		$result = $this->createCommon($user, $notrigger);
 		if ($result > 0 && $this->ref === '(PROV)') {
 			$this->ref = '(PROV'.$this->id.')';
@@ -120,7 +126,11 @@ class ImportedInvoice extends CommonObject
 	 */
 	public function fetch($id, $ref = null)
 	{
-		return $this->fetchCommon($id, $ref);
+		$result = $this->fetchCommon($id, $ref);
+		if ($result > 0) {
+			$this->date = $this->date_creation;
+		}
+		return $result;
 	}
 
 	/**
@@ -188,6 +198,7 @@ class ImportedInvoice extends CommonObject
 		while ($obj = $this->db->fetch_object($resql)) {
 			$line = new self($this->db);
 			$line->setVarsFromFetchObj($obj);
+			$line->date = $line->date_creation;
 			$records[$line->id] = $line;
 		}
 		return $records;
