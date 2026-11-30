@@ -33,6 +33,7 @@ function auvorechnungsimport_check_token()
 }
 require_once __DIR__.'/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/auvorechnungsimport_address.php';
+require_once __DIR__.'/auvorechnungsimport_banklookup.php';
 require_once __DIR__.'/auvorechnungsimport_newproduct.php';
 if (file_exists(__DIR__.'/../../vendor/autoload.php')) {
 	require_once __DIR__.'/../../vendor/autoload.php';
@@ -707,9 +708,11 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 	if ($ibanForLookup !== '') {
 		if (!isset($fields['supplier_bank_details']) || !is_array($fields['supplier_bank_details'])) $fields['supplier_bank_details'] = array();
 		$fields['supplier_bank_details']['iban'] = $ibanForLookup;
-		if (empty($fields['supplier_bank_details']['bank_name'])) {
-			$bankName = auvorechnungsimport_lookup_bank_name_from_iban($ibanForLookup);
-			if ($bankName !== '') $fields['supplier_bank_details']['bank_name'] = $bankName;
+		$bicOfInvoice = trim((string) ($fields['supplier_bank_details']['bic'] ?? $fields['bic'] ?? ''));
+		if (empty($fields['supplier_bank_details']['bank_name']) || $bicOfInvoice === '') {
+			$bank = auvorechnungsimport_lookup_bank_from_iban($ibanForLookup);
+			if (empty($fields['supplier_bank_details']['bank_name']) && $bank['bank_name'] !== '') $fields['supplier_bank_details']['bank_name'] = $bank['bank_name'];
+			if ($bicOfInvoice === '' && $bank['bic'] !== '') $fields['supplier_bank_details']['bic'] = $bank['bic'];
 		}
 	}
 
@@ -952,35 +955,44 @@ function auvorechnungsimport_iban_mod97_valid($iban)
 }
 
 /**
- * Look up the bank name for a German IBAN via the public SEPA Toolbox endpoint.
+ * Look up the bank name and the BIC for a German IBAN via the public SEPA Toolbox endpoint.
  * Does nothing (no external request) unless the admin enabled AUVORECHNUNGSIMPORT_BANK_LOOKUP.
  * Results are memoized for this PHP request, and failures are non-fatal.
+ *
+ * @param string $iban
+ * @return array{bank_name:string,bic:string} Empty strings where nothing was found
+ */
+function auvorechnungsimport_lookup_bank_from_iban($iban)
+{
+	static $cache = array();
+	$none = array('bank_name' => '', 'bic' => '');
+	if (!getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) return $none;
+	$iban = strtoupper(preg_replace('/\s+/', '', (string) $iban));
+	if (!preg_match('/^DE[0-9]{20}$/', $iban) || !auvorechnungsimport_iban_mod97_valid($iban)) return $none;
+	$bankCode = substr($iban, 4, 8);
+	if (array_key_exists($bankCode, $cache)) return $cache[$bankCode];
+	$cache[$bankCode] = $none;
+	if (!function_exists('getURLContent')) require_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
+	$url = 'https://fintechtoolbox.com/bankcodes/'.$bankCode.'.json';
+	try {
+		$response = getURLContent($url, 'GET', '', 1, array('Accept: application/json'), array('https'), 0, -1, 4, 6);
+	} catch (Throwable $e) {
+		return $none;
+	}
+	if (empty($response['http_code']) || (int) $response['http_code'] !== 200 || empty($response['content']) || strlen($response['content']) > 65536) return $none;
+	$cache[$bankCode] = auvorechnungsimport_parse_bank_lookup($response['content']);
+	return $cache[$bankCode];
+}
+
+/**
+ * The bank name for a German IBAN (see auvorechnungsimport_lookup_bank_from_iban()).
  *
  * @param string $iban
  * @return string
  */
 function auvorechnungsimport_lookup_bank_name_from_iban($iban)
 {
-	static $cache = array();
-	if (!getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) return '';
-	$iban = strtoupper(preg_replace('/\s+/', '', (string) $iban));
-	if (!preg_match('/^DE[0-9]{20}$/', $iban) || !auvorechnungsimport_iban_mod97_valid($iban)) return '';
-	$bankCode = substr($iban, 4, 8);
-	if (array_key_exists($bankCode, $cache)) return $cache[$bankCode];
-	$cache[$bankCode] = '';
-	if (!function_exists('getURLContent')) require_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
-	$url = 'https://fintechtoolbox.com/bankcodes/'.$bankCode.'.json';
-	try {
-		$response = getURLContent($url, 'GET', '', 1, array('Accept: application/json'), array('https'), 0, -1, 4, 6);
-	} catch (Throwable $e) {
-		return '';
-	}
-	if (empty($response['http_code']) || (int) $response['http_code'] !== 200 || empty($response['content']) || strlen($response['content']) > 65536) return '';
-	$data = json_decode($response['content'], true);
-	$bank = is_array($data['bank_code'] ?? null) ? $data['bank_code'] : array();
-	$name = trim((string) ($bank['bank_name'] ?? $bank['description'] ?? ''));
-	if ($name !== '' && !preg_match('/[\r\n\x00-\x1F]/', $name)) $cache[$bankCode] = dol_trunc($name, 128);
-	return $cache[$bankCode];
+	return auvorechnungsimport_lookup_bank_from_iban($iban)['bank_name'];
 }
 
 /**

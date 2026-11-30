@@ -43,3 +43,6 @@ jobs:
 
       - name: German tax ID rule tests
         run: php tests/tax-id-check-tests.php
+
+      - name: Bank lookup answer tests
+        run: php tests/bank-lookup-tests.php

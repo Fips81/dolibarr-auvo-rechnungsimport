@@ -553,6 +553,9 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Geändert: Die Bankdaten-Abfrage übernimmt neben dem Banknamen auch die BIC des Dienstes, wenn die
+  Rechnung keine BIC nennt (bei der Analyse im Hintergrund und bei der Lupe im Prüfformular). Eine BIC
+  von der Rechnung oder eine eingetippte wird nicht überschrieben.
 - Geändert: Bei einem neuen Lieferanten ist ein erkannter Wert grün hinterlegt, wenn
   „Übernehmen“ gewählt ist (wie beim vorhandenen Lieferanten); das Länderfeld ist in
   dieser Zelle durchsichtig. Die Warnung zu weggelassenen Positionen steht jetzt als

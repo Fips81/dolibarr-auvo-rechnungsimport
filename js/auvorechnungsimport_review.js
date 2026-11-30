@@ -143,7 +143,7 @@
 		});
 	}
 
-	// Optional bank-name lookup (only rendered when the admin enabled it): fills the bank name for the IBAN in the form.
+	// Optional bank lookup (only rendered when the admin enabled it): fills the bank name for the IBAN in the form, and the BIC if that field is empty.
 	var bankLookupButton = document.querySelector(".auvorechnungsimport-bank-lookup");
 	if (bankLookupButton && reviewFormContainer && reviewFormContainer.dataset.bankLookupUrl && window.jQuery) {
 		bankLookupButton.addEventListener("click", function () {
@@ -162,10 +162,19 @@
 				data: { token: token ? token.value : "", bank_iban: ibanInput.value }
 			}).done(function (data) {
 				var found = data && data.bank_name ? String(data.bank_name) : "";
+				var foundBic = data && data.bic ? String(data.bic) : "";
 				if (found) {
 					nameInput.value = found;
 					nameInput.dispatchEvent(new Event("input", { bubbles: true }));
 					nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+				// The BIC of the invoice (or one typed by the user) is not overwritten.
+				var bicInput = document.querySelector('[name="bank_bic"]');
+				if (foundBic && bicInput && bicInput.value.trim() === "") {
+					bicInput.value = foundBic;
+					bicInput.dispatchEvent(new Event("input", { bubbles: true }));
+					bicInput.dispatchEvent(new Event("change", { bubbles: true }));
+					found = found || foundBic;
 				}
 				if (status) {
 					status.textContent = found ? "" : (bankLookupButton.dataset.none || "");
