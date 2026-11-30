@@ -207,7 +207,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 			$newProductCreated = false;
 			if ($mode === 'book' && $fkProduct <= 0 && !empty($submittedLine['create_product']) && $command->canCreateNewProduct) {
 				$productErrors = array();
-				$fkProduct = auvorechnungsimport_create_product($db, $user, (string) ($submittedLine['new_product_ref'] ?? ''), (string) ($submittedLine['new_product_label'] ?? $line['label']), (int) ($submittedLine['new_product_type'] ?? 0), $line, $productErrors);
+				$fkProduct = auvorechnungsimport_create_product($db, $user, (string) ($submittedLine['new_product_ref'] ?? ''), (string) ($submittedLine['new_product_label'] ?? $line['label']), (int) ($submittedLine['new_product_type'] ?? 0), $line, $productErrors, auvorechnungsimport_buy_account_value($command->newProductBuyAccountMode, (string) ($submittedLine['new_product_account'] ?? '')));
 				if ($fkProduct <= 0) {
 					$invoice->errors[] = $langs->trans('AuvoRechnungsimportErrCreateProduct', (string) ($submittedLine['new_product_ref'] ?? ''));
 					$invoice->errors = array_merge($invoice->errors, $productErrors);

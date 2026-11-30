@@ -108,6 +108,10 @@ $canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPP
 $checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
 $requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
+// The reference of such a new product is an entry only if the setting says so or Dolibarr's numbering cannot assign one itself.
+$newProductRefRequired = getDolGlobalInt('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 0) === 1 || !auvorechnungsimport_product_ref_is_automatic();
+// Purchase accounting account of such a new product: hide, show or required (setting).
+$buyAccountMode = auvorechnungsimport_buy_account_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'hide'));
 // A new simple product from a line without match (product or service, depending on the type chosen).
 $canCreateNewProduct = (isModEnabled('product') && $user->hasRight('produit', 'creer')) || (isModEnabled('service') && $user->hasRight('service', 'creer'));
 
@@ -316,7 +320,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	$invoiceDate = trim($reviewRequest->invoiceDate);
 	$headerInputError = $refSupplier === '' ? 'AuvoRechnungsimportErrSupplierRefRequired' : '';
 	if ($headerInputError === '' && ($invoiceDate === '' || dol_stringtotime($invoiceDate) <= 0)) $headerInputError = 'AuvoRechnungsimportErrInvoiceDateRequired';
-	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct);
+	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct, $buyAccountMode, $newProductRefRequired);
 	if ($lineInputError === '') $lineInputError = $lineValidation['error'];
 	$bookableLineCount = $lineValidation['bookable_count'];
 	$hasPositiveVat = $lineValidation['has_positive_vat'];
@@ -574,6 +578,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->updateBuyprice = $reviewRequest->updateBuyprice;
 		$command->canCreateProduct = $canCreateProduct;
 		$command->canCreateNewProduct = $canCreateNewProduct;
+		$command->newProductBuyAccountMode = $buyAccountMode;
 		$command->isCreditNote = $isCreditNote;
 		$command->sourceInvoiceId = $sourceId;
 		$command->smallBusiness19 = $smallBusiness19;
@@ -955,6 +960,8 @@ if (!empty($showReviewEditor)) {
 			'confirmInvoiceValidate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceValidate'),
 			'confirmTitleDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmTitleDraft'),
 			'confirmInvoiceDraft' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmInvoiceDraft'),
+			'confirmProductCreate' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmProductCreate', '%s'),
+			'confirmProductAutoRef' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmProductAutoRef'),
 			'confirmWarnings' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmWarnings'),
 			'confirmCancel' => $langs->transnoentitiesnoconv('Cancel'),
 			'confirmColumnField' => $langs->transnoentitiesnoconv('AuvoRechnungsimportReleaseConfirmColumnField'),

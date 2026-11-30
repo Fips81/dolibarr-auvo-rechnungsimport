@@ -26,8 +26,9 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once __DIR__.'/../class/importedinvoice.class.php';
 require_once __DIR__.'/../class/service/reminderdigest.service.php';
+require_once __DIR__.'/../core/lib/auvorechnungsimport_newproduct.php';
 
-$langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'admin'));
+$langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'admin', 'products'));
 
 if (!$user->admin) {
 	accessforbidden();
@@ -99,6 +100,9 @@ if ($action == 'update') {
 	}
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_EMAIL', implode(', ', $reminderRecipients), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', min(365, max(1, GETPOSTINT('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS'))), 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', auvorechnungsimport_new_product_type_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'aZ09')), 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', GETPOSTINT('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED') ? 1 : 0, 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', auvorechnungsimport_buy_account_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
 	header('Location: '.$_SERVER['PHP_SELF']);
 	exit;
@@ -224,6 +228,28 @@ print '<input type="text" name="AUVORECHNUNGSIMPORT_REMINDER_EMAIL" class="minwi
 print '</td></tr>';
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportReminderPeriod').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderPeriodHelp').'</span></td><td>';
 print '<input type="number" min="1" max="365" name="AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS" class="width50" value="'.max(1, getDolGlobalInt('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 2)).'">';
+print '</td></tr>';
+
+$newProductTypeSetting = auvorechnungsimport_new_product_type_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'auto'));
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductType').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductTypeHelp').'</span></td><td>';
+print '<select name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE" class="flat minwidth200">';
+foreach (array('auto' => 'AuvoRechnungsimportNewProductTypeAuto', 'product' => 'Product', 'service' => 'Service') as $typeValue => $typeLabel) {
+	print '<option value="'.$typeValue.'"'.($newProductTypeSetting === $typeValue ? ' selected' : '').'>'.dol_escape_htmltag($langs->trans($typeLabel)).'</option>';
+}
+print '</select>';
+print '</td></tr>';
+
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductRefRequired').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductRefRequiredHelp').'</span></td><td>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 0) ? ' checked' : '').'>';
+print '</td></tr>';
+
+$buyAccountSetting = auvorechnungsimport_buy_account_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'hide'));
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductBuyAccount').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductBuyAccountHelp').'</span></td><td>';
+print '<select name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT" class="flat minwidth200">';
+foreach (array('hide' => 'AuvoRechnungsimportNewProductBuyAccountHide', 'show' => 'AuvoRechnungsimportNewProductBuyAccountShow', 'required' => 'AuvoRechnungsimportNewProductBuyAccountRequired') as $buyAccountValue => $buyAccountLabel) {
+	print '<option value="'.$buyAccountValue.'"'.($buyAccountSetting === $buyAccountValue ? ' selected' : '').'>'.dol_escape_htmltag($langs->trans($buyAccountLabel)).'</option>';
+}
+print '</select>';
 print '</td></tr>';
 
 print '</table></div>';

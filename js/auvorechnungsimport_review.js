@@ -878,6 +878,9 @@
 		price: feedback.dataset.fieldPrice || "Price",
 		vat: feedback.dataset.fieldVat || "VAT",
 		product: feedback.dataset.fieldProduct || "Product",
+		account: feedback.dataset.fieldAccount || "Accounting code (purchase)",
+		ref: feedback.dataset.fieldRef || "Ref.",
+		newLabel: feedback.dataset.fieldLabel || "Label",
 		name: feedback.dataset.fieldName || "Name",
 		address: feedback.dataset.fieldAddress || "Address",
 		zip: feedback.dataset.fieldZip || "Postal code",
@@ -971,6 +974,12 @@
 	function mismatchDetail(template, expected, actual) {
 		return template.replace("__EXPECTED__", formatAmount(expected)).replace("__ACTUAL__", formatAmount(actual));
 	}
+	// Yellow frame on one control of the new-article line (not on the whole cell, which would frame every field in it).
+	function markNewProductField(control, missing) {
+		if (!control) return;
+		var target = control.tagName === "SELECT" ? control.closest(".auvorechnungsimport-new-product-account") : control;
+		if (target) target.classList.toggle("auvorechnungsimport-field-missing", !!missing);
+	}
 	function markRequiredCell(control, missing, required) {
 		if (!control) return;
 		var cell = control.closest("td");
@@ -1038,6 +1047,21 @@
 			if (mode !== "skip" && (!labelInput.value.trim() || !qtyInput.value.trim() || qty === 0 || !priceInput.value.trim() || !vatInput.value.trim())) valid = false;
 			if (mode === "book" && (!product || parseInt(product.value, 10) <= 0) && !(variant && variant.checked)) valid = false;
 			if (mode !== "skip" && (qty === null || unit === null || vat === null || vat < 0 || vat > 100)) valid = false;
+			// A new article needs its reference, and its purchase account when the setting says so: yellow frame and an entry
+			// in the list of missing values, like every other required value (the server checks both again).
+			var creatingProduct = mode === "book" && !!newProduct && newProduct.checked && (!product || parseInt(product.value, 10) <= 0);
+			var newRefInput = row.querySelector('[name^="new_product_ref_"]');
+			var newAccountInput = row.querySelector('[name^="new_product_account_"]');
+			var newRefMissing = creatingProduct && feedback.dataset.refRequired === "1" && !!newRefInput && !String(newRefInput.value || "").trim();
+			var newAccountMissing = creatingProduct && feedback.dataset.accountRequired === "1" && !!newAccountInput && ["", "-1"].indexOf(String(newAccountInput.value || "").trim()) >= 0;
+			var newLabelInput = row.querySelector('[name^="new_product_label_"]');
+			var newLabelMissing = creatingProduct && !!newLabelInput && !String(newLabelInput.value || "").trim();
+			markNewProductField(newLabelInput, newLabelMissing);
+			if (newLabelMissing) { missing.push(fieldLabels.newLabel + " (" + fieldLabels.line + " " + lineNumber + ")"); valid = false; }
+			markNewProductField(newRefInput, newRefMissing);
+			markNewProductField(newAccountInput, newAccountMissing);
+			if (newRefMissing) { missing.push(fieldLabels.ref + " (" + fieldLabels.line + " " + lineNumber + ")"); valid = false; }
+			if (newAccountMissing) { missing.push(fieldLabels.account + " (" + fieldLabels.line + " " + lineNumber + ")"); valid = false; }
 			var base = (qty || 0) * (unit || 0), net, gross;
 			if (row.dataset.priceBase === "TTC") { gross = base; net = vat > 0 ? base / (1 + vat / 100) : base; }
 			else { net = base; gross = base * (1 + vat / 100); }
@@ -1309,6 +1333,23 @@
 		});
 		syncSelected();
 	});
+	// Purchase account of a new article: the closed field shows only the account number (everything before " - "), five digits wide;
+	// the open list keeps the full text. Runs after Dolibarr's own select2 setup of these fields (jQuery ready handlers run in order).
+	if (window.jQuery && jQuery.fn.select2) {
+		jQuery(function () {
+			lineTable.querySelectorAll(".auvorechnungsimport-new-product-account select").forEach(function (accountSelect) {
+				var $account = jQuery(accountSelect);
+				if ($account.data("select2")) $account.select2("destroy");
+				$account.select2({
+					width: "7em",
+					dropdownAutoWidth: true,
+					templateSelection: function (item) { return String(item.text || "").split(" - ")[0]; }
+				});
+				$account.on("change select2:select select2:clear", function () { updateTotals(); });
+			});
+			updateTotals();
+		});
+	}
 	var lineForm = lineTable.closest("form");
 	if (lineForm) lineForm.addEventListener("submit", function () {
 		lineForm.querySelectorAll(".auvorechnungsimport-product-picker").forEach(function (picker) {
@@ -1460,6 +1501,25 @@
 			}
 			var updatePrice = form.querySelector('input[name="update_buyprice"]');
 			if (updatePrice && updatePrice.checked) effects.push(data.confirmPriceUpdate);
+			// Articles that will be created with the invoice (a line to book, no article chosen, "create new article" ticked).
+			lineTable.querySelectorAll("tr.auvorechnungsimport-line").forEach(function (row) {
+				var lineMode = row.querySelector("select.auvorechnungsimport-mode");
+				var createProduct = row.querySelector("input.auvorechnungsimport-create-product");
+				if (!lineMode || lineMode.value !== "book" || !createProduct || !createProduct.checked) return;
+				var chosen = document.getElementById("lineprod_" + lineMode.name.replace("line_mode_", ""));
+				var chosenId = chosen ? parseInt(window.jQuery ? jQuery(chosen).val() : chosen.value, 10) : 0;
+				if (chosenId > 0) return;
+				var newRef = row.querySelector('[name^="new_product_ref_"]');
+				var newLabel = row.querySelector('[name^="new_product_label_"]');
+				var newType = row.querySelector('[name^="new_product_type_"]');
+				var newAccount = row.querySelector('[name^="new_product_account_"]');
+				var parts = [(newRef && newRef.value.trim()) || data.confirmProductAutoRef || "", (newLabel && newLabel.value.trim()) || ""].filter(Boolean).join(" – ");
+				var typeText = newType && newType.selectedIndex >= 0 ? newType.options[newType.selectedIndex].textContent.trim() : "";
+				var accountValue = newAccount ? String(newAccount.value || "").trim() : "";
+				if (typeText) parts += " (" + typeText + ")";
+				if (accountValue && accountValue !== "-1") parts += ", " + accountValue;
+				effects.push(String(data.confirmProductCreate || "%s").replace("%s", parts));
+			});
 			effects.push(isValidate ? data.confirmInvoiceValidate : data.confirmInvoiceDraft);
 			var createOrder = form.querySelector('input[name="create_order"]');
 			if (createOrder && createOrder.checked) effects.push(data.confirmOrder);

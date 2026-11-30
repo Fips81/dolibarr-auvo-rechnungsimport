@@ -33,6 +33,7 @@ function auvorechnungsimport_check_token()
 }
 require_once __DIR__.'/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/auvorechnungsimport_address.php';
+require_once __DIR__.'/auvorechnungsimport_newproduct.php';
 if (file_exists(__DIR__.'/../../vendor/autoload.php')) {
 	require_once __DIR__.'/../../vendor/autoload.php';
 }
@@ -2558,6 +2559,49 @@ function auvorechnungsimport_plan_variant($db, $fkParent, $label)
 }
 
 /**
+ * Dolibarr's product numbering module (Setup > Products > numbering), or null if it cannot be loaded.
+ *
+ * @return object|null Instance of a ModeleProductCode
+ */
+function auvorechnungsimport_product_numbering_module()
+{
+	$module = getDolGlobalString('PRODUCT_CODEPRODUCT_ADDON', 'mod_codeproduct_leopard');
+	if (substr($module, 0, 16) == 'mod_codeproduct_' && substr($module, -3) == 'php') $module = substr($module, 0, dol_strlen($module) - 4);
+	if (dol_include_once('/core/modules/product/'.$module.'.php') <= 0 || !class_exists($module)) return null;
+	return new $module();
+}
+
+/**
+ * Whether Dolibarr's numbering module assigns a product reference by itself (for example "Elephant" with a mask), as opposed
+ * to one that expects the reference to be typed ("Leopard").
+ *
+ * @return bool
+ */
+function auvorechnungsimport_product_ref_is_automatic()
+{
+	$module = auvorechnungsimport_product_numbering_module();
+	return $module !== null && !empty($module->code_auto);
+}
+
+/**
+ * The next product reference from Dolibarr's numbering mask, '' if there is none.
+ *
+ * @param int $type 0 product, 1 service
+ * @return string
+ */
+function auvorechnungsimport_next_product_ref($type)
+{
+	global $db;
+	$module = auvorechnungsimport_product_numbering_module();
+	if ($module === null || empty($module->code_auto)) return '';
+	require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+	$tmp = new Product($db);
+	$tmp->type = (int) $type === 1 ? 1 : 0;
+	$ref = $module->getNextValue($tmp, $tmp->type);
+	return (is_string($ref) && $ref !== '' && $ref !== '-1') ? $ref : '';
+}
+
+/**
  * Create a simple product or service from an invoice line on the review page.
  * The supplier price and supplier article number are written afterwards by
  * auvorechnungsimport_update_buyprice(), the line mapping by the normal learning.
@@ -2569,15 +2613,23 @@ function auvorechnungsimport_plan_variant($db, $fkParent, $label)
  * @param int $type 0 product, 1 service
  * @param array<string,mixed> $line Invoice line (vat_rate, unit_code)
  * @param array<int,string> $errors
+ * @param string $buyAccount Purchase accounting account (accountancy_code_buy), '' for none
  * @return int Product id, <=0 on error
  */
-function auvorechnungsimport_create_product($db, $user, $ref, $label, $type, array $line, &$errors)
+function auvorechnungsimport_create_product($db, $user, $ref, $label, $type, array $line, &$errors, $buyAccount = '')
 {
 	global $langs;
 	require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 	$ref = trim((string) $ref);
 	$label = trim((string) $label);
 	$type = (int) $type === 1 ? 1 : 0;
+	// Dolibarr always requires a label for an article.
+	if ($label === '') {
+		$errors[] = $langs->trans('AuvoRechnungsimportErrNewProductLabel');
+		return -1;
+	}
+	// No reference entered: the next number from Dolibarr's numbering mask (the setting decides whether that is allowed).
+	if ($ref === '') $ref = auvorechnungsimport_next_product_ref($type);
 	if ($ref === '') {
 		$errors[] = $langs->trans('AuvoRechnungsimportErrNewProductRef');
 		return -1;
@@ -2593,13 +2645,15 @@ function auvorechnungsimport_create_product($db, $user, $ref, $label, $type, arr
 	}
 	$product = new Product($db);
 	$product->ref = dol_trunc($ref, 128, 'right', 'UTF-8', 1);
-	$product->label = dol_trunc($label !== '' ? $label : $ref, 255, 'right', 'UTF-8', 1);
+	$product->label = dol_trunc($label, 255, 'right', 'UTF-8', 1);
 	$product->type = $type;
-	$product->status = 1;
+	// An article created from a supplier invoice line is bought, not sold: available for purchase only.
+	$product->status = 0;
 	$product->status_buy = 1;
 	$product->price_base_type = 'HT';
 	$product->price = 0;
 	$product->tva_tx = (float) ($line['vat_rate'] ?? 0);
+	if ($buyAccount !== '') $product->accountancy_code_buy = $buyAccount;
 	if (getDolGlobalInt('PRODUCT_USE_UNITS') && !empty($line['unit_code'])) {
 		$unitId = auvorechnungsimport_unit_id($db, (string) $line['unit_code']);
 		if ($unitId) $product->fk_unit = $unitId;
