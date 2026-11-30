@@ -27,6 +27,7 @@ class AuvoRechnungsimportSupplierInvoiceCommand
 	/** @var bool */ public $updateBuyprice = false;
 	/** @var bool */ public $canCreateProduct = false;
 	/** @var bool New simple products may be created from lines */ public $canCreateNewProduct = false;
+	/** @var string hide, show or required: whether a new product gets a purchase accounting account */ public $newProductBuyAccountMode = 'hide';
 	/** @var bool */ public $isCreditNote = false;
 	/** @var int Source invoice id validated by the card; only used for credit notes */ public $sourceInvoiceId = 0;
 	/** @var bool */ public $smallBusiness19 = false;

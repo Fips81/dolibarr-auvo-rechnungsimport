@@ -478,6 +478,7 @@ Fehlercode, wenn eine Prüfung scheitert):
   strukturierten E-Rechnungen und Lieferantenzuordnung über USt-ID/Steuernummer.
 - `php tests/tax-id-check-tests.php` (CI): Regel „deutscher Lieferant ohne
   USt-IdNr./Steuernummer über 250 € brutto“.
+- `php tests/new-product-tests.php` (CI): Referenz und Buchungskonto (Einkauf) eines neuen Artikels.
 - `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
   Steuernummer, Name; bei E-Rechnungen entscheiden die Kennungen).
 - `php tests/text-recognition-tests.php`: Kopfdaten-Erkennung im PDF-Text
@@ -537,6 +538,33 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Geändert: Ein aus einer Position neu angelegter Artikel ist nur noch **beziehbar**
+  (nicht mehr zusätzlich verkaufbar). Verkäuflich kann man ihn bei Bedarf im Artikel
+  einschalten.
+- Neu: Einstellung `AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE` für den vorgewählten Typ eines neuen
+  Artikels: `auto` (Standard: Dienstleistung bei Zeiteinheiten wie Stunde oder Tag, sonst
+  Produkt), `product` oder `service`. Auf der Prüfseite lässt er sich weiter ändern.
+- Geändert: Die Referenz eines neuen Artikels (`Neuen Artikel anlegen` auf der Prüfseite)
+  ist nur dann ein Pflichtfeld, wenn `AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED` an ist
+  (Standard: aus). Sonst vergibt Dolibarr die Referenz nach der Nummerierungsmaske
+  (Einstellungen Produkte, zum Beispiel „Elephant“ mit Maske), wenn das Feld leer
+  bleibt. Kann die Nummerierung keine Referenz selbst vergeben („Leopard“), bleibt sie
+  ein Pflichtfeld.
+- Neu: Einstellung `AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT` für das
+  Buchungskonto (Einkauf) eines neuen Artikels, der aus einer Position angelegt wird:
+  `hide` (Standard, Feld nicht da), `show` (Feld da, darf leer bleiben) oder
+  `required` (muss ausgefüllt sein; steht dann in der Liste der fehlenden Angaben und
+  sperrt das Anlegen). Der Wert wird im Artikel gespeichert (`accountancy_code_buy`).
+  Mit aktiviertem Modul Buchhaltung kommt die Auswahl aus dem Kontenplan, sonst ist es
+  ein Textfeld.
+- Neu: Fehlende Angaben eines neuen Artikels (Referenz, falls Pflicht; Buchungskonto, falls
+  Pflicht) bekommen einen gelben Rahmen und stehen in der Liste „Zum Erstellen fehlen
+  noch“. Das Bestätigungsfenster vor dem Anlegen nennt die Artikel, die mit der Rechnung
+  angelegt werden (Referenz, Bezeichnung, Typ, Konto).
+- Geändert: „Neuen Artikel anlegen“ auf der Prüfseite steht in einer eigenen Zeile unter
+  der Position, rechtsbündig unter der Spalte „Produkt“: Ankreuzfeld mit sichtbarem
+  Text, dann (wenn angekreuzt) Referenz, Bezeichnung und Typ nebeneinander. Vorher
+  waren die Felder in die schmale Produktspalte gequetscht.
 - Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
   bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
   bestehende Nutzer.

@@ -286,8 +286,30 @@ tr.auvorechnungsimport-own-company-cause>td:first-child{box-shadow:inset 3px 0 0
 .auvorechnungsimport-row-warning>td{background-color:var(--auvo-decide-bg)}
 .auvorechnungsimport-row-warning>td:first-child{box-shadow:inset 3px 0 0 var(--auvo-decide)}
 /* "Create new product" below the product picker: the fields only show when ticked, and only for "take over" lines. */
-.auvorechnungsimport-new-product{margin-top:4px}
-.auvorechnungsimport-new-product-fields{display:none;gap:4px;flex-wrap:wrap;margin-top:4px}
-.auvorechnungsimport-create-product:checked ~ .auvorechnungsimport-new-product-fields{display:flex}
+/* "Create new product": one extra line under the row, right-aligned below the product column. The tick box with its text stays
+   at the right end of that line; when ticked, the fields (ref, label, type) appear in front of it. Shown only for "take over"
+   lines without a selected product; the row makes room for the line. */
+td:has(>.auvorechnungsimport-new-product){position:relative}
+.auvorechnungsimport-new-product{position:absolute;right:8px;bottom:6px;z-index:1;display:flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:6px;width:max-content;max-width:min(90vw,70em);margin:0;white-space:nowrap}
+/* DOM order is tick box, text, fields (the "ticked" selector needs it); shown order is fields, tick box, text. */
+.auvorechnungsimport-new-product .auvorechnungsimport-create-product{order:2}
+.auvorechnungsimport-new-product label{order:3}
+.auvorechnungsimport-new-product-fields{order:1;display:none;align-items:center;gap:4px;margin:0}
+.auvorechnungsimport-create-product:checked ~ .auvorechnungsimport-new-product-fields{display:inline-flex}
+/* The lines table forces every input to 100% width and every cell to 5px padding with !important; these need the same weight. */
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product input[type=checkbox]{width:auto!important}
+/* The generic rule above has specificity (1,2,1): the size rules need at least that and come later, so they use the attribute selectors. */
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields input[name^="new_product_ref_"]{width:7em!important;flex:none}
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields input[name^="new_product_label_"]{width:30em!important;flex:none}
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields select{width:auto!important}
+/* Purchase account: Dolibarr's searchable list (select2) or, without the Accounting module, a text field. */
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-account .select2-container{width:7em!important;min-width:7em!important}
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields input[name^="new_product_account_"]{width:9em!important;flex:none}
 tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="book"]:not(:checked)) .auvorechnungsimport-new-product,
 .auvorechnungsimport-product-picker.is-selected ~ .auvorechnungsimport-new-product{display:none}
+/* The product cell is marked "required" as a whole, which framed every field in it. The new-article fields are plain unless one is missing. */
+#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields input:not(.auvorechnungsimport-field-missing),#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-fields select:not(.select2-hidden-accessible),#auvorechnungsimport-lines-table .auvorechnungsimport-new-product-account:not(.auvorechnungsimport-field-missing) .select2-selection{border:1px solid var(--auvo-border)!important}
+/* A required value of the new article that is still missing: the same frame colour as every other required value. */
+.auvorechnungsimport-new-product-fields input.auvorechnungsimport-field-missing,.auvorechnungsimport-new-product-account.auvorechnungsimport-field-missing .select2-selection{border:1px solid var(--auvo-decide)!important}
+/* Room for the extra line, where it is shown. */
+#auvorechnungsimport-lines-table tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="book"]:checked):has(.auvorechnungsimport-new-product):not(:has(.auvorechnungsimport-product-picker.is-selected))>td{padding-bottom:40px!important;vertical-align:top}

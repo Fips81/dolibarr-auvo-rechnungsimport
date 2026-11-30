@@ -6,6 +6,8 @@
  * of the License, or (at your option) any later version.
  */
 
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_newproduct.php';
+
 /**
  * Validates submitted line fields and calculates server-side review totals.
  */
@@ -34,9 +36,11 @@ class AuvoRechnungsimportInvoiceValidationService
 	 * @param bool $smallBusiness19 Force gross pricing and zero VAT
 	 * @param bool $canCreateProduct Whether a product variant may be created
 	 * @param bool $canCreateNewProduct Whether a new simple product may be created from a line
+ * @param string $buyAccountMode hide, show or required: whether a new product needs its purchase accounting account
+ * @param bool $newProductRefRequired Whether a new product needs a reference entered (else Dolibarr numbers it)
 	 * @return array<string,mixed>
 	 */
-	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct = false)
+	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct = false, $buyAccountMode = 'hide', $newProductRefRequired = true)
 	{
 		$result = array(
 			'error' => '',
@@ -79,8 +83,16 @@ class AuvoRechnungsimportInvoiceValidationService
 				$result['error'] = 'AuvoRechnungsimportErrManualLine';
 				break;
 			}
-			if ($mode === 'book' && $productInput <= 0 && $createProduct && trim((string) ($posted['new_product_ref'] ?? '')) === '') {
+			if ($mode === 'book' && $productInput <= 0 && auvorechnungsimport_new_product_ref_missing($newProductRefRequired, $createProduct, (string) ($posted['new_product_ref'] ?? ''))) {
 				$result['error'] = 'AuvoRechnungsimportErrNewProductRef';
+				break;
+			}
+			if ($mode === 'book' && $productInput <= 0 && auvorechnungsimport_new_product_label_missing($createProduct, (string) ($posted['new_product_label'] ?? ''))) {
+				$result['error'] = 'AuvoRechnungsimportErrNewProductLabel';
+				break;
+			}
+			if ($mode === 'book' && $productInput <= 0 && auvorechnungsimport_buy_account_missing($buyAccountMode, $createProduct, (string) ($posted['new_product_account'] ?? ''))) {
+				$result['error'] = 'AuvoRechnungsimportErrNewProductAccount';
 				break;
 			}
 			if ($mode === 'book' && $productInput <= 0 && !($createVariant && $canCreateProduct) && !$createProduct) {
