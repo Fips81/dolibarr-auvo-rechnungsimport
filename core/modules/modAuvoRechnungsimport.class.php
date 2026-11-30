@@ -135,6 +135,12 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->rights[$r][4] = 'imports';
 		$this->rights[$r][5] = 'write';
 		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1);
+		$this->rights[$r][1] = 'Über die API nur eigene Rechnungen einliefern und deren Status abfragen';
+		// Own group (not 'imports'): Dolibarr grants the 'read' right of the same group with any other right of it.
+		$this->rights[$r][4] = 'api';
+		$this->rights[$r][5] = 'own';
+		$r++;
 
 		$this->menu = array();
 		$this->menu[] = array(

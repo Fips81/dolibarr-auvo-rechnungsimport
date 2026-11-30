@@ -58,3 +58,6 @@ jobs:
 
       - name: REST API model tests
         run: php tests/api-model-tests.php
+
+      - name: REST API access rule tests
+        run: php tests/api-access-tests.php

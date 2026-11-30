@@ -15,6 +15,7 @@ require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once dirname(__DIR__).'/class/importedinvoice.class.php';
 require_once dirname(__DIR__).'/core/lib/auvorechnungsimport_apiupload.php';
 require_once dirname(__DIR__).'/core/lib/auvorechnungsimport_apimodel.php';
+require_once dirname(__DIR__).'/core/lib/auvorechnungsimport_apiaccess.php';
 require_once dirname(__DIR__).'/core/lib/auvorechnungsimport.lib.php';
 
 /**
@@ -69,9 +70,7 @@ class Auvorechnungsimport extends DolibarrApi
 	{
 		global $conf;
 
-		if (!DolibarrApiAccess::$user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-			throw new RestException(403, 'Missing right: Auvorechnungsimport imports write (upload invoices)');
-		}
+		$this->access('upload');
 		$check = auvorechnungsimport_api_check_upload($filename, $filecontent);
 		if (!$check['ok']) {
 			throw new RestException(400, 'File not accepted ('.$check['error'].'): a PDF or XML file up to 20 MB, sent as base64, is expected');
@@ -186,17 +185,15 @@ class Auvorechnungsimport extends DolibarrApi
 	 */
 	public function listImports($limit = 25, $page = 0, $status = '', $properties = '')
 	{
-		if (!DolibarrApiAccess::$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
-			throw new RestException(403, 'Missing right: Auvorechnungsimport imports read (view imports)');
-		}
+		$ownOnly = $this->access('read');
 		$limit = max(1, min(100, (int) $limit));
-		$filter = '';
+		$filter = $ownOnly ? 't.fk_user_creat = '.((int) DolibarrApiAccess::$user->id) : '';
 		if ($status !== '') {
 			$statusValue = array_search((string) $status, self::$statusCodes, true);
 			if ($statusValue === false) {
 				throw new RestException(400, 'Unknown status, use one of: '.implode(', ', self::$statusCodes));
 			}
-			$filter = 't.status = '.((int) $statusValue);
+			$filter .= ($filter !== '' ? ' AND ' : '').'t.status = '.((int) $statusValue);
 		}
 		$object = new ImportedInvoice($this->db);
 		$records = $object->fetchAll('DESC', 't.rowid', $limit, max(0, (int) $page) * $limit, $filter);
@@ -227,7 +224,7 @@ class Auvorechnungsimport extends DolibarrApi
 	 */
 	public function deleteImport($id)
 	{
-		$object = $this->loadImport($id, 'write');
+		$object = $this->loadImport($id, 'delete');
 		$filetoremove = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
 
 		// Same rule as in the card.
@@ -251,23 +248,45 @@ class Auvorechnungsimport extends DolibarrApi
 	 * The import with this ID, if the user may see it.
 	 *
 	 * @param int $id ID of the import
-	 * @param string $right 'read' or 'write'
+	 * @param string $action 'read' or 'delete'
 	 * @return ImportedInvoice
 	 *
 	 * @throws RestException 403|404
 	 */
-	private function loadImport($id, $right)
+	private function loadImport($id, $action)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('auvorechnungsimport', 'imports', $right)) {
-			throw new RestException(403, 'Missing right: Auvorechnungsimport imports '.$right);
-		}
+		$ownOnly = $this->access($action);
 		$id = (int) $id;
 		$object = new ImportedInvoice($this->db);
-		// Another entity counts as not found, not as forbidden.
-		if ($id < 1 || $object->fetch($id) <= 0 || !in_array((int) $object->entity, array_map('intval', explode(',', getEntity('importedinvoice'))), true)) {
+		// Another entity, or with the own-imports right an import of someone else, counts as not found.
+		if ($id < 1 || $object->fetch($id) <= 0 || !in_array((int) $object->entity, array_map('intval', explode(',', getEntity('importedinvoice'))), true)
+			|| ($ownOnly && (int) $object->fk_user_creat !== (int) DolibarrApiAccess::$user->id)) {
 			throw new RestException(404, 'Import not found');
 		}
 		return $object;
+	}
+
+	/**
+	 * Checks the module rights of the API user for an action.
+	 *
+	 * @param string $action 'upload', 'read' or 'delete'
+	 * @return bool True if the user may only see the imports he handed in
+	 *
+	 * @throws RestException 403
+	 */
+	private function access($action)
+	{
+		$user = DolibarrApiAccess::$user;
+		$access = auvorechnungsimport_api_access(
+			$action,
+			$user->hasRight('auvorechnungsimport', 'imports', 'read'),
+			$user->hasRight('auvorechnungsimport', 'imports', 'write'),
+			$user->hasRight('auvorechnungsimport', 'api', 'own')
+		);
+		if (!$access['allowed']) {
+			throw new RestException(403, 'Missing right: Auvorechnungsimport '.$access['missing']);
+		}
+		return $access['own_only'];
 	}
 
 	/**

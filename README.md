@@ -360,7 +360,18 @@ einmal):
 
 Rechnungen lassen sich auch von außen einliefern, zum Beispiel aus einem Skript oder einer
 Scanner-Software. Dafür muss das Dolibarr-Modul „API/Web-Services (REST)“ aktiv sein. Der
-Benutzer des API-Schlüssels braucht die Rechte des Moduls (Importe einsehen / hochladen).
+Benutzer des API-Schlüssels braucht Rechte des Moduls:
+
+- „Importe einsehen“ und „Rechnungen hochladen …“: wie in der Oberfläche, alle Importe sichtbar, Hochladen und
+  Löschen erlaubt.
+- „Über die API nur eigene Rechnungen einliefern und deren Status abfragen“: für externe Aufrufer. Mit nur
+  diesem Recht darf der Benutzer einliefern (`POST`) und den Status und die Werte seiner **eigenen** Importe
+  abfragen (`GET`, Liste); fremde Importe sind für ihn „nicht gefunden“, löschen darf er nicht (`403`). Da ein
+  API-Schlüssel alles darf, was sein Benutzer darf, sollte er sonst keine Rechte haben und kein Administrator
+  sein; dann liefern auch die anderen Dolibarr-Endpunkte (zum Beispiel Rechnungen) für ihn `403`. Das Recht liegt
+  bewusst in einer eigenen Gruppe, denn Dolibarr schaltet mit jedem Recht einer Gruppe auch deren „Lesen“-Recht
+  mit. Es erscheint erst, nachdem das Modul einmal deaktiviert und wieder aktiviert wurde.
+
 Die Endpunkte stehen im API-Explorer von Dolibarr unter `auvorechnungsimport`:
 
 - `POST /auvorechnungsimport/imports` mit `{"filename": "rechnung.pdf", "filecontent": "<base64>"}`:
@@ -659,6 +670,8 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Geändert: Die Bankdaten-Abfrage übernimmt neben dem Banknamen auch die BIC des Dienstes, wenn die
   Rechnung keine BIC nennt (bei der Analyse im Hintergrund und bei der Lupe im Prüfformular). Eine BIC
   von der Rechnung oder eine eingetippte wird nicht überschrieben.
+- Neu: Recht „Über die API nur eigene Rechnungen einliefern und deren Status abfragen“ für externe Aufrufer der
+  REST-API (einliefern, Status der eigenen Importe, kein Löschen, nichts von anderen).
 - Neu: REST-API zum Einliefern von Rechnungen (`POST /auvorechnungsimport/imports`), zum Abfragen
   des Status und der erkannten Werte, zum Auflisten und zum Löschen von Importen (siehe Abschnitt
   „REST-API“).
