@@ -660,7 +660,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
-### 1.0.0 (in Arbeit)
+### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 
 - Geändert: Ist die Neuanlage von Lieferanten und Bankkonten ausgeschaltet (Einstellung
   oder fehlendes Recht), zeigt die Prüfseite „Neuen Lieferanten anlegen“ und „Neues
