@@ -120,7 +120,8 @@ class AuvoRechnungsimportReminderService
 		$html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#263238">';
 		$html .= '<p>'.dol_escape_htmltag($langs->transnoentities($rows ? 'AuvoRechnungsimportReminderIntro' : 'AuvoRechnungsimportReminderIntroNone')).'</p>';
 		if ($rows) {
-			$html .= '<table style="border-collapse:collapse;width:100%"><thead><tr>';
+			// Table attributes besides the style: Outlook (Word's renderer) honours them where it ignores some CSS.
+			$html .= '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:100%"><thead><tr>';
 			foreach (array('AuvoRechnungsimportReminderColImport', 'AuvoRechnungsimportReminderColFile', 'AuvoRechnungsimportReminderColStatus', 'AuvoRechnungsimportReminderColWaiting') as $key) {
 				$html .= '<th style="'.$cell.';background:#f4f6f8">'.dol_escape_htmltag($langs->transnoentities($key)).'</th>';
 			}
