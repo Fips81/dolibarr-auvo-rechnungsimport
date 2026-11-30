@@ -503,6 +503,16 @@ Die beiden letzten laden den Dolibarr-Kern aus `../../` und laufen deshalb nicht
 in der CI. Die Tests deklarieren kleine Platzhalter für Modul- und
 Dolibarr-Funktionen; wer einen echten Helfer ändert, passt den Platzhalter an.
 
+### Testrechnungen erzeugen
+
+`php tests/tools/generate-invoices.php [Anzahl] [Ordner] [Seed] [Layout]` schreibt erfundene Lieferantenrechnungen
+als PDF mit Textlayer, um die Prüfseite und das Anlegen von Hand auszuprobieren (Firmen, Adressen,
+Steuernummern und IBANs sind frei erfunden). Layout `dolibarr` (Gittertabelle, Summenblock, Fußzeile, wie die
+Dolibarr-Vorlagen), `simple` oder `mixed` (Standard, beide gemischt). Derselbe Seed ergibt dieselben Rechnungen.
+Ohne Ordner landen die Dateien in `auvo-test-invoices` im Temp-Ordner. Zusätzlich entsteht eine `manifest.json`
+mit Nummer, Netto, Brutto und Anzahl der Positionen je Datei, zum Vergleichen mit der Auswertung. Die PDFs lassen
+sich normal im Rechnungsimport hochladen.
+
 ## Hinweise für Entwickler
 
 - **Ablauf der Prüfseite:** `auvorechnungsimport_card.php` ist nur der Einstieg
