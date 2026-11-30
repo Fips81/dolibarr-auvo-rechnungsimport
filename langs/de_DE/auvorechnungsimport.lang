@@ -408,6 +408,8 @@ AuvoRechnungsimportErrBankIbanRequired=Für die gewählte Bankkontoaktion ist ei
 AuvoRechnungsimportErrBankAccountRequired=Bitte wähle ein bestehendes Bankkonto aus.
 AuvoRechnungsimportHashCheckImports=Duplikatprüfung: gleiche Datei unter den Importen
 AuvoRechnungsimportHashCheckImportsHelp=Vergleicht eine neue Datei (SHA-256) mit früheren Importen des Moduls. Standardmäßig an.
+AuvoRechnungsimportHashCheckIgnoreStatuses=Duplikatprüfung: Status, die nicht zählen
+AuvoRechnungsimportHashCheckIgnoreStatusesHelp=Importe in diesen Status gelten beim Dateivergleich nicht als „schon vorhanden“; eine solche Datei lässt sich erneut hochladen. Standard: Zurückgewiesen und Fehler (Auswertung gescheitert). Vorsicht bei „Importiert“ und „Zugeordnet“: Dann könnte dieselbe Rechnung noch einmal angelegt werden. Leer = alle Status zählen.
 AuvoRechnungsimportHashCheckEcm=Duplikatprüfung: gleiche Datei im ECM
 AuvoRechnungsimportHashCheckEcmHelp=Vergleicht eine neue Datei mit Dateien im Dokumentenmanager (ECM) und trägt die Originaldatei einer vom Modul angelegten Rechnung sofort in den ECM-Index ein. Standardmäßig an. Sind beide Prüfungen aus, wird nicht auf gleiche Dateien geprüft.
 AuvoRechnungsimportBankLookupButton=Banknamen zur IBAN online nachschlagen

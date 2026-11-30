@@ -97,6 +97,110 @@ check(auvorechnungsimport_duplicate_rank($ecmWithDoc) < auvorechnungsimport_dupl
 check(auvorechnungsimport_duplicate_rank($plainImport) < auvorechnungsimport_duplicate_rank($bareEcm), 'a plain import beats a bare ECM file');
 check(auvorechnungsimport_duplicate_rank(array('source' => 'ecm', 'fk_facture_fourn' => 9, 'object_type' => 'invoice_supplier')) === 0, 'an ECM file of a supplier invoice ranks first');
 
+// Failed and rejected imports are left out of the comparison, so such a file can be uploaded again.
+class ImportedInvoice
+{
+	const STATUS_PROCESSING = 0;
+	const STATUS_NEEDS_REVIEW = 1;
+	const STATUS_IMPORTED = 2;
+	const STATUS_MATCHED = 3;
+	const STATUS_QUEUED = 4;
+	const STATUS_SPAM_REVIEW = 5;
+	const STATUS_DUPLICATE = 6;
+	const STATUS_SPAM_CONFIRMED = 7;
+	const STATUS_REJECTED = 8;
+	const STATUS_ERROR = 9;
+}
+define('MAIN_DB_PREFIX', 'llx_');
+/**
+ * Stub: the entities of an element.
+ *
+ * @param string $element
+ * @return string
+ */
+function getEntity($element)
+{
+	return '1';
+}
+/** Stub of the database: remembers the queries and finds nothing. */
+class StubDb
+{
+	/** @var array<int,string> */
+	public $queries = array();
+	/**
+	 * @param string $value
+	 * @return string
+	 */
+	public function escape($value)
+	{
+		return $value;
+	}
+	/**
+	 * @param int $limit
+	 * @return string
+	 */
+	public function plimit($limit)
+	{
+		return ' LIMIT '.$limit;
+	}
+	/**
+	 * @param string $sql
+	 * @return bool
+	 */
+	public function query($sql)
+	{
+		$this->queries[] = $sql;
+		return false;
+	}
+}
+/**
+ * Stub: a module setting; unset, so the default (checks on) applies.
+ *
+ * @param string $name
+ * @param int $default
+ * @return int
+ */
+function getDolGlobalInt($name, $default = 0)
+{
+	return isset($GLOBALS['stubSettings'][$name]) ? (int) $GLOBALS['stubSettings'][$name] : $default;
+}
+/**
+ * Stub: a module setting as text.
+ *
+ * @param string $name
+ * @param string $default
+ * @return string
+ */
+function getDolGlobalString($name, $default = '')
+{
+	return isset($GLOBALS['stubSettings'][$name]) ? (string) $GLOBALS['stubSettings'][$name] : $default;
+}
+/**
+ * Stub: the ECM module is off here.
+ *
+ * @param string $module
+ * @return bool
+ */
+function isModEnabled($module)
+{
+	return false;
+}
+require_once __DIR__.'/../class/service/fileduplicate.service.php';
+$stubDb = new StubDb();
+AuvoRechnungsimportFileDuplicateService::findAll($stubDb, str_repeat('a', 64), str_repeat('b', 32));
+check(count($stubDb->queries) === 1 && strpos($stubDb->queries[0], 'status NOT IN (8, 9)') !== false, 'by default the import query leaves out rejected (8) and failed (9) imports');
+$GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES'] = '';
+$stubDb = new StubDb();
+AuvoRechnungsimportFileDuplicateService::findAll($stubDb, str_repeat('a', 64), str_repeat('b', 32));
+check(strpos($stubDb->queries[0], 'NOT IN') === false, 'an empty setting lets every status count');
+$GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES'] = '6, 8,x,99,6';
+$stubDb = new StubDb();
+AuvoRechnungsimportFileDuplicateService::findAll($stubDb, str_repeat('a', 64), str_repeat('b', 32));
+check(strpos($stubDb->queries[0], 'status NOT IN (6, 8)') !== false, 'the setting decides: duplicates and unknown or repeated values are cleaned');
+unset($GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES']);
+check(auvorechnungsimport_parse_status_list(array('9', 8, '9', 'a'), array(8, 9)) === array(9, 8), 'a posted array is read the same way');
+check(strpos($stubDb->queries[0], "file_hash = '".str_repeat('a', 64)."'") !== false, 'the import query still compares the hash');
+
 // Clean up.
 @unlink($inside);
 @unlink($base.'/outside/secret.pdf');

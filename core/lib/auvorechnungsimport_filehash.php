@@ -176,3 +176,23 @@ function auvorechnungsimport_duplicate_key(array $match)
 	if (!empty($match['ecm_id'])) return 'ecm:'.(int) $match['ecm_id'];
 	return '';
 }
+
+/**
+ * A list of status values from a setting ("8,9" or an array): whole numbers that are valid statuses, each once, in the order given.
+ *
+ * @param string|array<int,mixed> $list Setting value, comma separated, or an array
+ * @param array<int,int> $validStatuses The status values that exist
+ * @return array<int,int>
+ */
+function auvorechnungsimport_parse_status_list($list, array $validStatuses)
+{
+	$parts = is_array($list) ? $list : explode(',', (string) $list);
+	$result = array();
+	foreach ($parts as $part) {
+		$part = trim((string) $part);
+		if ($part === '' || !preg_match('/^\d+$/', $part)) continue;
+		$status = (int) $part;
+		if (in_array($status, $validStatuses, true) && !in_array($status, $result, true)) $result[] = $status;
+	}
+	return $result;
+}

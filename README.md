@@ -445,6 +445,10 @@ Das Modul weist auf bereits importierte Rechnungen mit gleicher
 Lieferanten-Rechnungsnummer und gleichem Betrag hin; bekannte, abweichende
 USt-IDs werden dabei berücksichtigt.
 
+Importe in manchen Status zählen dabei nicht, damit sich eine solche Datei erneut hochladen
+lässt: in den Einstellungen wählbar (`AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES`), Standard
+„Fehler“ (Auswertung gescheitert) und „Zurückgewiesen“. Leer heißt: alle Status zählen.
+
 Zusätzlich wird beim Eingang der Dateiinhalt verglichen (SHA-256). Ist dieselbe
 Datei schon als Import vorhanden oder in Dolibarrs Dokumentenmanager (ECM)
 abgelegt, wird sie nicht noch einmal analysiert. Beim manuellen Upload wird sie
