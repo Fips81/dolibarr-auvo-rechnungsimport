@@ -356,6 +356,69 @@ einmal):
   Rechnungslayout ab – deshalb immer ein Prüfschritt vor dem Anlegen der
   Lieferantenrechnung.
 
+## REST-API
+
+Rechnungen lassen sich auch von außen einliefern, zum Beispiel aus einem Skript oder einer
+Scanner-Software. Dafür muss das Dolibarr-Modul „API/Web-Services (REST)“ aktiv sein. Der
+Benutzer des API-Schlüssels braucht Rechte des Moduls:
+
+- „Importe einsehen“ und „Rechnungen hochladen …“: wie in der Oberfläche, alle Importe sichtbar, Hochladen und
+  Löschen erlaubt.
+- „Über die API nur eigene Rechnungen einliefern und deren Status abfragen“: für externe Aufrufer. Mit nur
+  diesem Recht darf der Benutzer einliefern (`POST`) und den Status und die Werte seiner **eigenen** Importe
+  abfragen (`GET`, Liste); fremde Importe sind für ihn „nicht gefunden“, löschen darf er nicht (`403`). Da ein
+  API-Schlüssel alles darf, was sein Benutzer darf, sollte er sonst keine Rechte haben und kein Administrator
+  sein; dann liefern auch die anderen Dolibarr-Endpunkte (zum Beispiel Rechnungen) für ihn `403`. Das Recht liegt
+  bewusst in einer eigenen Gruppe, denn Dolibarr schaltet mit jedem Recht einer Gruppe auch deren „Lesen“-Recht
+  mit. Es erscheint erst, nachdem das Modul einmal deaktiviert und wieder aktiviert wurde.
+
+Die Endpunkte stehen im API-Explorer von Dolibarr unter `auvorechnungsimport`:
+
+- `POST /auvorechnungsimport/imports` mit `{"filename": "rechnung.pdf", "filecontent": "<base64>"}`:
+  legt einen Import an und stellt ihn in die Warteschlange (PDF oder XML, bis 20 MB). Antwort:
+  `id`, `status`, `queue_started`. Gibt es dieselbe Datei (gleicher Inhalt) schon als Import oder im ECM, wird sie wie beim
+  Hochladen im Browser nicht gespeichert: `409` mit den Fundstellen in `error.duplicates`, zum Beispiel
+  `{"error":{"code":409,"message":"Conflict: File already exists","duplicates":[{"type":"import","id":7,"ref":"AI-0007","supplier_invoice_id":12},{"type":"supplier_invoice","id":12},{"type":"document","path":"pfad/datei.pdf"}]}}`.
+  Import und Rechnung haben dort auch eine `url` (Karte in Dolibarr), ein Import zusätzlich `file` (der Aufruf für die Datei, `GET imports/{id}/file`, an die API-Basisadresse angehängt), Ein Aufrufer mit nur „eigene“ bekommt nur seine eigenen Importe mit `id` und `ref` genannt, alles andere ohne Angaben als `{"type":"other"}` (fremde Importe sind für ihn ja auch „nicht gefunden“).
+  Die Statusliste der Einstellung `AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES` gilt auch hier.
+- `GET /auvorechnungsimport/imports/{id}`: Status (`queued`, `processing`, `needs_review`, `matched`,
+  `imported`, `duplicate`, `spam_review`, `spam_confirmed`, `rejected`, `error`) und die erkannten
+  Werte in einem festen Modell: `invoice_ref`, `invoice_date`, `due_date`, `currency`, `amount_ht`,
+  `amount_ttc`, `payment_means_hint`, `supplier` (Name, USt-IdNr., Steuernummer, IBAN, BIC) und
+  `lines` (Bezeichnung, Menge, Preis, Preisbasis, Steuersatz, Summe). Mit `properties=invoice_ref,amount_ttc`
+  wählt man Felder der obersten Ebene aus; ein unbekannter Name ergibt `400`. Die interne Rohform der
+  Auswertung gibt es nur mit `full=1` (`extracted`); sie ist nicht stabil und kann sich ändern.
+- `GET /auvorechnungsimport/imports/{id}/file`: die Originaldatei (Base64, wie die Dokumenten-API von Dolibarr).
+- `GET /auvorechnungsimport/imports?status=needs_review&limit=25&page=0&properties=...`: Liste, neueste zuerst,
+  standardmäßig eine schlanke Zeile je Import (ohne Lieferant und Positionen).
+- `DELETE /auvorechnungsimport/imports/{id}`: löscht den Import samt Datei; für Status, die der
+  Administrator gegen Löschen gesperrt hat, kommt `409`.
+
+Die Rechnung selbst legt weiterhin eine Person auf der Prüfseite an; die API erzeugt keine
+Lieferantenrechnungen. Bei Erfolg antwortet die API immer mit `200`, auch bei `POST` und `DELETE`
+(wie die anderen Dolibarr-Endpunkte).
+
+### Testlauf gegen eine Testinstanz
+
+`tests/tools/api-roundtrip.php` erzeugt erfundene Rechnungen (mit `tests/tools/generate-invoices.php`, in einem
+temporären Ordner), liefert sie über die API ein, wartet auf die Auswertung und gibt einen Testbericht aus:
+je Rechnung "OK" oder die Abweichungen (Nummer, Netto, Brutto, Positionen: erwartet gegen gefunden). Danach
+löscht es die Importe wieder und entfernt den temporären Ordner mit den PDFs; es bleibt nur der Bericht. Der
+Lauf schreibt in die Datenbank der Testinstanz; Lieferanten, Rechnungen oder Bestellungen legt er nicht an.
+
+```powershell
+$env:DOLAPIKEY = "<API-Schlüssel>"
+php tests/tools/api-roundtrip.php http://localhost/dolibarr/htdocs/api/index.php -n3
+```
+
+- `-n3`: Anzahl der Rechnungen (`-n1`, `-n5`, …), ohne die Angabe zwei. Der Bericht nennt den Startwert
+  (Seed); mit `php tests/tools/generate-invoices.php 3 <Ordner> <Seed>` lassen sich dieselben PDFs nachbauen.
+- `--keep`: nur einliefern, kein Bericht und kein Löschen der Importe. Man kann sie in der Prüfansicht
+  durchklicken und muss sie dann von Hand löschen. Die temporären PDFs werden auch hier entfernt.
+- Der Schlüssel kommt aus der Umgebung, nicht aus der Kommandozeile (in der Eingabeaufforderung
+  `set DOLAPIKEY=…`, unter Linux `DOLAPIKEY=… php …`). Sein Benutzer braucht die Rechte „Importe einsehen“ und
+  „Rechnungen hochladen“.
+
 ## Datenschutz und Grenzen
 
 PDF-/XML-Auswertung, OCR und Lieferantenzuordnung laufen lokal auf dem
@@ -616,6 +679,11 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Geändert: Die Bankdaten-Abfrage übernimmt neben dem Banknamen auch die BIC des Dienstes, wenn die
   Rechnung keine BIC nennt (bei der Analyse im Hintergrund und bei der Lupe im Prüfformular). Eine BIC
   von der Rechnung oder eine eingetippte wird nicht überschrieben.
+- Neu: Recht „Über die API nur eigene Rechnungen einliefern und deren Status abfragen“ für externe Aufrufer der
+  REST-API (einliefern, Status der eigenen Importe, kein Löschen, nichts von anderen).
+- Neu: REST-API zum Einliefern von Rechnungen (`POST /auvorechnungsimport/imports`), zum Abfragen
+  des Status und der erkannten Werte, zum Auflisten und zum Löschen von Importen (siehe Abschnitt
+  „REST-API“).
 - Geändert: Bei einem neuen Lieferanten ist ein erkannter Wert grün hinterlegt, wenn
   „Übernehmen“ gewählt ist (wie beim vorhandenen Lieferanten); das Länderfeld ist in
   dieser Zelle durchsichtig. Die Warnung zu weggelassenen Positionen steht jetzt als
