@@ -81,6 +81,9 @@ html.fu-layout body.auvorechnungsimport-menu-hidden:not(.auvorechnungsimport-men
 .auvorechnungsimport-review-data-table [data-supplier-current-field].auvorechnungsimport-value-overridden,.auvorechnungsimport-review-data-table [data-bank-current-field].auvorechnungsimport-value-overridden{text-decoration:line-through}
 .auvorechnungsimport-review-data-table [data-supplier-current-field].auvorechnungsimport-value-selected-old,.auvorechnungsimport-review-data-table [data-bank-current-field].auvorechnungsimport-value-selected-old,.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new{background-color:var(--auvo-take-bg)!important;opacity:1!important}
 .auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new input,.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new select{background-color:transparent!important}
+/* The country (and any other select2 list) in a taken-over cell: its box is white by default, let the green show through. */
+.auvorechnungsimport-review-data-table td.auvorechnungsimport-value-selected-new .select2-selection{background-color:transparent!important}
+#auvorechnungsimport-skipwarn{margin:0 0 4px!important}
 .auvorechnungsimport-line-template{display:none}
 .auvorechnungsimport-save-review{margin-right:8px}
 .auvorechnungsimport-create-invoice{color:var(--auvo-text)}
