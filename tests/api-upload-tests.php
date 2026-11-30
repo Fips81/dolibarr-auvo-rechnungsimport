@@ -81,4 +81,16 @@ check(auvorechnungsimport_api_describe_duplicate(array('id' => 7, 'ref' => 'AI-0
 check(auvorechnungsimport_api_describe_duplicate(array('id' => 0, 'ref' => '', 'fk_facture_fourn' => 12, 'filename' => 'a.pdf', 'filepath' => 'x')) === array('type' => 'supplier_invoice', 'id' => 12), 'an ECM file of an invoice is named by the invoice');
 check(auvorechnungsimport_api_describe_duplicate(array('id' => 0, 'ref' => '', 'fk_facture_fourn' => 0, 'filename' => 'a.pdf', 'filepath' => '/ecm/x/')) === array('type' => 'document', 'path' => 'ecm/x/a.pdf'), 'a bare ECM file is named by its path');
 
+// For a caller who may see only his own imports: own imports with id and ref, everything else without detail.
+$entries = array(
+	array('type' => 'import', 'id' => 7, 'ref' => 'AI-0007', 'supplier_invoice_id' => 12),
+	array('type' => 'import', 'id' => 8, 'ref' => 'AI-0008', 'supplier_invoice_id' => null),
+	array('type' => 'supplier_invoice', 'id' => 12),
+	array('type' => 'document', 'path' => 'x/y/rechnung.pdf'),
+);
+$limited = auvorechnungsimport_api_limit_duplicates($entries, array(7));
+check($limited === array(array('type' => 'import', 'id' => 7, 'ref' => 'AI-0007'), array('type' => 'other')), 'own import named with id and ref only; foreign import, invoice and document collapse to one "other"');
+check(auvorechnungsimport_api_limit_duplicates($entries, array()) === array(array('type' => 'other')), 'nothing own: only "other"');
+check(strpos(json_encode(auvorechnungsimport_api_limit_duplicates($entries, array(7))), 'rechnung.pdf') === false, 'no path or invoice detail leaks');
+
 echo "OK: $checks API upload checks passed.\n";

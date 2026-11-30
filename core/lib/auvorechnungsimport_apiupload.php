@@ -89,3 +89,21 @@ function auvorechnungsimport_api_describe_duplicate(array $match)
 	if (!empty($match['fk_facture_fourn'])) return array('type' => 'supplier_invoice', 'id' => (int) $match['fk_facture_fourn']);
 	return array('type' => 'document', 'path' => trim((string) ($match['filepath'] ?? ''), '/').'/'.($match['filename'] ?? ''));
 }
+
+/**
+ * Entries of the duplicate error for a caller who may see only his own imports: an own import with id and ref,
+ * everything else (other imports, invoices, documents) only as type "other", without any detail.
+ *
+ * @param array<int,array<string,mixed>> $entries Entries of auvorechnungsimport_api_describe_duplicate()
+ * @param array<int,int> $ownImportIds Ids of the imports the caller handed in
+ * @return array<int,array<string,mixed>>
+ */
+function auvorechnungsimport_api_limit_duplicates(array $entries, array $ownImportIds)
+{
+	$limited = array();
+	foreach ($entries as $entry) {
+		$own = $entry['type'] === 'import' && in_array((int) $entry['id'], $ownImportIds, true);
+		$limited[] = $own ? array('type' => 'import', 'id' => (int) $entry['id'], 'ref' => (string) $entry['ref']) : array('type' => 'other');
+	}
+	return array_values(array_unique($limited, SORT_REGULAR));
+}

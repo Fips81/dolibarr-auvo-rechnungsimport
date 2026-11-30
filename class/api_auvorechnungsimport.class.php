@@ -84,15 +84,19 @@ class Auvorechnungsimport extends DolibarrApi
 		if ($matches) {
 			// The details become fields of "error" in the answer
 			$found = array_values(array_unique(array_map('auvorechnungsimport_api_describe_duplicate', $matches), SORT_REGULAR));
-			// Links, but not for a caller who may see only his own imports: url = card, file = the call that returns the document (this API, same key)
-			foreach ($found as &$entry) {
-				if ($ownOnly) continue;
-				if ($entry['type'] === 'import') {
-					$entry['url'] = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 2).'?id='.$entry['id'];
-					$entry['file'] = 'GET imports/'.$entry['id'].'/file';
-				} elseif ($entry['type'] === 'supplier_invoice') $entry['url'] = DOL_MAIN_URL_ROOT.'/fourn/facture/card.php?id='.$entry['id'];
+			if ($ownOnly) {
+				// Only his own imports are named (other imports are "not found" for him as well), the rest without details.
+				$found = auvorechnungsimport_api_limit_duplicates($found, $this->ownImportIds($found));
+			} else {
+				// Links: url = card, file = the call that returns the document (this API, same key)
+				foreach ($found as &$entry) {
+					if ($entry['type'] === 'import') {
+						$entry['url'] = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 2).'?id='.$entry['id'];
+						$entry['file'] = 'GET imports/'.$entry['id'].'/file';
+					} elseif ($entry['type'] === 'supplier_invoice') $entry['url'] = DOL_MAIN_URL_ROOT.'/fourn/facture/card.php?id='.$entry['id'];
+				}
+				unset($entry);
 			}
-			unset($entry);
 			throw new RestException(409, 'File already exists', array('duplicates' => $found));
 		}
 
@@ -285,6 +289,26 @@ class Auvorechnungsimport extends DolibarrApi
 			throw new RestException(404, 'Import not found');
 		}
 		return $object;
+	}
+
+	/**
+	 * Ids of the imports among the entries that the calling user handed in.
+	 *
+	 * @param array<int,array<string,mixed>> $entries Entries of the duplicate error
+	 * @return array<int,int>
+	 */
+	private function ownImportIds(array $entries)
+	{
+		$ids = array();
+		foreach ($entries as $entry) {
+			if ($entry['type'] === 'import') $ids[] = (int) $entry['id'];
+		}
+		$own = array();
+		if ($ids) {
+			$resql = $this->db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid IN (".implode(',', $ids).") AND fk_user_creat = ".((int) DolibarrApiAccess::$user->id));
+			while ($resql && ($row = $this->db->fetch_object($resql))) $own[] = (int) $row->rowid;
+		}
+		return $own;
 	}
 
 	/**

@@ -379,7 +379,7 @@ Die Endpunkte stehen im API-Explorer von Dolibarr unter `auvorechnungsimport`:
   `id`, `status`, `queue_started`. Gibt es dieselbe Datei (gleicher Inhalt) schon als Import oder im ECM, wird sie wie beim
   Hochladen im Browser nicht gespeichert: `409` mit den Fundstellen in `error.duplicates`, zum Beispiel
   `{"error":{"code":409,"message":"Conflict: File already exists","duplicates":[{"type":"import","id":7,"ref":"AI-0007","supplier_invoice_id":12},{"type":"supplier_invoice","id":12},{"type":"document","path":"pfad/datei.pdf"}]}}`.
-  Import und Rechnung haben dort auch eine `url` (Karte in Dolibarr), ein Import zusätzlich `file` (der Aufruf für die Datei, `GET imports/{id}/file`, an die API-Basisadresse angehängt), außer für einen Aufrufer mit nur „eigene“.
+  Import und Rechnung haben dort auch eine `url` (Karte in Dolibarr), ein Import zusätzlich `file` (der Aufruf für die Datei, `GET imports/{id}/file`, an die API-Basisadresse angehängt), Ein Aufrufer mit nur „eigene“ bekommt nur seine eigenen Importe mit `id` und `ref` genannt, alles andere ohne Angaben als `{"type":"other"}` (fremde Importe sind für ihn ja auch „nicht gefunden“).
   Die Statusliste der Einstellung `AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES` gilt auch hier.
 - `GET /auvorechnungsimport/imports/{id}`: Status (`queued`, `processing`, `needs_review`, `matched`,
   `imported`, `duplicate`, `spam_review`, `spam_confirmed`, `rejected`, `error`) und die erkannten
