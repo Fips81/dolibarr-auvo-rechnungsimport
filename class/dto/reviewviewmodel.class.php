@@ -67,6 +67,8 @@ class AuvoRechnungsimportReviewViewModel
 
 	/** @var bool */
 	public bool $canCreateSupplierBank = false;
+	/** Whether a missing VAT ID / tax number of an unmatched e-invoice may be added to the chosen partner. */
+	public bool $canFillSupplierIds = false;
 
 	/** @var array<string,mixed> */
 	public array $taxCountryConfig = array();
@@ -102,6 +104,7 @@ class AuvoRechnungsimportReviewViewModel
 		$view->supplierId = (int) ($pageState['supplier_id'] ?? 0);
 		$view->editorEnabled = !empty($pageState['editor_enabled']);
 		$view->canCreateSupplierBank = !empty($pageState['can_create_supplier_bank']);
+		$view->canFillSupplierIds = !empty($pageState['can_fill_supplier_ids']);
 		$view->prepareStructured($db, is_array($pageState['structured'] ?? null) ? $pageState['structured'] : array());
 		if ($view->editorEnabled) $view->fieldLimits = AuvoRechnungsimportFieldLimits::all($db);
 		$view->taxCountryConfig = array(

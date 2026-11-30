@@ -43,8 +43,19 @@
 		$fieldAction = in_array($postedAction, array('take', 'skip'), true) ? $postedAction : ($hasConflict ? '' : ($requiredSupplierField && $normalizedCurrent === '' ? 'take' : ($normalizedCurrent === '' && $normalizedRecognized !== '' ? 'take' : 'skip')));
 		if ($onlyNonEmptyChoice) $fieldAction = $normalizedCurrent === '' ? 'take' : 'skip';
 		$hideAction = $onlyNonEmptyChoice || ($supplierModeForForm === 'existing' && $normalizedCurrent === $normalizedRecognized);
+		// E-invoice without matching partner: its VAT ID / tax number may fill an empty field of the chosen partner, but never
+		// replaces a different value (the invoice gets a note instead). Without the right to change partners nothing is taken over.
+		$identifierGuard = !empty($reviewView->structured['supplier']['unmatched']) && in_array($field, array('vat', 'tax_id'), true);
+		$takeAllowed = $reviewView->canCreateSupplierBank || ($identifierGuard && $reviewView->canFillSupplierIds);
+		$identifierConflict = $identifierGuard && $supplierModeForForm === 'existing' && auvorechnungsimport_supplier_identifier_rule($field, $currentValue, $value) === 'conflict';
+		if ($supplierModeForForm === 'existing' && (!$takeAllowed || $identifierConflict)) {
+			$fieldAction = 'skip';
+			$hideAction = true;
+			$hasConflict = false;
+			$hasExplicitAction = false;
+		}
 		$ownCauseClass = !empty($reviewView->structured['active']) && !empty($reviewView->selfSupplierGuard['causes'][$field]) ? ' class="auvorechnungsimport-own-company-cause"' : '';
-		print '<tr'.$ownCauseClass.' data-compare-row data-compare-field="supplier:'.dol_escape_htmltag($field).'"><td class="titlefield">'.$langs->trans($labelKey).(in_array($field, array('name', 'country', 'address', 'zip', 'town'), true) ? ' *' : '').'</td><td class="opacitymedium" data-supplier-current-field="'.dol_escape_htmltag($field).'">'.dol_escape_htmltag($currentValue).'</td>';
+		print '<tr'.$ownCauseClass.' data-take-allowed="'.($takeAllowed ? '1' : '0').'"'.($identifierGuard ? ' data-identifier-guard="'.dol_escape_htmltag($field).'"' : '').' data-compare-row data-compare-field="supplier:'.dol_escape_htmltag($field).'"><td class="titlefield">'.$langs->trans($labelKey).(in_array($field, array('name', 'country', 'address', 'zip', 'town'), true) ? ' *' : '').'</td><td class="opacitymedium" data-supplier-current-field="'.dol_escape_htmltag($field).'">'.dol_escape_htmltag($currentValue).'</td>';
 			// Structured e-invoice: recognized seller values are read-only (take/skip stays selectable); missing ones are red.
 			$structuredLockedField = !empty($reviewView->structured['active']) && in_array($field, AUVORECHNUNGSIMPORT_STRUCTURED_SUPPLIER_FIELDS, true);
 			$structuredMissingField = $structuredLockedField && isset($reviewView->structured['missing_fields']['supplier_'.$field]);
@@ -63,6 +74,7 @@
 				else print $inputHtml;
 			}
 			print '</td><td><select name="'.dol_escape_htmltag($actionName).'" data-compare-action'.($hideAction ? ' hidden' : '').($hasExplicitAction ? ' data-user-selected="1"' : '').($hasConflict ? ' data-requires-choice="1"' : '').'><option value=""'.($fieldAction === '' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportChooseAction').'</option><option value="take"'.($fieldAction === 'take' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportTakeOnCreate').'</option><option value="skip"'.($fieldAction === 'skip' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportKeepBlank').'</option></select>';
+			if ($identifierGuard) print '<div class="auvorechnungsimport-identifier-conflict warning small"'.($identifierConflict ? '' : ' hidden').'>'.$langs->trans('AuvoRechnungsimportIdentifierConflict').'</div>';
 			print '</td></tr>';
 		}
 		// Supplier code (Lieferantennummer) for a new supplier: prefilled with our customer number

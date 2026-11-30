@@ -105,6 +105,8 @@ if (!in_array($createOrderMode, array('auto', 'allow', 'deny'), true)) $createOr
 $allowCreateOrder = $canCreateOrder && $createOrderMode !== 'deny';
 $allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) === 1;
 $canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
+// Adding a missing VAT ID / tax number of an e-invoice to the chosen partner only needs Dolibarr's right to edit partners.
+$canFillSupplierIds = $user->hasRight('societe', 'creer');
 $checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
 $requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
@@ -152,6 +154,8 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 // Ambiguous seller identifier (several partners share VAT ID / tax number): no creation until the
 // duplicates are cleaned up in Dolibarr. Saving the review stays possible.
 $structuredSupplierAmbiguous = $structuredState['locked'] !== null && count($structuredSupplierMatch['ids']) > 1;
+// No partner has the identifier of the e-invoice: the supplier is chosen freely, its identifiers are guarded below.
+$structuredSupplierUnmatched = $structuredState['locked'] !== null && $structuredSupplierMatch['by'] !== 'none' && empty($structuredSupplierMatch['ids']);
 if ($structuredSupplierAmbiguous && in_array($action, array('createinvoice', 'createinvoice_validate'), true)) {
 	auvorechnungsimport_check_token();
 	setEventMessages($langs->trans('AuvoRechnungsimportEinvoiceSupplierAmbiguousBlocked'), null, 'errors');
@@ -372,6 +376,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		if ($existingSupplierForReview->fetch($fkSoc) <= 0) $existingSupplierForReview = null;
 	}
 	$reviewChoiceError = '';
+	$identifierMismatches = array();
 	foreach (array('name', 'vat', 'tax_id', 'address', 'zip', 'town', 'email', 'phone', 'country') as $supplierField) {
 		if (!array_key_exists($supplierField, $reviewRequest->supplierValues)) continue;
 		$supplierValue = $reviewRequest->supplierValues[$supplierField];
@@ -381,6 +386,15 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 			$currentProperties = AuvoRechnungsimportSupplierReviewService::supplierPropertyMap();
 			$currentProperty = $currentProperties[$supplierField] ?? '';
 			if ($currentProperty !== '') $currentValue = (string) ($existingSupplierForReview->{$currentProperty} ?? '');
+		}
+		// E-invoice without matching partner: a different VAT ID / tax number of the chosen partner is never overwritten;
+		// the invoice gets a note instead.
+		if ($structuredSupplierUnmatched && $existingSupplierForReview
+			&& auvorechnungsimport_supplier_identifier_rule($supplierField, $currentValue, $supplierValue) === 'conflict') {
+			$fieldAction = 'skip';
+			$reviewRequest->supplierActions[$supplierField] = 'skip';
+			$identifierMismatches[] = $langs->transnoentitiesnoconv('AuvoRechnungsimportNoteIdentifierMismatch',
+				$langs->transnoentitiesnoconv($supplierField === 'vat' ? 'VAT' : 'AuvoRechnungsimportSupplierTaxId'), $supplierValue, $currentValue);
 		}
 		$requiredSupplierField = in_array($supplierField, array('name', 'country', 'address', 'zip', 'town'), true);
 		$onlyNonEmptySupplierChoice = AuvoRechnungsimportFieldComparisonService::requiresNonEmptyChoice($currentValue, $supplierValue, $requiredSupplierField);
@@ -444,7 +458,13 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$selectedSupplierForTax = new Societe($db);
 		if ($selectedSupplierForTax->fetch($fkSoc) > 0) {
 			if (!$canCreateSupplierAndBank) {
+				$currentProperties = AuvoRechnungsimportSupplierReviewService::supplierPropertyMap();
 				foreach (array('name', 'vat', 'tax_id', 'address', 'zip', 'town', 'email', 'phone', 'country') as $supplierField) {
+					// A missing VAT ID / tax number of an unmatched e-invoice may be added with the right to edit partners.
+					if ($structuredSupplierUnmatched && $canFillSupplierIds && auvorechnungsimport_supplier_identifier_rule($supplierField,
+						(string) ($selectedSupplierForTax->{$currentProperties[$supplierField]} ?? ''), (string) ($reviewRequest->supplierValues[$supplierField] ?? '')) === 'fill') {
+						continue;
+					}
 					if (($reviewRequest->supplierActions[$supplierField] ?? '') === 'take') {
 						$supplierCreateError = 'AuvoRechnungsimportErrSupplierPromotionPermission';
 						break;
@@ -583,6 +603,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->sourceInvoiceId = $sourceId;
 		$command->smallBusiness19 = $smallBusiness19;
 		$command->taxIdMissing = $taxIdMissing;
+		$command->identifierMismatches = $identifierMismatches;
 		$command->totalMismatchDetected = $totalMismatchDetected;
 		$command->action = $action;
 		$command->lineInputErrorMessage = $lineInputErrorMessage;
@@ -786,6 +807,7 @@ $reviewView = AuvoRechnungsimportReviewViewModel::build($db, $object, $extracted
 	'structured' => array('active' => $structuredState['active'], 'missing' => $structuredState['missing'], 'allow_save' => $structuredAllowSave, 'supplier' => $viewStructuredSupplier,
 		'supplier_vat' => (string) ($structuredState['locked']['supplier']['vat'] ?? ''), 'supplier_tax_id' => (string) ($structuredState['locked']['supplier']['tax_id'] ?? '')),
 	'can_create_supplier_bank' => $canCreateSupplierAndBank,
+	'can_fill_supplier_ids' => $canFillSupplierIds,
 	'tenant_country' => (string) ($mysoc->country_code ?? ''),
 	'tenant_uses_vat' => getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1,
 	'tax_country_mismatch' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTaxCountryMismatch'),

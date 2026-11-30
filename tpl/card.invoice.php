@@ -30,6 +30,13 @@
 		print '<div class="auvorechnungsimport-field-note'.($noteKey === 'AuvoRechnungsimportEinvoiceSupplierNewNoPermission' || $noteKey === 'AuvoRechnungsimportEinvoiceSupplierAmbiguous' ? ' is-warning' : '').'">'
 			.dol_escape_htmltag($langs->transnoentitiesnoconv($noteKey, $identifierText)).'</div>';
 	}
+	if (!$supplierLocked && !empty($structuredSupplier['unmatched'])) {
+		// No partner has the identifier of the e-invoice: choose one (or create, if allowed); identifiers are checked below.
+		$identifierText = $structuredSupplier['by'] === 'tax_id'
+			? $langs->transnoentitiesnoconv('AuvoRechnungsimportEinvoiceSupplierByTaxId', $structuredSupplier['tax_id'])
+			: $langs->transnoentitiesnoconv('AuvoRechnungsimportEinvoiceSupplierByVat', $structuredSupplier['vat']);
+		print '<div class="auvorechnungsimport-field-note is-warning">'.dol_escape_htmltag($langs->transnoentitiesnoconv($reviewView->canCreateSupplierBank ? 'AuvoRechnungsimportEinvoiceSupplierUnmatchedCreate' : 'AuvoRechnungsimportEinvoiceSupplierUnmatched', $identifierText)).'</div>';
+	}
 	print '</td></tr>';
 	print '<tr id="auvorechnungsimport-existing-supplier-row"'.(!empty($reviewView->structured['active']) && !empty($reviewView->selfSupplierGuard['causes']['selected']) ? ' class="auvorechnungsimport-own-company-cause"' : '').'><td class="titlefield">'.$langs->trans('AuvoRechnungsimportSupplier').'</td><td>';
 	if ($supplierLocked && count($structuredSupplier['choices']) > 1) {

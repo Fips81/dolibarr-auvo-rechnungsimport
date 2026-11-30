@@ -149,9 +149,19 @@ check($d['locked'] && $d['ambiguous'] && $d['id'] === 0 && $d['choices'] === arr
 $d = auvorechnungsimport_structured_supplier_decision(array('by' => 'vat', 'ids' => array(7, 8)), 99);
 check($d['id'] === 0, 'several matches: foreign posted id rejected');
 $d = auvorechnungsimport_structured_supplier_decision(array('by' => 'vat', 'ids' => array()), 5);
-check($d['locked'] && $d['mode'] === 'new' && $d['id'] === 0, 'no match: new supplier from the XML, posted id ignored');
+check(!$d['locked'] && $d['unmatched'] && $d['by'] === 'vat', 'no match: selection stays free, marked as unmatched');
+$d = auvorechnungsimport_structured_supplier_decision(array('by' => 'tax_id', 'ids' => array()), 5);
+check(!$d['locked'] && $d['unmatched'] && $d['by'] === 'tax_id', 'no match by tax number: selection stays free');
 $d = auvorechnungsimport_structured_supplier_decision(array('by' => 'none', 'ids' => array()), 5);
-check(!$d['locked'], 'no identifier in the XML: selection stays free');
+check(!$d['locked'] && !$d['unmatched'], 'no identifier in the XML: selection stays free, not marked as unmatched');
+// Identifiers of an unmatched e-invoice against the chosen partner: fill an empty field, never overwrite a different one.
+check(auvorechnungsimport_supplier_identifier_rule('tax_id', '', '41/762/02349') === 'fill', 'partner without tax number: fill');
+check(auvorechnungsimport_supplier_identifier_rule('tax_id', '4176202349', '41/762/02349') === 'same', 'tax number compared by digits');
+check(auvorechnungsimport_supplier_identifier_rule('tax_id', '1234567890', '4176202349') === 'conflict', 'different tax number: conflict');
+check(auvorechnungsimport_supplier_identifier_rule('vat', 'de 123.456-789', 'DE123456789') === 'same', 'VAT ID compared without blanks, dots, dashes, case');
+check(auvorechnungsimport_supplier_identifier_rule('vat', 'DE999999999', 'DE123456789') === 'conflict', 'different VAT ID: conflict');
+check(auvorechnungsimport_supplier_identifier_rule('vat', 'DE999999999', '') === '', 'invoice without VAT ID: nothing to do');
+check(auvorechnungsimport_supplier_identifier_rule('email', '', 'a@b.de') === '', 'only VAT ID and tax number are identifiers');
 // Small-business declaration: the Act has to be named; a bare "§ 19" (for example in terms) is not enough.
 check(auvorechnungsimport_text_declares_small_business('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.'), '§ 19 UStG is detected');
 check(auvorechnungsimport_text_declares_small_business('Kleinunternehmer im Sinne von § 19 Abs. 1 UStG'), '§ 19 Abs. 1 UStG is detected');

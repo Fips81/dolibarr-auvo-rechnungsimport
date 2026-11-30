@@ -148,20 +148,59 @@ function auvorechnungsimport_structured_apply_to_extracted(array $extracted, arr
 /**
  * Supplier decision for a structured e-invoice, from identifier matches (VAT ID / tax number).
  * One match: that partner, not changeable. Several: blocked (no choice) until the duplicates are cleaned up.
- * None: a new supplier is created from the XML. Without any identifier in the XML the
- * supplier cannot be determined automatically, so the normal selection stays available.
+ * None ("unmatched"): the selection stays free, so an existing partner whose VAT ID / tax number is not
+ * maintained yet (or an e-invoice with a wrong identifier) can still be assigned; a new supplier can be
+ * created if allowed. Without any identifier in the XML the normal selection stays available as well.
  *
  * @param array{by:string,ids:array<int,int>} $match Result of auvorechnungsimport_structured_find_suppliers()
  * @param int $postedId Partner id chosen in the review (only used when several partners match)
- * @return array{locked:bool,mode:string,id:int,choices:array<int,int>,by:string,ambiguous:bool}
+ * @return array{locked:bool,mode:string,id:int,choices:array<int,int>,by:string,ambiguous:bool,unmatched:bool}
  */
 function auvorechnungsimport_structured_supplier_decision(array $match, $postedId)
 {
 	$ids = array_values(array_unique(array_map('intval', $match['ids'] ?? array())));
 	$by = (string) ($match['by'] ?? 'none');
-	if ($by === 'none') return array('locked' => false, 'mode' => '', 'id' => 0, 'choices' => array(), 'by' => $by, 'ambiguous' => false);
-	if (count($ids) === 1) return array('locked' => true, 'mode' => 'existing', 'id' => $ids[0], 'choices' => $ids, 'by' => $by, 'ambiguous' => false);
+	if ($by === 'none') return array('locked' => false, 'mode' => '', 'id' => 0, 'choices' => array(), 'by' => $by, 'ambiguous' => false, 'unmatched' => false);
+	if (count($ids) === 1) return array('locked' => true, 'mode' => 'existing', 'id' => $ids[0], 'choices' => $ids, 'by' => $by, 'ambiguous' => false, 'unmatched' => false);
 	// Ambiguous identifier: no partner is used and nothing can be chosen; creation stays blocked.
-	if (count($ids) > 1) return array('locked' => true, 'mode' => 'existing', 'id' => 0, 'choices' => $ids, 'by' => $by, 'ambiguous' => true);
-	return array('locked' => true, 'mode' => 'new', 'id' => 0, 'choices' => array(), 'by' => $by, 'ambiguous' => false);
+	if (count($ids) > 1) return array('locked' => true, 'mode' => 'existing', 'id' => 0, 'choices' => $ids, 'by' => $by, 'ambiguous' => true, 'unmatched' => false);
+	// No partner has the identifier: free selection (an existing partner or, if allowed, a new one).
+	return array('locked' => false, 'mode' => '', 'id' => 0, 'choices' => array(), 'by' => $by, 'ambiguous' => false, 'unmatched' => true);
+}
+
+/**
+ * Comparable form of a supplier identifier: VAT ID upper case without blanks, dots and dashes; tax number digits only
+ * (the same normalization as the identifier search).
+ *
+ * @param string $field 'vat' or 'tax_id'
+ * @param string $value
+ * @return string
+ */
+function auvorechnungsimport_supplier_identifier_normalize($field, $value)
+{
+	if ($field === 'tax_id') return (string) preg_replace('/[^0-9]/', '', (string) $value);
+	return strtoupper((string) preg_replace('/[\s.\-]/', '', (string) $value));
+}
+
+/**
+ * How an identifier of an e-invoice without matching partner (see auvorechnungsimport_structured_supplier_decision(),
+ * "unmatched") relates to the existing partner chosen by the user:
+ *  - 'fill':     the partner has no value yet; the one from the invoice can be taken over (then the partner is found
+ *                automatically next time)
+ *  - 'conflict': the partner has a different value; it is never overwritten, the invoice gets a note instead
+ *  - 'same' or '' (nothing to do: equal, or the invoice has no value)
+ *
+ * @param string $field 'vat' or 'tax_id'
+ * @param string $current Value of the chosen partner
+ * @param string $recognized Value of the e-invoice
+ * @return string
+ */
+function auvorechnungsimport_supplier_identifier_rule($field, $current, $recognized)
+{
+	if (!in_array($field, array('vat', 'tax_id'), true)) return '';
+	$current = auvorechnungsimport_supplier_identifier_normalize($field, $current);
+	$recognized = auvorechnungsimport_supplier_identifier_normalize($field, $recognized);
+	if ($recognized === '') return '';
+	if ($current === '') return 'fill';
+	return $current === $recognized ? 'same' : 'conflict';
 }

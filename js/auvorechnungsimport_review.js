@@ -311,13 +311,31 @@
 				: (document.querySelector('input[name="bank_mode"]:checked') || {}).value === "existing";
 			var requiredValue = ["supplier:name", "supplier:country", "supplier:address", "supplier:zip", "supplier:town"].indexOf(field) >= 0
 				|| (field === "bank:iban" && (document.querySelector('input[name="bank_mode"]:checked') || {}).value !== "skip");
+			// VAT ID / tax number of an e-invoice without matching partner: compared like the identifier search.
+			var identifierGuard = row.getAttribute("data-identifier-guard") || "";
+			if (identifierGuard) {
+				normalize = identifierGuard === "tax_id"
+					? function (value) { return String(value || "").replace(/[^0-9]/g, ""); }
+					: function (value) { return String(value || "").replace(/[\s.\-]/g, "").toUpperCase(); };
+			}
 			var currentNormalized = normalize(currentValue);
 			var recognizedNormalized = normalize(recognizedValue);
 			var valuesEqual = currentNormalized === recognizedNormalized;
 			var onlyNonEmptyChoice = requiredValue && !recognizedNormalized;
 			var hasConflict = compareExisting && !valuesEqual && !onlyNonEmptyChoice;
+			// Never overwrite a different identifier of the chosen partner; without the right to change partners keep everything.
+			var identifierConflict = !!identifierGuard && compareExisting && currentNormalized !== "" && recognizedNormalized !== "" && !valuesEqual;
+			var takeBlocked = compareExisting && (row.getAttribute("data-take-allowed") === "0" || identifierConflict);
+			var conflictNote = row.querySelector(".auvorechnungsimport-identifier-conflict");
+			if (conflictNote) conflictNote.hidden = !identifierConflict;
+			if (takeBlocked) hasConflict = false;
 			var action = row.querySelector("[data-compare-action]");
-			if (action) {
+			if (action && takeBlocked) {
+				action.value = "skip";
+				action.hidden = true;
+				action.dataset.requiresChoice = "0";
+				delete action.dataset.userSelected;
+			} else if (action) {
 				action.dataset.requiresChoice = hasConflict ? "1" : "0";
 				if (!action.dataset.userSelected) action.value = hasConflict ? "" : ((requiredValue && currentNormalized === "") || (currentNormalized === "" && recognizedNormalized !== "") ? "take" : "skip");
 				// Bank: take/skip only exists for changing an existing account.

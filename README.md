@@ -599,6 +599,15 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Geändert: E-Rechnung, deren USt-IdNr. bzw. Steuernummer bei keinem Geschäftspartner
+  hinterlegt ist: Der Lieferant ist nicht mehr fest auf „neu anlegen“ gesetzt, sondern
+  frei wählbar (vorhandener Lieferant oder, wenn erlaubt, neu), mit Hinweis. Fehlt die
+  Angabe beim gewählten Lieferanten, wird sie zur Übernahme vorgeschlagen (dafür reicht das
+  Dolibarr-Recht, Geschäftspartner zu bearbeiten); ab der nächsten Rechnung wird er dann
+  automatisch erkannt. Einen abweichenden Wert überschreibt das Modul nie, die Rechnung
+  bekommt dann einen Hinweis in der internen Notiz. Ohne Recht zur Änderung von
+  Lieferanten werden dessen Daten nicht mehr zur Übernahme angeboten. Ein Treffer und
+  mehrere Treffer bleiben wie bisher (fest bzw. gesperrt).
 - Geändert: Die Bankdaten-Abfrage übernimmt neben dem Banknamen auch die BIC des Dienstes, wenn die
   Rechnung keine BIC nennt (bei der Analyse im Hintergrund und bei der Lupe im Prüfformular). Eine BIC
   von der Rechnung oder eine eingetippte wird nicht überschrieben.

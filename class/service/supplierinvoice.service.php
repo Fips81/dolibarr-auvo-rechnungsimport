@@ -111,6 +111,7 @@ class AuvoRechnungsimportSupplierInvoiceService
 		$headerNote = auvorechnungsimport_header_note($extracted, auvorechnungsimport_header_labels($langs));
 		if ($headerNote !== '') $invoice->note_private .= "\n".$headerNote;
 		if ($command->taxIdMissing) $invoice->note_private .= "\n".$langs->trans('AuvoRechnungsimportNoteTaxIdMissing');
+		foreach ($command->identifierMismatches as $identifierNote) $invoice->note_private .= "\n".$identifierNote;
 		$invoice->cond_reglement_id = $request->paymentConditionId;
 		$invoice->mode_reglement_id = $request->paymentModeId;
 		if ($request->dueDate) {
