@@ -324,7 +324,10 @@
 				current.classList.toggle("auvorechnungsimport-value-selected-old", !!actionResolved && action.value === "skip" && !!currentNormalized);
 			}
 		var recognizedCell = recognized ? recognized.closest("td") : null;
-		if (recognizedCell) recognizedCell.classList.toggle("auvorechnungsimport-value-selected-new", !!actionResolved && action.value === "take" && !!recognizedNormalized);
+		// Green marks what is taken over. With an existing supplier or bank account that is the resolved choice; for a new supplier
+		// (no comparison, the take/skip choice is still shown) every value set to "take" is green, so take and skip are easy to tell apart.
+		var showAsTaken = compareExisting ? (!!actionResolved && action.value === "take") : (!!action && !action.hidden && action.value === "take");
+		if (recognizedCell) recognizedCell.classList.toggle("auvorechnungsimport-value-selected-new", showAsTaken && !!recognizedNormalized);
 		});
 	}
 	// Fetch the selected partner through Dolibarr so the review compares against current database values.
@@ -391,6 +394,8 @@
 		var selected = document.querySelector("input[name=supplier_mode]:checked");
 		var isNew = selected && selected.value === "new";
 		if (existingSupplier) existingSupplier.style.display = isNew ? "none" : "";
+		var supplierCodeRow = document.getElementById("auvorechnungsimport-supplier-code-row");
+		if (supplierCodeRow) supplierCodeRow.style.display = isNew ? "" : "none";
 		if (supplierName) supplierName.required = !!isNew;
 		if (supplierCountryInput) supplierCountryInput.required = !!isNew;
 		loadSelectedSupplierDetails();
@@ -1188,7 +1193,11 @@
 		if (netTotal) netTotal.textContent = formatAmount(sumNet);
 		if (grossTotal) grossTotal.textContent = formatAmount(sumGross);
 		if (toBook) toBook.textContent = formatAmount(booked);
-		if (skipFeedback) skipFeedback.textContent = Math.abs(skipped) > 0.005 ? skipWarning.replace("__AMOUNT__", formatAmount(skipped)) : "";
+		if (skipFeedback) {
+			var skipText = Math.abs(skipped) > 0.005 ? skipWarning.replace("__AMOUNT__", formatAmount(skipped)) : "";
+			skipFeedback.textContent = skipText;
+			skipFeedback.style.display = skipText ? "" : "none";
+		}
 		var createButton = document.getElementById("auvorechnungsimport-create-invoice");
 		if (createButton) {
 			createButton.disabled = !valid || ((netMismatch || grossMismatch) && !allowDraftMismatch) || germanTaxIdBlocksDraft;

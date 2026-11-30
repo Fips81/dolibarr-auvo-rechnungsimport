@@ -537,6 +537,12 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ### 1.0.0 (in Arbeit)
 
+- Geändert: Bei einem neuen Lieferanten ist ein erkannter Wert grün hinterlegt, wenn
+  „Übernehmen“ gewählt ist (wie beim vorhandenen Lieferanten); das Länderfeld ist in
+  dieser Zelle durchsichtig. Die Warnung zu weggelassenen Positionen steht jetzt als
+  gelber Hinweis über der Positionstabelle und sagt „… niedriger als die eingelesene
+  Rechnung“. Die Zeile „Lieferantennummer“ erscheint auch, wenn man erst nach dem Laden
+  auf „Neuen Lieferanten anlegen“ umschaltet.
 - Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
   bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
   bestehende Nutzer.
