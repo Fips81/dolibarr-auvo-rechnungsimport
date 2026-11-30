@@ -10,13 +10,11 @@
  */
 
 /**
- * Reading of the answer of the optional bank lookup (SEPA Toolbox, one bank code). Standalone (no Dolibarr),
- * so tests/bank-lookup-tests.php can load it.
+ * Reading of the answer of the optional bank lookup. Standalone, loaded by tests/bank-lookup-tests.php.
  */
 
 /**
- * The bank name and the BIC from the JSON answer of the lookup. Values with control characters or of a wrong form
- * are dropped, so nothing odd reaches the review form.
+ * The bank name and the BIC from the JSON answer; values of a wrong form are dropped.
  *
  * @param string $json Body of the answer
  * @return array{bank_name:string,bic:string}

@@ -10,8 +10,7 @@
  */
 
 /**
- * CLI test of the reading of the bank lookup answer (bank name and BIC). Needs no Dolibarr and makes no request.
- * Run: php tests/bank-lookup-tests.php
+ * CLI test of the reading of the bank lookup answer (no request). Run: php tests/bank-lookup-tests.php
  */
 
 require_once __DIR__.'/../core/lib/auvorechnungsimport_banklookup.php';
