@@ -51,7 +51,35 @@ if ($object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_f
 	$duplicateConfirmation = is_array($extracted['duplicate_confirmation'] ?? null) ? $extracted['duplicate_confirmation'] : array();
 	print '<div class="warning">'.$langs->trans('AuvoRechnungsimportDuplicateConfirmed').'</div>';
 	$duplicateTarget = $statusView->duplicate;
-	if ($duplicateTarget) print '<p>'.$langs->trans('AuvoRechnungsimportDuplicateOf').' '.$duplicateTarget->getNomUrl(1).'</p>';
+	$hashOriginal = '';
+	// Recognized by identical file content: name the original (supplier invoice, earlier import or ECM file).
+	if (in_array($duplicateConfirmation['reason'] ?? '', array('file_hash', 'ecm_file'), true)) {
+		$hashOriginal = AuvoRechnungsimportFileDuplicateService::link($db, $user, $langs, array(
+			'fk_facture_fourn' => (int) ($duplicateConfirmation['duplicate_of_supplier_invoice_id'] ?? 0),
+			'id' => (int) ($duplicateConfirmation['duplicate_of_import_id'] ?? 0),
+			'ref' => (string) ($duplicateConfirmation['duplicate_of_import_ref'] ?? ''),
+			'ecm_id' => (int) ($duplicateConfirmation['duplicate_of_ecm_id'] ?? 0),
+			'filename' => (string) ($duplicateConfirmation['duplicate_of_ecm_filename'] ?? ''),
+			'filepath' => (string) ($duplicateConfirmation['duplicate_of_ecm_filepath'] ?? ''),
+			'object_type' => (string) ($duplicateConfirmation['duplicate_of_ecm_object_type'] ?? ''),
+			'object_id' => (int) ($duplicateConfirmation['duplicate_of_ecm_object_id'] ?? 0),
+		));
+	}
+	// One sentence naming every place the file already is (the stored original first, then what else exists now), comma separated.
+	if ($hashOriginal !== '') {
+		$hashFinds = array($hashOriginal);
+		if (!empty($object->file_hash)) {
+			$storedKey = auvorechnungsimport_duplicate_key(array('id' => (int) ($duplicateConfirmation['duplicate_of_import_id'] ?? 0), 'ecm_id' => (int) ($duplicateConfirmation['duplicate_of_ecm_id'] ?? 0)));
+			$ownHashes = auvorechnungsimport_file_hashes(DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath);
+			foreach (AuvoRechnungsimportFileDuplicateService::findAll($db, (string) $object->file_hash, $ownHashes['md5'] ?? '', (int) $object->id) as $alsoMatch) {
+				if (auvorechnungsimport_duplicate_key($alsoMatch) === $storedKey) continue;
+				$alsoLink = AuvoRechnungsimportFileDuplicateService::link($db, $user, $langs, $alsoMatch);
+				if ($alsoLink !== '' && !in_array($alsoLink, $hashFinds, true)) $hashFinds[] = $alsoLink;
+			}
+		}
+		print '<p>'.$langs->transnoentities('AuvoRechnungsimportHashDuplicateReason', implode(', ', $hashFinds)).'</p>';
+	}
+	elseif ($duplicateTarget) print '<p>'.$langs->trans('AuvoRechnungsimportDuplicateOf').' '.$duplicateTarget->getNomUrl(1).'</p>';
 	} elseif ((int) $object->status === ImportedInvoice::STATUS_REJECTED) {
 		$rejection = is_array($extracted['rejection'] ?? null) ? $extracted['rejection'] : array();
 		print '<div class="info">'.$langs->trans('AuvoRechnungsimportRejected');

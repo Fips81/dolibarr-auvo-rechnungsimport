@@ -10,6 +10,7 @@ CREATE TABLE llx_auvorechnungsimport_importedinvoice (
 	original_filename varchar(255) NOT NULL,
 	filepath varchar(255) NOT NULL,
 	source varchar(24) DEFAULT 'unknown' NOT NULL,
+	file_hash varchar(64),
 	extraction_method varchar(32),
 	extracted_data text,
 	fk_soc integer,

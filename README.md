@@ -443,8 +443,41 @@ gelernt werden. Vorschläge bleiben überprüfbar.
 
 Das Modul weist auf bereits importierte Rechnungen mit gleicher
 Lieferanten-Rechnungsnummer und gleichem Betrag hin; bekannte, abweichende
-USt-IDs werden dabei berücksichtigt. Ein identischer PDF-Datei-Hash-Abgleich
-und die Suche in Dolibarrs ECM sind derzeit noch nicht implementiert.
+USt-IDs werden dabei berücksichtigt.
+
+Importe in manchen Status zählen dabei nicht, damit sich eine solche Datei erneut hochladen
+lässt: in den Einstellungen wählbar (`AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES`), Standard
+„Fehler“ (Auswertung gescheitert) und „Zurückgewiesen“. Leer heißt: alle Status zählen.
+
+Zusätzlich wird beim Eingang der Dateiinhalt verglichen (SHA-256). Ist dieselbe
+Datei schon als Import vorhanden oder in Dolibarrs Dokumentenmanager (ECM)
+abgelegt, wird sie nicht noch einmal analysiert. Beim manuellen Upload wird sie
+nicht gespeichert, und die Meldung nennt das Original; der E-Mail-Sammler legt
+sie als „Duplikat“ ab und verweist auf das Original.
+
+Im ECM zählt jede Datei, nicht nur Lieferantenrechnungen. Das Original wird mit
+seiner Art genannt (zum Beispiel „Lieferantenrechnung SI2611-0001“, „Kundenrechnung“,
+„Lieferantenbestellung“, „Angebot“ oder „Import“). Gibt es mehrere Treffer, werden alle genannt, durch Komma getrennt und jeder für sich (bis zu 8; jeder
+Import einzeln, eine ECM-Datei als Beleg); der beste steht zuerst: der zu einer
+Lieferantenrechnung gehört, dann eine ECM-Datei an einem Beleg, dann ein früherer
+Import, zuletzt eine ECM-Datei ohne Beleg. Eine Zuordnung von Import zu
+Lieferantenrechnung wird dabei nicht abgeleitet (auch nicht aus der Notiz der
+Rechnung). Den Beleg einer ECM-Datei liest das Modul aus ihrem
+ECM-Eintrag und, wenn dort nichts steht, wie Dolibarrs ECM-Liste aus der Nummer
+im Ordnernamen; ist der Beleg umbenannt oder gelöscht, steht nur der Dateiname
+(nur für Benutzer mit ECM-Leserecht).
+
+Legt das Modul eine Lieferantenrechnung an, trägt es die angehängte Originaldatei
+sofort in den ECM-Index ein (mit Verweis auf die Rechnung). Sonst würde Dolibarr sie
+erst indizieren, wenn jemand den ECM öffnet, und eine zweite Mail mit derselben
+Datei bliebe bis dahin unerkannt.
+
+Für ECM-Treffer dient der dort gespeicherte MD5 nur zur Vorauswahl; entscheidend
+ist der Vergleich der echten Datei (SHA-256), und nur Dateien unterhalb des
+Dolibarr-Datenverzeichnisses zählen. Der Abgleich kennt nur Importe, die nach
+dieser Version eingegangen sind; ältere haben keinen Hash. Ein gleicher Hash
+heißt nur „gleiche Bytes“, nicht „gleiche Rechnung gebucht“; die Prüfung nach
+Rechnungsnummer und Betrag bleibt zusätzlich bestehen.
 
 ### Werden Rechnungsdaten an externe KI- oder OCR-Dienste gesendet?
 
@@ -494,6 +527,9 @@ Fehlercode, wenn eine Prüfung scheitert):
 - `php tests/reminder-tests.php` (CI): Empfängerliste, wachsende Erinnerungsabstände
   und der Aufbau der Mail (mit Platzhaltern für die Dolibarr-Funktionen).
 - `php tests/new-product-tests.php` (CI): Referenz und Buchungskonto (Einkauf) eines neuen Artikels.
+- `php tests/attachment-name-tests.php` (CI): Dekodierung von Anhangsnamen aus E-Mails.
+- `php tests/hash-duplicate-tests.php` (CI): Datei-Hashes, Pfadprüfung für ECM-Dateien
+  und die gespeicherten Duplikatdaten (die Datenbanksuche selbst braucht Dolibarr).
 - `php tests/own-company-tests.php`: Erkennung der eigenen Firma (USt-ID,
   Steuernummer, Name; bei E-Rechnungen entscheiden die Kennungen).
 - `php tests/text-recognition-tests.php`: Kopfdaten-Erkennung im PDF-Text
@@ -591,6 +627,23 @@ jedes Modul bleibt einzeln installier- und entfernbar.
   der Position, rechtsbündig unter der Spalte „Produkt“: Ankreuzfeld mit sichtbarem
   Text, dann (wenn angekreuzt) Referenz, Bezeichnung und Typ nebeneinander. Vorher
   waren die Felder in die schmale Produktspalte gequetscht.
+- Neu: Die Duplikatprüfung nach Dateiinhalt hat zwei Einstellungen (beide Standard an):
+  gegen frühere Importe (`AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS`) und gegen den ECM
+  (`AUVORECHNUNGSIMPORT_HASHCHECK_ECM`; dazu gehört auch, die Originaldatei einer
+  angelegten Rechnung sofort in den ECM-Index einzutragen). Sind beide aus, wird nicht
+  auf gleiche Dateien geprüft; der Hash der Datei wird trotzdem gespeichert.
+- Fix: Der E-Mail-Sammler erkennt auch PDFs, deren Dateiname einen Umlaut enthält
+  (der Name kommt dann MIME-kodiert an und wurde nicht als PDF erkannt; „In dieser
+  E-Mail wurden keine nichtleeren PDF- oder XML-Anhänge gefunden“). Es wird nur die
+  Endung geprüft, nicht „PDF/A“.
+- Neu: Dateien mit gleichem Inhalt (SHA-256) wie ein früherer Import oder eine
+  ECM-Datei werden erkannt: nicht erneut gespeichert (manueller Upload) bzw. als
+  Duplikat abgelegt (E-Mail-Sammler). Die an eine angelegte Rechnung angehängte
+  Originaldatei wird sofort in den ECM-Index eingetragen. Nach dem Update das Modul einmal
+  deaktivieren und aktivieren, damit die neue Spalte `file_hash` angelegt wird.
+- Fix: In der Produktsuche der Prüfseite wird ein einzelner Treffer nicht mehr sofort
+  übernommen (bei „Te“ wurde „Telefon“ gewählt, bevor man fertig getippt hatte). Man
+  wählt selbst; die Dolibarr-Einstellung bleibt für andere Seiten unverändert.
 - Geändert: Die Lieferantenbestellung wird nur noch bis „genehmigt“ geführt (vorher
   bis „bestellt“ und als abgerechnet markiert). Das ändert den Ablauf für
   bestehende Nutzer.

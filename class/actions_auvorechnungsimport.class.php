@@ -56,6 +56,7 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		}
 		$files = array();
 		$readErrors = array();
+		$skippedExtensions = array();
 		foreach ($attachments as $key => $attachment) {
 			$name = '';
 			$content = '';
@@ -72,8 +73,11 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 				$content = $attachment;
 			}
 
+			// A name with an umlaut arrives MIME-encoded ("=?UTF-8?Q?Abl=C3=B6se.pdf?="): decode it first, or a good PDF is skipped.
+			$name = auvorechnungsimport_decode_attachment_name($name);
 			$extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
 			if (!in_array($extension, array('pdf', 'xml'), true)) {
+				$skippedExtensions[] = $extension !== '' ? $extension : '(none)';
 				continue;
 			}
 			if (is_object($attachment)) {
@@ -104,11 +108,14 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		if (empty($files)) {
 			$message = $langs->trans('AuvoRechnungsimportEmailNoSupportedAttachments');
 			$this->appendEmailCollectorLog($object, $message);
-			dol_syslog('AuVo Rechnungsimport Email Collector: '.$message.' Email skipped.', LOG_INFO);
+			// Only the file extensions are logged, not the names (they can hold personal data).
+			dol_syslog('AuVo Rechnungsimport Email Collector: '.$message.' Attachments seen: '.count($attachments).($skippedExtensions ? ' (extensions: '.implode(', ', $skippedExtensions).')' : '').'. Email skipped.', LOG_INFO);
 			return 1;
 		}
 
 		$writtenFiles = array();
+		$queuedFiles = 0;
+		$duplicateFiles = 0;
 		foreach ($files as $file) {
 			$import = new ImportedInvoice($this->db);
 			$import->date_creation = dol_now();
@@ -119,6 +126,19 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 			$import->status = $spamFlagged ? ImportedInvoice::STATUS_SPAM_REVIEW : ImportedInvoice::STATUS_QUEUED;
 			if ($spamFlagged) {
 				$import->extracted_data = json_encode(array('spam_detection' => array('header' => $spamHeaderName, 'value' => $spamHeaderValue)));
+			}
+			// Identical bytes to an earlier import or an ECM file: keep the file for the record, but as a duplicate that is
+			// not analysed again. Spam review keeps its own status.
+			$fileHashes = auvorechnungsimport_content_hashes($file['content']);
+			$import->file_hash = $fileHashes['sha256'];
+			$hashMatch = AuvoRechnungsimportFileDuplicateService::find($this->db, $fileHashes['sha256'], $fileHashes['md5']);
+			if ($hashMatch && !$spamFlagged) {
+				$import->status = ImportedInvoice::STATUS_DUPLICATE;
+				$import->extracted_data = json_encode(array('duplicate_confirmation' => auvorechnungsimport_hash_duplicate_data($hashMatch, dol_now())), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+				if (!empty($hashMatch['fk_facture_fourn'])) $import->fk_facture_fourn = (int) $hashMatch['fk_facture_fourn'];
+				$duplicateFiles++;
+			} elseif (!$spamFlagged) {
+				$queuedFiles++;
 			}
 
 			if ($import->create($user) <= 0) {
@@ -195,8 +215,13 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		if ($spamFlagged) {
 			$this->appendEmailCollectorLog($object, $langs->trans('AuvoRechnungsimportEmailSpamHeld', count($files)));
 		} else {
-			$this->scheduleEmailCollectorQueueStart(count($files));
-			$this->appendEmailCollectorLog($object, $langs->trans('AuvoRechnungsimportEmailQueued', count($files)));
+			if ($queuedFiles > 0) {
+				$this->scheduleEmailCollectorQueueStart($queuedFiles);
+				$this->appendEmailCollectorLog($object, $langs->trans('AuvoRechnungsimportEmailQueued', $queuedFiles));
+			}
+			if ($duplicateFiles > 0) {
+				$this->appendEmailCollectorLog($object, $langs->transnoentities('AuvoRechnungsimportEmailHashDuplicates', $duplicateFiles));
+			}
 		}
 		return 1;
 	}

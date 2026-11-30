@@ -25,6 +25,7 @@ if (!$res) {
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once __DIR__.'/../class/importedinvoice.class.php';
+require_once __DIR__.'/../core/lib/auvorechnungsimport_filehash.php';
 require_once __DIR__.'/../class/service/reminderdigest.service.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_newproduct.php';
 
@@ -52,6 +53,8 @@ if ($action == 'update') {
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', GETPOSTINT('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', GETPOSTINT('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', GETPOSTINT('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID') ? 1 : 0, 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS', GETPOSTINT('AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS') ? 1 : 0, 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_HASHCHECK_ECM', GETPOSTINT('AUVORECHNUNGSIMPORT_HASHCHECK_ECM') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_BANK_LOOKUP', GETPOSTINT('AUVORECHNUNGSIMPORT_BANK_LOOKUP') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	foreach (array('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE') as $modeConst) {
 		$mode = GETPOST($modeConst, 'alpha');
@@ -73,6 +76,9 @@ if ($action == 'update') {
 	$deleteStatuses = is_array($deleteStatuses) ? array_unique(array_map('intval', $deleteStatuses)) : array();
 	$deleteStatuses = array_values(array_intersect($deleteStatuses, $validDeleteStatuses));
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', implode(',', $deleteStatuses), 'chaine', 0, '', $conf->entity);
+	// Statuses that do not count as "file already there" in the duplicate check by file content (empty = all count).
+	$hashIgnored = auvorechnungsimport_parse_status_list(GETPOST('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', 'array'), $validDeleteStatuses);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', implode(',', $hashIgnored), 'chaine', 0, '', $conf->entity);
 	$ownCompanyAliases = GETPOST('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES', 'array');
 	$normalizedAliases = array();
 	foreach ((array) $ownCompanyAliases as $alias) {
@@ -159,6 +165,12 @@ print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportRequireGerman
 print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) ? ' checked' : '').'>';
 print '</td></tr>';
 
+foreach (array('AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS' => 'AuvoRechnungsimportHashCheckImports', 'AUVORECHNUNGSIMPORT_HASHCHECK_ECM' => 'AuvoRechnungsimportHashCheckEcm') as $hashConst => $hashLabel) {
+	print '<tr class="oddeven"><td>'.$langs->trans($hashLabel).'<br><span class="opacitymedium small">'.$langs->trans($hashLabel.'Help').'</span></td><td>';
+	print '<input type="checkbox" name="'.$hashConst.'" value="1"'.(getDolGlobalInt($hashConst, 1) ? ' checked' : '').'>';
+	print '</td></tr>';
+}
+
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportBankLookup').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportBankLookupHelp').'</span></td><td>';
 print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_BANK_LOOKUP" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 0) ? ' checked' : '').'>';
 print '</td></tr>';
@@ -206,6 +218,11 @@ $deleteStatusOptions = array(
 $blockedDeleteStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportDeleteBlockedStatuses').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportDeleteBlockedStatusesHelp').'</span></td><td>';
 print Form::multiselectarray('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', $deleteStatusOptions, array_map('strval', $blockedDeleteStatuses), 0, 0, 'minwidth300', 1, 400);
+print '</td></tr>';
+
+$hashIgnoredStatuses = auvorechnungsimport_parse_status_list(getDolGlobalString('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', ImportedInvoice::STATUS_REJECTED.','.ImportedInvoice::STATUS_ERROR), array_keys($deleteStatusOptions));
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportHashCheckIgnoreStatuses').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportHashCheckIgnoreStatusesHelp').'</span></td><td>';
+print Form::multiselectarray('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', $deleteStatusOptions, array_map('strval', $hashIgnoredStatuses), 0, 0, 'minwidth300', 1, 400);
 print '</td></tr>';
 
 $ownCompanyAliases = getDolGlobalString('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES');
