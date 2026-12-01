@@ -904,6 +904,7 @@
 		quantity: feedback.dataset.fieldQuantity || "Quantity",
 		price: feedback.dataset.fieldPrice || "Price",
 		vat: feedback.dataset.fieldVat || "VAT",
+		reason: feedback.dataset.fieldReason || "Reason",
 		product: feedback.dataset.fieldProduct || "Product",
 		account: feedback.dataset.fieldAccount || "Accounting code (purchase)",
 		ref: feedback.dataset.fieldRef || "Ref.",
@@ -1030,7 +1031,8 @@
 		return Number.isFinite(amount) ? amount : null;
 	}
 	// Amounts of lines the user deleted: taken off the expected totals like omitted lines.
-	var deletedNet = 0, deletedGross = 0;
+	// Lines deleted before the review was saved are no longer on the page; the server hands in their sum.
+	var deletedNet = parseFloat(feedback.dataset.deletedNet) || 0, deletedGross = parseFloat(feedback.dataset.deletedGross) || 0;
 	updateTotals = function () {
 		// Mirror server-side line, required-field and tax-country checks to explain blockers before submission.
 		var sumNet = 0, sumGross = 0, booked = 0, skipped = 0, skippedNet = 0, skippedGross = 0, count = 0, valid = true, hasPositiveVat = false;
@@ -1041,8 +1043,18 @@
 			var modeSelect = row.querySelector("select.auvorechnungsimport-mode");
 			if (!modeSelect) return;
 			var mode = modeSelect.value;
+			var reasonField = row.querySelector(".auvorechnungsimport-line-reason");
+			var reasonWrap = reasonField ? reasonField.parentNode : null;
+			if (reasonWrap) reasonWrap.style.display = mode === "skip" ? "" : "none";
+			// Mirrors AuvoRechnungsimportInvoiceValidationService::validateLines() (left-out line under "required").
+			var reasonMissing = mode === "skip" && feedback.dataset.reasonMode === "required" && !!reasonField && !reasonField.value.trim();
+			// Same yellow frame and star as the other required values (the class is on the wrapper of the field).
+			if (reasonWrap) {
+				reasonWrap.classList.toggle("auvorechnungsimport-required-missing", reasonMissing);
+				reasonWrap.classList.toggle("auvorechnungsimport-required-indicator", mode === "skip" && feedback.dataset.reasonMode === "required");
+			}
 			// Leaving out or deleting a line takes its gross amount off the expected totals, which needs the VAT rate.
-			// An info line without an amount (quantity 0 or price 0) needs none.
+			// An info line without an amount (quantity 0 or price 0) needs none. Mirrors validateLines() and AuvoRechnungsimportLeftOutLinesService::deletionAllowed().
 			var vatField = row.querySelector(".auvorechnungsimport-line-vat");
 			if (vatField) {
 				var amountQty = row.querySelector(".auvorechnungsimport-line-qty");
@@ -1075,6 +1087,7 @@
 				[labelInput, qtyInput, priceInput, vatInput, row.querySelector(".auvorechnungsimport-product-picker")].forEach(function (control) { markRequiredCell(control, false, false); });
 				return;
 			}
+			if (reasonMissing) { missing.push(fieldLabels.reason + " (" + fieldLabels.line + " " + lineNumber + ")"); valid = false; }
 			markRequiredCell(labelInput, mode !== "skip" && !labelInput.value.trim(), mode !== "skip");
 			markRequiredCell(qtyInput, mode !== "skip" && (!qtyInput.value.trim() || qty === null || qty === 0), mode !== "skip");
 			markRequiredCell(priceInput, mode !== "skip" && (!priceInput.value.trim() || unit === null), mode !== "skip");
@@ -1283,46 +1296,109 @@
 		}
 	};
 
+	// Asks for the reason of a deleted line in a dialog of the page (not a browser dialog, which may be blocked). done(null) = cancelled.
+	function askDeleteReason(select, done) {
+		var reasonMode = feedback.dataset.reasonMode || "optional";
+		// A reason already typed for the line (while it was left out) is the starting value.
+		var lineReasonField = select.closest("tr") ? select.closest("tr").querySelector(".auvorechnungsimport-line-reason") : null;
+		var presetReason = lineReasonField ? lineReasonField.value.trim() : "";
+		if (typeof HTMLDialogElement === "undefined") {
+			// Old browser without <dialog>: same rules with the browser's own dialogs.
+			if (reasonMode === "off") { done(window.confirm(select.dataset.deleteConfirm || "") ? "" : null); return; }
+			var answer = window.prompt((select.dataset.deleteConfirm || "") + "\n" + (select.dataset.reasonPrompt || ""), presetReason);
+			while (answer !== null && reasonMode === "required" && !answer.trim()) {
+				answer = window.prompt((select.dataset.deleteConfirm || "") + "\n" + (select.dataset.reasonPrompt || "") + " *", "");
+			}
+			done(answer);
+			return;
+		}
+		var dialog = document.createElement("dialog");
+		dialog.className = "auvorechnungsimport-delete-dialog";
+		var text = document.createElement("p");
+		text.textContent = select.dataset.deleteConfirm || "Delete this invoice line?";
+		dialog.appendChild(text);
+		var input = null;
+		if (reasonMode !== "off") {
+			input = document.createElement("input");
+			input.type = "text";
+			input.maxLength = 200;
+			input.placeholder = (select.dataset.reasonPrompt || "") + (reasonMode === "required" ? " *" : "");
+			input.value = presetReason.slice(0, 200);
+			dialog.appendChild(input);
+		}
+		var buttons = document.createElement("div");
+		buttons.className = "center";
+		var cancel = document.createElement("button");
+		cancel.type = "button";
+		cancel.className = "button button-cancel";
+		cancel.textContent = select.dataset.cancelLabel || "Cancel";
+		var ok = document.createElement("button");
+		ok.type = "button";
+		ok.className = "button";
+		ok.textContent = select.dataset.deleteLabel || "Delete";
+		ok.disabled = reasonMode === "required" && !presetReason;
+		buttons.appendChild(ok);
+		buttons.appendChild(document.createTextNode(" "));
+		buttons.appendChild(cancel);
+		dialog.appendChild(buttons);
+		var result = null;
+		if (input) input.addEventListener("input", function () { ok.disabled = reasonMode === "required" && !input.value.trim(); });
+		cancel.addEventListener("click", function () { dialog.close(); });
+		ok.addEventListener("click", function () { result = input ? input.value : ""; dialog.close(); });
+		dialog.addEventListener("close", function () { dialog.remove(); done(result); });
+		document.body.appendChild(dialog);
+		dialog.showModal();
+		// Focus: the reason field, or "Cancel" when there is none, so that Enter cannot delete by accident.
+		if (input) input.focus();
+		else cancel.focus();
+	}
 	document.querySelectorAll("select.auvorechnungsimport-mode").forEach(function (select) {
 		var previousMode = select.value;
 		select.addEventListener("change", function () {
 			if (select.value === "delete") {
-				if (!window.confirm(select.dataset.deleteConfirm || "Delete this invoice line?")) {
-					select.value = previousMode;
-					var restoredIcon = select.parentElement.querySelector(".auvorechnungsimport-mode-code");
-					if (restoredIcon) restoredIcon.textContent = { book: "➕", cost: "➖", skip: "✖️" }[previousMode] || "?";
-					return;
-				}
-				var lineRow = select.closest("tr.auvorechnungsimport-line");
-				var match = select.name.match(/^line_mode_(\d+)$/);
-				var form = lineTable.closest("form");
-				if (lineRow && match && form) {
-					var deletedField = document.createElement("input");
-					deletedField.type = "hidden";
-					deletedField.name = "line_deleted_" + match[1];
-					deletedField.value = "1";
-					form.appendChild(deletedField);
-					// The amounts of the line stay in the form (the row is removed): the server takes them off the expected totals.
-					lineRow.querySelectorAll("input[name^=line_qty_], input[name^=line_price_]").forEach(function (field) {
-						var keep = document.createElement("input");
-						keep.type = "hidden";
-						keep.name = field.name;
-						keep.value = field.value;
-						form.appendChild(keep);
-					});
-					var keepVat = lineRow.querySelector(".auvorechnungsimport-line-vat");
-					if (keepVat) {
-						var vatKeep = document.createElement("input");
-						vatKeep.type = "hidden";
-						vatKeep.name = keepVat.name;
-						vatKeep.value = keepVat.value;
-						form.appendChild(vatKeep);
+				askDeleteReason(select, function (deleteReason) {
+					if (deleteReason === null) {
+						select.value = previousMode;
+						var restoredIcon = select.parentElement.querySelector(".auvorechnungsimport-mode-code");
+						if (restoredIcon) restoredIcon.textContent = { book: "➕", cost: "➖", skip: "✖️" }[previousMode] || "?";
+						return;
 					}
-					deletedNet += parseFloat(lineRow.dataset.netValue) || 0;
-					deletedGross += parseFloat(lineRow.dataset.grossValue) || 0;
-					lineRow.remove();
-					updateTotals();
-				}
+					var lineRow = select.closest("tr.auvorechnungsimport-line");
+					var match = select.name.match(/^line_mode_(\d+)$/);
+					var form = lineTable.closest("form");
+					if (lineRow && match && form) {
+						var deletedField = document.createElement("input");
+						deletedField.type = "hidden";
+						deletedField.name = "line_deleted_" + match[1];
+						deletedField.value = "1";
+						form.appendChild(deletedField);
+						// The amounts of the line stay in the form (the row is removed): the server takes them off the expected totals.
+						lineRow.querySelectorAll("input[name^=line_qty_], input[name^=line_price_], input[name^=line_label_]").forEach(function (field) {
+							var keep = document.createElement("input");
+							keep.type = "hidden";
+							keep.name = field.name;
+							keep.value = field.value;
+							form.appendChild(keep);
+						});
+						var reasonKeep = document.createElement("input");
+						reasonKeep.type = "hidden";
+						reasonKeep.name = "line_reason_" + match[1];
+						reasonKeep.value = deleteReason.trim().slice(0, 200);
+						form.appendChild(reasonKeep);
+						var keepVat = lineRow.querySelector(".auvorechnungsimport-line-vat");
+						if (keepVat) {
+							var vatKeep = document.createElement("input");
+							vatKeep.type = "hidden";
+							vatKeep.name = keepVat.name;
+							vatKeep.value = keepVat.value;
+							form.appendChild(vatKeep);
+						}
+						deletedNet += parseFloat(lineRow.dataset.netValue) || 0;
+						deletedGross += parseFloat(lineRow.dataset.grossValue) || 0;
+						lineRow.remove();
+						updateTotals();
+					}
+				});
 				return;
 			}
 			previousMode = select.value;

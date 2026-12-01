@@ -37,10 +37,11 @@ class AuvoRechnungsimportInvoiceValidationService
 	 * @param bool $canCreateProduct Whether a product variant may be created
 	 * @param bool $canCreateNewProduct Whether a new simple product may be created from a line
  * @param string $buyAccountMode hide, show or required: whether a new product needs its purchase accounting account
+ * @param string $leftOutReasonMode required, optional or off: whether leaving out or deleting a line needs a reason
  * @param bool $newProductRefRequired Whether a new product needs a reference entered (else Dolibarr numbers it)
 	 * @return array<string,mixed>
 	 */
-	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct = false, $buyAccountMode = 'hide', $newProductRefRequired = true)
+	public static function validateLines($request, array $invoiceLines, array $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct = false, $buyAccountMode = 'hide', $newProductRefRequired = true, $leftOutReasonMode = 'optional')
 	{
 		$result = array(
 			'error' => '',
@@ -60,8 +61,14 @@ class AuvoRechnungsimportInvoiceValidationService
 				// A deleted line is taken off the expected totals like an omitted one (its form fields are not sent any more,
 				// so the amount comes from the recognized line). Without a VAT rate the gross amount cannot be taken off;
 				// an info line without an amount (quantity 0 or price 0) needs none.
+				// Same rules as AuvoRechnungsimportLeftOutLinesService::deletionAllowed(): a deletion that fails them is saved
+				// as a left-out line, so it is back on the page with fields to add the reason or VAT rate.
 				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null && abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005) {
 					$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
+					break;
+				}
+				if ($leftOutReasonMode === 'required' && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
+					$result['error'] = 'AuvoRechnungsimportErrLeftOutReason';
 					break;
 				}
 				$deletedPriceBase = $smallBusiness19 || (($line['price_base'] ?? 'HT') === 'TTC') ? 'TTC' : 'HT';
@@ -85,6 +92,10 @@ class AuvoRechnungsimportInvoiceValidationService
 			// Only a left-out line with an amount needs its VAT rate; an info line (quantity 0 or price 0) does not.
 			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19 && abs((float) price2num($qtyInput) * (float) price2num($priceInput, 'MU')) >= 0.005) {
 				$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
+				break;
+			}
+			if ($mode === 'skip' && $leftOutReasonMode === 'required' && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
+				$result['error'] = 'AuvoRechnungsimportErrLeftOutReason';
 				break;
 			}
 			if ($mode !== 'skip' && ($labelInput === '' || $qtyInput === '' || (float) price2num($qtyInput) == 0 || $priceInput === '' || $vatInput === '')) {

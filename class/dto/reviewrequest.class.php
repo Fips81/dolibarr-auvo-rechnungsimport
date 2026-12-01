@@ -109,6 +109,8 @@ class AuvoRechnungsimportReviewRequest
 				'product_touched' => self::postInt('line_product_touched_'.$i) === 1,
 				'deleted' => self::postInt('line_deleted_'.$i) === 1,
 				'ref_supplier' => self::postString('line_ref_supplier_'.$i, 'alphanohtml'),
+				'left_out_reason' => self::postString('line_reason_'.$i, 'alphanohtml'),
+				'left_out_reason_posted' => array_key_exists('line_reason_'.$i, $_POST),
 				'label' => self::postString('line_label_'.$i, 'restricthtml'),
 				'price_base' => self::postString('line_price_base_'.$i, 'alpha'),
 				'create_variant' => self::postInt('create_variant_'.$i) === 1,
@@ -185,9 +187,13 @@ class AuvoRechnungsimportReviewRequest
 		$count = min(self::MAX_LINE_COUNT, max(1, (int) ($input['line_count'] ?? 0), count($persistedLines)));
 		$postedLines = is_array($input['lines'] ?? null) ? $input['lines'] : array();
 		$smallBusiness19 = !empty($extracted['small_business_19_detected']);
+		$storedDeletedLines = AuvoRechnungsimportLeftOutLinesService::storedDeletedLines($extracted);
+		global $conf;
+		$keepFourByteChars = isset($conf->db->character_set) && stripos((string) $conf->db->character_set, 'utf8mb4') === 0;
 		for ($i = 0; $i < $count; $i++) {
 			$line = is_array($persistedLines[$i] ?? null) ? $persistedLines[$i] : array();
 			$persistedLine = $line;
+			$line['position'] = AuvoRechnungsimportLeftOutLinesService::linePosition($persistedLine, $i, isset($persistedLines[$i]));
 			$posted = is_array($postedLines[$i] ?? null) ? $postedLines[$i] : array();
 			$qty = trim((string) ($posted['qty'] ?? ''));
 			$price = trim((string) ($posted['price'] ?? ''));
@@ -201,6 +207,9 @@ class AuvoRechnungsimportReviewRequest
 			$line['mode'] = $mode;
 			$line['deleted'] = !empty($posted['deleted']);
 			$line['ref_supplier'] = (string) ($posted['ref_supplier'] ?? '');
+			// Without a reason field (setting off) the stored reason is kept, so switching the setting back does not lose it.
+			// Emoji only where the database connection can store them (utf8mb4; Dolibarr default for old installations is utf8).
+			$line['left_out_reason'] = AuvoRechnungsimportLeftOutLinesService::normalizeReason(!empty($posted['left_out_reason_posted']) || !array_key_exists('left_out_reason_posted', $posted) ? ($posted['left_out_reason'] ?? '') : ($persistedLine['left_out_reason'] ?? ''), $keepFourByteChars);
 			$line['label'] = (string) ($posted['label'] ?? '');
 			$line['qty_input'] = $qty;
 			$line['price_input'] = $price;
@@ -229,10 +238,21 @@ class AuvoRechnungsimportReviewRequest
 				foreach (array('qty', 'price', 'vat_rate') as $key) {
 					if ($line[$key] === null && isset($persistedLine[$key])) $line[$key] = $persistedLine[$key];
 				}
+				if ($line['label'] === '' && isset($persistedLine['label'])) $line['label'] = (string) $persistedLine['label'];
 				if ($priceBase === '' && isset($persistedLine['price_base'])) $line['price_base'] = $persistedLine['price_base'];
 			}
 			$line['total'] = ($line['qty'] ?? 0) * ($line['price'] ?? 0);
 			$request->lines[$i] = $line;
+		}
+		// Lines deleted before the review was saved are not on the page any more: they come back as deleted lines,
+		// so the totals check, the note and the next save keep them with their reason.
+		foreach ($storedDeletedLines as $stored) {
+			$request->lines[] = array_merge($stored, array(
+				'deleted' => true, 'mode' => 'skip', 'ref_supplier' => '', 'fk_product' => 0, 'product_input_id' => 0,
+				'qty_input' => '', 'price_input' => '', 'vat_input' => '', 'create_variant' => false, 'create_product' => false,
+				'price_base' => $smallBusiness19 ? 'TTC' : $stored['price_base'], 'vat_rate' => $smallBusiness19 ? 0 : $stored['vat_rate'],
+				'total' => (float) ($stored['qty'] ?? 0) * (float) ($stored['price'] ?? 0),
+			));
 		}
 		return $request;
 	}

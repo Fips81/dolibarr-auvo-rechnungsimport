@@ -22,6 +22,7 @@ function price2num($value, $type = 'MU')
 // Use the real line-amount helper, not a copy, so the test follows production arithmetic.
 require_once __DIR__.'/../core/lib/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/../class/service/invoicevalidation.service.php';
+require_once __DIR__.'/../class/service/leftoutlines.service.php';
 
 $checks = 0;
 /**
@@ -68,6 +69,38 @@ check(abs($deleted['skipped_net'] - 380) < 0.001 && abs($deleted['skipped_gross'
 check(!$deleted['net_mismatch'] && !$deleted['gross_mismatch'], 'full invoice totals subtract deleted rows');
 $deletedOff = AuvoRechnungsimportInvoiceValidationService::validateLines($deletedRequest, $deletedLines, array('amount_ht' => 500, 'amount_ttc' => 595), false, false);
 check($deletedOff['net_mismatch'] && $deletedOff['gross_mismatch'], 'a real difference is still found after a delete');
+
+// Lines left out or deleted are named in the note of the invoice, with the reason if one was given.
+$noteLines = array(
+	0 => array('mode' => 'book', 'label' => 'Papier', 'qty' => 3, 'price' => 4.2, 'vat_rate' => 19, 'price_base' => 'HT'),
+	1 => array('mode' => 'skip', 'label' => 'Werbung', 'qty' => 1, 'price' => 100, 'vat_rate' => 19, 'price_base' => 'HT', 'left_out_reason' => ' nicht bestellt '),
+	2 => array('mode' => 'book', 'deleted' => true, 'label' => 'Lieferung', 'qty' => 10, 'price' => 5.9, 'vat_rate' => 19, 'price_base' => 'HT'),
+	3 => array('mode' => 'book', 'label' => '', 'qty' => '', 'price' => null, 'vat_rate' => null),
+	4 => array('mode' => 'skip', 'label' => '', 'qty' => '', 'price' => null, 'vat_rate' => null),
+);
+$noted = AuvoRechnungsimportLeftOutLinesService::leftOutLines($noteLines);
+check(count($noted) === 2, 'only real left-out and deleted lines are named (not booked or empty ones)');
+check($noted[0]['position'] === 2 && $noted[0]['reason'] === 'nicht bestellt' && !$noted[0]['deleted'] && abs($noted[0]['gross'] - 119) < 0.001, 'left-out line: position, trimmed reason, gross');
+check($noted[1]['position'] === 3 && $noted[1]['deleted'] && $noted[1]['reason'] === '' && abs($noted[1]['gross'] - 70.21) < 0.001, 'deleted line: position, no reason, gross');
+check(abs(AuvoRechnungsimportLeftOutLinesService::leftOutLines($noteLines, true)[0]['gross'] - 100) < 0.001, 'small business: gross equals the price');
+
+// Setting "reason": required refuses a left-out or deleted line without one; optional and off do not.
+check(AuvoRechnungsimportLeftOutLinesService::reasonMode('bogus') === 'optional' && AuvoRechnungsimportLeftOutLinesService::reasonMode('REQUIRED') === 'required' && AuvoRechnungsimportLeftOutLinesService::reasonMode('off') === 'off', 'reason setting: known values, optional as default');
+$reasonLines = array(
+	0 => array('qty' => 2, 'price' => 10, 'price_base' => 'HT', 'vat_rate' => 19),
+	1 => array('qty' => 4, 'price' => 95, 'price_base' => 'HT', 'vat_rate' => 19),
+);
+$bookedFirst = array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7);
+$skipNoReason = (object) array('lines' => array(0 => $bookedFirst, 1 => array('mode' => 'skip', 'label' => 'Werbung', 'qty_input' => '4', 'price_input' => '95', 'vat_input' => '19', 'price_base' => 'HT', 'left_out_reason' => '')));
+$skipReason = (object) array('lines' => array(0 => $bookedFirst, 1 => array('mode' => 'skip', 'label' => 'Werbung', 'qty_input' => '4', 'price_input' => '95', 'vat_input' => '19', 'price_base' => 'HT', 'left_out_reason' => 'nicht bestellt')));
+$deleteNoReason = (object) array('lines' => array(0 => $bookedFirst, 1 => array('deleted' => 1, 'left_out_reason' => '')));
+$deleteReason = (object) array('lines' => array(0 => $bookedFirst, 1 => array('deleted' => 1, 'left_out_reason' => 'Erkennungsfehler')));
+$v = function ($request, $mode) use ($reasonLines) { return AuvoRechnungsimportInvoiceValidationService::validateLines($request, $reasonLines, array(), false, false, false, 'hide', true, $mode)['error']; };
+check($v($skipNoReason, 'required') === 'AuvoRechnungsimportErrLeftOutReason', 'required: a left-out line without reason is refused');
+check($v($deleteNoReason, 'required') === 'AuvoRechnungsimportErrLeftOutReason', 'required: a deleted line without reason is refused');
+check($v($skipReason, 'required') === '' && $v($deleteReason, 'required') === '', 'required: with a reason both are accepted');
+check($v($skipNoReason, 'optional') === '' && $v($deleteNoReason, 'optional') === '', 'optional: no reason is fine');
+check($v($skipNoReason, 'off') === '' && $v($deleteNoReason, 'off') === '', 'off: no reason is asked');
 
 // Leaving out or deleting a line needs its VAT rate (the gross amount is taken off the expected total).
 $noVatLines = array(
@@ -175,5 +208,100 @@ check($accFilled['error'] === '' && $accFilled['bookable_count'] === 1, 'a fille
 $accSelected = (object) array('lines' => array(array('mode' => 'book', 'label' => 'Folie gelb', 'qty_input' => '1', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 5, 'create_product' => false, 'new_product_ref' => '', 'new_product_account' => '')));
 $accExisting = AuvoRechnungsimportInvoiceValidationService::validateLines($accSelected, $accSelected->lines, array(), false, false, true, 'required');
 check($accExisting['error'] === '', 'a line with an existing product needs no account');
+
+// Private note of the invoice: one entry per line, the reason on a line of its own, plain text unless the WYSIWYG editor shows notes.
+// The translator stub behaves like transnoentitiesnoconv() with the real German strings (no HTML entities).
+$noteLangs = new class {
+	/** @var array<string,string> */
+	private $texts = array(
+		'AuvoRechnungsimportCreatedFrom' => 'Automatisch erzeugt aus Eingangsrechnungs-Import %s',
+		'AuvoRechnungsimportNoteTaxIdMissing' => 'Achtung: USt-IdNr. fehlt',
+		'AuvoRechnungsimportNoteLeftOutLine' => 'Weggelassen: Position %s „%s“ (%s brutto).',
+		'AuvoRechnungsimportNoteDeletedLine' => 'Gelöscht: Position %s „%s“ (%s brutto).',
+		'AuvoRechnungsimportNoteLeftOutLineNoPosition' => 'Weggelassen: Position „%s“ (%s brutto).',
+		'AuvoRechnungsimportNoteDeletedLineNoPosition' => 'Gelöscht: Position „%s“ (%s brutto).',
+		'AuvoRechnungsimportNoteLeftOutReason' => 'Grund: %s',
+	);
+	public function transnoentitiesnoconv($key, ...$params) { return vsprintf($this->texts[$key] ?? $key, $params); }
+};
+$noteFormat = function ($amount) { return number_format((float) $amount, 2, ',', '.'); };
+$noteReviewLines = array(
+	0 => array('mode' => 'book', 'label' => 'Ballset', 'qty' => 1, 'price' => 199, 'price_base' => 'TTC', 'vat_rate' => 19, 'position' => 1),
+	1 => array('mode' => 'skip', 'label' => 'Jugendball 290', 'qty' => 10, 'price' => 0, 'price_base' => 'TTC', 'vat_rate' => 19, 'left_out_reason' => '0 € <b>keine</b> Zeile & weg', 'position' => 2),
+	// Deleted before the review was saved: it comes back after the remaining lines, with its original position.
+	2 => array('mode' => 'skip', 'deleted' => true, 'label' => 'Werbung', 'qty' => 1, 'price' => 100, 'price_base' => 'HT', 'vat_rate' => 19, 'left_out_reason' => 'nicht bestellt', 'position' => 4),
+	3 => array('mode' => 'skip', 'label' => 'Lieferschein 4711', 'qty' => 0, 'price' => 0, 'price_base' => 'HT', 'vat_rate' => null, 'position' => 3),
+	// Added by hand (position not known): named without a number, after the numbered ones; tags and entities from the form are dropped.
+	4 => array('mode' => 'skip', 'label' => 'Montage <b>Express</b> R&amp;D', 'qty' => 1, 'price' => 10, 'price_base' => 'HT', 'vat_rate' => 19, 'left_out_reason' => 'doppelt', 'position' => 0),
+);
+$plainNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', '', false, array(), $noteReviewLines, false, false, $noteFormat);
+check(explode("\n\n", $plainNote) === array(
+	'Automatisch erzeugt aus Eingangsrechnungs-Import PROV43',
+	"Weggelassen: Position 2 „Jugendball 290“ (0,00 brutto).\nGrund: 0 € keine Zeile & weg",
+	'Weggelassen: Position 3 „Lieferschein 4711“ (0,00 brutto).',
+	"Gelöscht: Position 4 „Werbung“ (119,00 brutto).\nGrund: nicht bestellt",
+	"Weggelassen: Position „Montage Express R&D“ (11,90 brutto).\nGrund: doppelt",
+), 'plain note: one paragraph per entry, its reason on the next line, sorted by original position, unknown position without number');
+check(!preg_match('/<[a-z\/]|&(?:[a-z]+|#\d+);/i', $plainNote), 'plain note: no tags and no HTML entities (Dolibarr would show it as HTML and drop the line breaks)');
+$htmlNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', '', false, array(), $noteReviewLines, false, true, $noteFormat);
+check(substr_count($htmlNote, '<p>') === 5 && substr_count($htmlNote, '</p>') === 5, 'HTML note: one paragraph per entry (import, each left-out or deleted line)');
+check(strpos($htmlNote, "<p>Gelöscht: Position 4 „Werbung“ (119,00 brutto).<br>\nGrund: nicht bestellt</p>") !== false, 'HTML note: the reason joins its entry with <br> inside the paragraph');
+check(substr_count($htmlNote, '<br>') === 3, 'HTML note: <br> only between an entry and its reason');
+$headerNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', "Bestellung: 4711\nZeitraum: 11/2026", true, array(), array(), false, true, $noteFormat);
+check($headerNote === "<p>Automatisch erzeugt aus Eingangsrechnungs-Import PROV43<br>\nBestellung: 4711<br>\nZeitraum: 11/2026</p>\n<p>Achtung: USt-IdNr. fehlt</p>", 'HTML note: header references stay with the import paragraph, a warning gets its own');
+check(strpos($htmlNote, '<b>') === false && strpos($htmlNote, 'keine Zeile &amp; weg') !== false && strpos($htmlNote, 'R&amp;D') !== false, 'HTML note: text is escaped exactly once');
+check(strpos($htmlNote, '„Jugendball 290“') !== false && strpos($htmlNote, 'Gelöscht') !== false, 'HTML note: quotes and umlauts stay readable (no double escaping)');
+$offNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', '', false, array(), $noteReviewLines, false, false, $noteFormat, 'off');
+check(strpos($offNote, 'Grund:') === false && strpos($offNote, 'Gelöscht: Position 4') !== false, 'setting off: the note names the lines but no reason, also not a stored one');
+
+// Position on the supplier's invoice: stored, or the index of a recognized line never saved; else not known (0).
+check(AuvoRechnungsimportLeftOutLinesService::linePosition(array('label' => 'A', 'position' => 4), 2, true) === 4, 'position: the stored position wins');
+check(AuvoRechnungsimportLeftOutLinesService::linePosition(array('label' => 'A'), 2, true) === 3, 'position: a recognized line never saved is numbered by its index');
+check(AuvoRechnungsimportLeftOutLinesService::linePosition(array('label' => 'A', 'mode_user_selected' => 1), 2, true) === 0, 'position: a line saved before positions were stored is not numbered');
+check(AuvoRechnungsimportLeftOutLinesService::linePosition(array(), 5, false) === 0, 'position: a line added by hand is not numbered');
+check(AuvoRechnungsimportLeftOutLinesService::linePosition(array('position' => 0), 1, true) === 0, 'position: a stored unknown position stays unknown');
+
+// Saving keeps deleted lines with position and reason (empty deleted rows are dropped).
+$forSave = AuvoRechnungsimportLeftOutLinesService::deletedLinesForSave(array(
+	array('label' => 'Ballset', 'qty' => 1, 'price' => 199, 'position' => 1),
+	array('deleted' => true, 'label' => 'Werbung', 'qty' => 1, 'price' => 100, 'vat_rate' => 19, 'price_base' => 'HT', 'left_out_reason' => ' nicht bestellt ', 'position' => 4),
+	array('deleted' => true, 'label' => '', 'qty' => 0, 'position' => 0),
+));
+check(count($forSave) === 1 && $forSave[0]['position'] === 4 && $forSave[0]['left_out_reason'] === 'nicht bestellt' && $forSave[0]['vat_rate'] === 19.0, 'save: deleted lines are kept with position, amounts and reason');
+
+// A deletion is stored only when it meets the rules of validateLines(); else the card saves it as a left-out line
+// (back on the page to add the reason or VAT rate), so a stored deletion can never block the invoice unseen.
+$delOk = array('deleted' => true, 'label' => 'Werbung', 'qty' => 1, 'price' => 100, 'vat_rate' => 19, 'left_out_reason' => 'nicht bestellt');
+check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed($delOk, 'required'), 'deletion allowed: VAT rate and reason given');
+check(!AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('left_out_reason' => ' ')), 'required'), 'deletion refused: no reason under required');
+check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('left_out_reason' => '')), 'optional'), 'deletion allowed: no reason under optional');
+check(!AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null)), 'optional'), 'deletion refused: amount without VAT rate');
+check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null, 'price' => 0)), 'optional'), 'deletion allowed: info line without amount needs no VAT rate');
+check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null)), 'optional', true), 'deletion allowed: small business needs no VAT rate');
+$forSaveRequired = AuvoRechnungsimportLeftOutLinesService::deletedLinesForSave(array(
+	array_merge($delOk, array('position' => 2)),
+	array_merge($delOk, array('position' => 3, 'left_out_reason' => '')),
+), 'required');
+check(count($forSaveRequired) === 1 && $forSaveRequired[0]['position'] === 2, 'save under required: a deletion without reason is not stored as deleted');
+$deletedNoReason = AuvoRechnungsimportInvoiceValidationService::validateLines((object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7),
+	1 => array('deleted' => true, 'left_out_reason' => ''),
+)), array(0 => array('qty' => 2, 'price' => 10, 'price_base' => 'HT', 'vat_rate' => 19), 1 => array('qty' => 1, 'price' => 100, 'price_base' => 'HT', 'vat_rate' => 19)), array(), false, false, false, 'hide', true, 'required');
+check($deletedNoReason['error'] === 'AuvoRechnungsimportErrLeftOutReason', 'validation: a deleted line without reason is refused under required');
+
+// Plain text for the note: entities decoded first (an encoded tag cannot become a real one), real tags removed, a bare "<" kept.
+check(AuvoRechnungsimportLeftOutLinesService::plainText('&lt;Express&gt; Versand') === 'Versand' && !preg_match('/<[a-z]/i', AuvoRechnungsimportLeftOutLinesService::plainText('&amp;lt;script&amp;gt;x')), 'plain text: an encoded tag does not end up as a real tag');
+check(AuvoRechnungsimportLeftOutLinesService::normalizeReason('passt 🥳 schon  ✓ ä', false) === 'passt schon ✓ ä' && AuvoRechnungsimportLeftOutLinesService::normalizeReason('passt 🥳') === 'passt 🥳', 'reason: emoji kept, dropped only for a connection without utf8mb4');
+check(AuvoRechnungsimportLeftOutLinesService::plainText('Rabatt <10% Staffel') === 'Rabatt <10% Staffel', 'plain text: a bare "<" does not cut the text');
+check(AuvoRechnungsimportLeftOutLinesService::plainText('Montage <b>Express</b> R&amp;amp;D') === 'Montage Express R&D', 'plain text: tags removed, double-encoded entities decoded');
+
+// Deleted lines stored with the review keep position, amounts and reason; their sum goes to the browser.
+$storedDeleted = AuvoRechnungsimportLeftOutLinesService::storedDeletedLines(array('deleted_lines' => array(
+	array('position' => 4, 'label' => 'Werbung', 'qty' => 1, 'price' => 100, 'vat_rate' => 19, 'price_base' => 'HT', 'left_out_reason' => str_repeat('x', 250)),
+	'garbage',
+)));
+check(count($storedDeleted) === 1 && $storedDeleted[0]['position'] === 4 && mb_strlen($storedDeleted[0]['left_out_reason']) === 200, 'stored deleted lines are normalized (reason at most 200 characters)');
+$storedTotals = AuvoRechnungsimportLeftOutLinesService::deletedLinesTotals($storedDeleted, false);
+check(abs($storedTotals['net'] - 100) < 0.001 && abs($storedTotals['gross'] - 119) < 0.001, 'stored deleted lines: net and gross sum');
 
 echo "OK: ".$checks." invoice validation checks passed.\n";
