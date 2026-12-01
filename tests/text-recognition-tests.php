@@ -67,6 +67,11 @@ check(parse("Kundennummer                      1.670\n")['customer_number'] === 
 check(parse("Kundennr 108377 Rechnungsnr 381214R\n")['customer_number'] === '108377', 'customer number without punctuation');
 check(parse("Kundenservice: Mo-Fr\n")['customer_number'] === '', 'no number after "Kundenservice"');
 
+// Net total from the VAT summary when several groups are printed and one base is negative (credit line at 0 %).
+$groups = parse("Zwischensumme EUR 45,28 SC\nincl. MwSt. mit Steuercode 0 0,00 % von -154,72 0,00\nincl. MwSt. mit Steuercode 502 7,00 % von 186,92 13,08\nEndsumme EUR 45,28\n");
+check(abs($groups['amount_ht'] - 32.20) < 0.001 && abs($groups['amount_ttc'] - 45.28) < 0.001, 'net total is the sum of all VAT group bases, a negative base included');
+check(abs(parse("MwSt 7 % von 121,50 8,50\nMwSt 19 % auf 100,00 19,00\nGesamtbetrag 249,00\n")['amount_ht'] - 221.50) < 0.001, 'positive bases still add up');
+
 // Gross total labelled "Bruttosumme"
 check(abs((float) parse("Nettosumme 48,00\nBruttosumme 48,00\n")['amount_ttc'] - 48.0) < 0.005, 'Bruttosumme is the gross total');
 check(abs((float) parse("Summe brutto 119,00 EUR\n")['amount_ttc'] - 119.0) < 0.005, 'Summe brutto is the gross total');

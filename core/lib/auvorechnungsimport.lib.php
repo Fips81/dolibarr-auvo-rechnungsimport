@@ -404,12 +404,12 @@ function auvorechnungsimport_parse_fields($text)
 		$result['amount_ht'] = auvorechnungsimport_parse_amount($m[1]);
 	}
 	// If no separate net total is printed, sum taxable bases from the VAT
-	// summary (for example "7 % MwSt von 121,50").
+	// summary (for example "7 % MwSt von 121,50"). A base can be negative (a credit line in a group of its own).
 	if ($result['amount_ht'] === null) {
 		$vatBases = array();
 		$vatLabel = '/\b(?:MwSt|USt|Mehrwertsteuer|Umsatzsteuer|VAT|TVA)\b/iu';
 		foreach (preg_split('/\r\n|\r|\n/u', $text) as $textLine) {
-			if (preg_match($vatLabel, $textLine) && preg_match('/\b(?:von|auf)\s*('.$amountToken.')/iu', $textLine, $baseMatch)) {
+			if (preg_match($vatLabel, $textLine) && preg_match('/\b(?:von|auf)\s*(-?'.$amountToken.')/iu', $textLine, $baseMatch)) {
 				$base = auvorechnungsimport_parse_amount($baseMatch[1]);
 				if ($base !== null) $vatBases[] = $base;
 			}
