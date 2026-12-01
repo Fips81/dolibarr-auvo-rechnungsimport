@@ -31,6 +31,26 @@ class AuvoRechnungsimportLeftOutLinesService
 	}
 
 	/**
+	 * Free text made safe to store and show: invalid UTF-8 bytes become "?" (a preg_* call with /u would otherwise
+	 * return null and drop the whole text), control characters are removed and line breaks/tabs become spaces, and
+	 * bidi overrides (U+202A-U+202E, U+2066-U+2069) are removed so a reason cannot reverse the text of the note.
+	 *
+	 * @param mixed $text
+	 * @return string
+	 */
+	public static function cleanText($text)
+	{
+		$text = (string) $text;
+		if (function_exists('mb_scrub')) {
+			$text = mb_scrub($text, 'UTF-8');
+		} elseif (!preg_match('//u', $text)) {
+			$text = (string) iconv('UTF-8', 'UTF-8//IGNORE', $text);
+		}
+		$text = str_replace(array("\r\n", "\r", "\n", "\t"), ' ', $text);
+		return (string) preg_replace('/[\x{0000}-\x{001F}\x{007F}-\x{009F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+	}
+
+	/**
 	 * A reason trimmed and cut to its maximum length.
 	 *
 	 * @param mixed $reason
@@ -39,7 +59,7 @@ class AuvoRechnungsimportLeftOutLinesService
 	 */
 	public static function normalizeReason($reason, $keepFourByteChars = true)
 	{
-		$reason = (string) $reason;
+		$reason = self::cleanText($reason);
 		if (!$keepFourByteChars) {
 			// Emoji and other characters outside the Basic Multilingual Plane: a database connection with utf8
 			// (utf8mb3, Dolibarr's conf.php) refuses them, and saving the review or the invoice note would fail.
@@ -241,7 +261,7 @@ class AuvoRechnungsimportLeftOutLinesService
 	public static function plainText($text)
 	{
 		// Decode first (also double-encoded text), so an encoded tag cannot turn into a real one afterwards.
-		$text = (string) $text;
+		$text = self::cleanText($text);
 		for ($round = 0; $round < 3; $round++) {
 			$decoded = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 			if ($decoded === $text) break;
@@ -251,7 +271,10 @@ class AuvoRechnungsimportLeftOutLinesService
 		$text = (string) preg_replace('/<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?\/?>/i', '', $text);
 		// A "<" left before a letter could still read as the start of a tag: keep it apart.
 		$text = (string) preg_replace('/<(?=[a-z\/!?])/i', '< ', $text);
-		return trim((string) preg_replace('/[ \t]+/u', ' ', str_replace(array("\r", "\n"), ' ', $text)));
+		// Likewise an entity PHP does not decode (&#0;): in a plain note it would switch Dolibarr to HTML.
+		$text = (string) preg_replace('/&(?=#?[a-z0-9]+;)/i', '& ', $text);
+		// Clean again: decoding can produce control or bidi characters (&#x202E;).
+		return trim((string) preg_replace('/ {2,}/u', ' ', self::cleanText($text)));
 	}
 
 	/**

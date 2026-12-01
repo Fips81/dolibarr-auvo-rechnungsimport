@@ -304,4 +304,11 @@ check(count($storedDeleted) === 1 && $storedDeleted[0]['position'] === 4 && mb_s
 $storedTotals = AuvoRechnungsimportLeftOutLinesService::deletedLinesTotals($storedDeleted, false);
 check(abs($storedTotals['net'] - 100) < 0.001 && abs($storedTotals['gross'] - 119) < 0.001, 'stored deleted lines: net and gross sum');
 
+
+// Nasty input in a reason or label (only from a manipulated form; browsers send valid UTF-8): nothing breaks, nothing is lost.
+check(AuvoRechnungsimportLeftOutLinesService::normalizeReason("nicht bestellt \xE4 weg") === 'nicht bestellt ? weg', 'reason: an invalid UTF-8 byte becomes "?" instead of emptying the whole reason');
+check(AuvoRechnungsimportLeftOutLinesService::normalizeReason("a\x00b\x1B[31mrot") === 'ab[31mrot', 'reason: control characters are removed');
+check(AuvoRechnungsimportLeftOutLinesService::normalizeReason("Grund \u{202E}tiaw") === 'Grund tiaw', 'reason: a bidi override cannot reverse the text of the note');
+check(AuvoRechnungsimportLeftOutLinesService::plainText('Grund &#x202E;tiaw&#0;') === 'Grund tiaw& #0;', 'plain text: decoded entities are cleaned, an undecodable entity is kept apart');
+check(json_encode(array('r' => AuvoRechnungsimportLeftOutLinesService::normalizeReason("x\xF0\x9F\xA5"))) !== false, 'reason: a broken 4-byte sequence still gives valid JSON for the review data');
 echo "OK: ".$checks." invoice validation checks passed.\n";
