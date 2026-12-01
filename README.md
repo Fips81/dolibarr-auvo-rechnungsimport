@@ -660,6 +660,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
+### 1.0.1 (in Arbeit)
+
+- Behoben: Die Nettosumme aus der Steuertabelle der Rechnung („MwSt von …“) rechnet jetzt auch eine negative Bemessungsgrundlage mit ein (zum Beispiel eine Gutschriftzeile in einer eigenen Steuergruppe). Vorher wurde sie ausgelassen, die Summenprüfung meldete eine Abweichung.
+
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 
 - Geändert: Ist die Neuanlage von Lieferanten und Bankkonten ausgeschaltet (Einstellung
