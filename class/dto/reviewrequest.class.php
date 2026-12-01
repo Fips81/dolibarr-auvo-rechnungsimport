@@ -187,6 +187,7 @@ class AuvoRechnungsimportReviewRequest
 		$smallBusiness19 = !empty($extracted['small_business_19_detected']);
 		for ($i = 0; $i < $count; $i++) {
 			$line = is_array($persistedLines[$i] ?? null) ? $persistedLines[$i] : array();
+			$persistedLine = $line;
 			$posted = is_array($postedLines[$i] ?? null) ? $postedLines[$i] : array();
 			$qty = trim((string) ($posted['qty'] ?? ''));
 			$price = trim((string) ($posted['price'] ?? ''));
@@ -222,6 +223,14 @@ class AuvoRechnungsimportReviewRequest
 			$line['new_product_label'] = trim((string) ($posted['new_product_label'] ?? ''));
 			$line['new_product_type'] = (int) ($posted['new_product_type'] ?? 0) === 1 ? 1 : 0;
 			$line['new_product_account'] = trim((string) ($posted['new_product_account'] ?? ''));
+			// A deleted line posts its amounts as hidden fields; where one is missing, the recognized amount is used,
+			// so the review can take the line off the expected totals.
+			if ($line['deleted']) {
+				foreach (array('qty', 'price', 'vat_rate') as $key) {
+					if ($line[$key] === null && isset($persistedLine[$key])) $line[$key] = $persistedLine[$key];
+				}
+				if ($priceBase === '' && isset($persistedLine['price_base'])) $line['price_base'] = $persistedLine['price_base'];
+			}
 			$line['total'] = ($line['qty'] ?? 0) * ($line['price'] ?? 0);
 			$request->lines[$i] = $line;
 		}

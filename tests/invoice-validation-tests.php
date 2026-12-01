@@ -53,6 +53,43 @@ check(abs($valid['net'] - 20) < 0.001 && abs($valid['gross'] - 23.8) < 0.001, 'b
 check(abs($valid['skipped_net'] - 5) < 0.001 && abs($valid['skipped_gross'] - 6) < 0.001, 'skipped totals');
 check(!$valid['net_mismatch'] && !$valid['gross_mismatch'], 'full invoice totals subtract skipped rows');
 
+// A deleted line is taken off the expected totals like an omitted one (issue #16): its fields are not posted, the amount comes from the recognized line.
+$deletedLines = array(
+	0 => array('qty' => 2, 'price' => 10, 'price_base' => 'HT', 'vat_rate' => 19),
+	1 => array('qty' => 4, 'price' => 95, 'price_base' => 'HT', 'vat_rate' => 19),
+);
+$deletedRequest = (object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7),
+	1 => array('deleted' => 1),
+));
+$deleted = AuvoRechnungsimportInvoiceValidationService::validateLines($deletedRequest, $deletedLines, array('amount_ht' => 400, 'amount_ttc' => 476), false, false);
+check($deleted['error'] === '' && $deleted['bookable_count'] === 1, 'a deleted line is not booked');
+check(abs($deleted['skipped_net'] - 380) < 0.001 && abs($deleted['skipped_gross'] - 452.2) < 0.001, 'a deleted line counts in the skipped totals');
+check(!$deleted['net_mismatch'] && !$deleted['gross_mismatch'], 'full invoice totals subtract deleted rows');
+$deletedOff = AuvoRechnungsimportInvoiceValidationService::validateLines($deletedRequest, $deletedLines, array('amount_ht' => 500, 'amount_ttc' => 595), false, false);
+check($deletedOff['net_mismatch'] && $deletedOff['gross_mismatch'], 'a real difference is still found after a delete');
+
+// Leaving out or deleting a line needs its VAT rate (the gross amount is taken off the expected total).
+$noVatLines = array(
+	0 => array('qty' => 2, 'price' => 10, 'price_base' => 'HT', 'vat_rate' => 19),
+	1 => array('qty' => 4, 'price' => 95, 'price_base' => 'HT', 'vat_rate' => null),
+);
+$noVatDeleted = AuvoRechnungsimportInvoiceValidationService::validateLines((object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7),
+	1 => array('deleted' => 1),
+)), $noVatLines, array(), false, false);
+check($noVatDeleted['error'] === 'AuvoRechnungsimportErrLeftOutVat', 'a deleted line without VAT rate is refused');
+$noVatSkipped = AuvoRechnungsimportInvoiceValidationService::validateLines((object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '19', 'price_base' => 'HT', 'product_input_id' => 7),
+	1 => array('mode' => 'skip', 'label' => 'Lieferung', 'qty_input' => '4', 'price_input' => '95', 'vat_input' => '', 'price_base' => 'HT'),
+)), $noVatLines, array(), false, false);
+check($noVatSkipped['error'] === 'AuvoRechnungsimportErrLeftOutVat', 'a left-out line without VAT rate is refused');
+$smallDeleted = AuvoRechnungsimportInvoiceValidationService::validateLines((object) array('lines' => array(
+	0 => array('mode' => 'book', 'label' => 'Service', 'qty_input' => '2', 'price_input' => '10', 'vat_input' => '0', 'price_base' => 'TTC', 'product_input_id' => 7),
+	1 => array('deleted' => 1),
+)), $noVatLines, array(), true, false);
+check($smallDeleted['error'] === '', 'small business: a deleted line needs no VAT rate');
+
 $mismatch = AuvoRechnungsimportInvoiceValidationService::validateLines($request, $lines, array('amount_ht' => 26, 'amount_ttc' => 29.8), false, false);
 check($mismatch['net_mismatch'] && !$mismatch['gross_mismatch'], 'net and gross mismatch are detected independently');
 

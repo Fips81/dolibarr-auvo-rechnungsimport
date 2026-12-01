@@ -664,6 +664,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 - Neu: Das Objekt eines Imports hat die Eigenschaft `date` (Zeitpunkt des Eingangs, wie `date_creation`; nicht gespeichert, nicht das Rechnungsdatum), gesetzt vor dem Trigger `IMPORTEDINVOICE_CREATE` und nach dem Laden. So können andere Module, die auf die Trigger hören (zum Beispiel für ein Protokoll), den Eingangszeitpunkt lesen.
 - Behoben: Die Nettosumme aus der Steuertabelle der Rechnung („MwSt von …“) rechnet jetzt auch eine negative Bemessungsgrundlage mit ein (zum Beispiel eine Gutschriftzeile in einer eigenen Steuergruppe). Vorher wurde sie ausgelassen, die Summenprüfung meldete eine Abweichung.
+- Behoben: Eine auf der Prüfseite gelöschte Position wird bei der Summenprüfung wie eine weggelassene von den erwarteten Summen abgezogen, im Browser und auf dem Server (#16).
 
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 

@@ -1029,6 +1029,8 @@
 		var amount = parseFloat(value);
 		return Number.isFinite(amount) ? amount : null;
 	}
+	// Amounts of lines the user deleted: taken off the expected totals like omitted lines.
+	var deletedNet = 0, deletedGross = 0;
 	updateTotals = function () {
 		// Mirror server-side line, required-field and tax-country checks to explain blockers before submission.
 		var sumNet = 0, sumGross = 0, booked = 0, skipped = 0, skippedNet = 0, skippedGross = 0, count = 0, valid = true, hasPositiveVat = false;
@@ -1039,6 +1041,17 @@
 			var modeSelect = row.querySelector("select.auvorechnungsimport-mode");
 			if (!modeSelect) return;
 			var mode = modeSelect.value;
+			// Leaving out or deleting a line takes its gross amount off the expected totals, which needs the VAT rate.
+			var vatField = row.querySelector(".auvorechnungsimport-line-vat");
+			if (vatField) {
+				var noVat = vatField.value.trim() === "";
+				Array.prototype.forEach.call(modeSelect.options, function (option) {
+					if (option.value === "skip" || option.value === "delete") {
+						option.disabled = noVat;
+						option.title = noVat ? (modeSelect.dataset.needVat || "") : "";
+					}
+				});
+			}
 			var qtyInput = row.querySelector(".auvorechnungsimport-line-qty");
 			var priceInput = row.querySelector(".auvorechnungsimport-line-price");
 			var vatInput = row.querySelector(".auvorechnungsimport-line-vat");
@@ -1094,6 +1107,8 @@
 			else { net = base; gross = base * (1 + vat / 100); }
 			net = Math.round(net * 100) / 100;
 			gross = Math.round(gross * 100) / 100;
+			row.dataset.netValue = net;
+			row.dataset.grossValue = gross;
 			var lineTotal = row.querySelector(".auvorechnungsimport-line-total");
 			if (lineTotal) lineTotal.textContent = formatAmount(base);
 			row.classList.toggle("opacitymedium", mode === "skip");
@@ -1101,8 +1116,8 @@
 			else { sumNet += net; sumGross += gross; booked += row.dataset.priceBase === "TTC" ? gross : net; count++; }
 		});
 		var tolerance = Math.max(0.02, 0.01 * count);
-		var netMismatch = count > 0 && expectedNet !== null && Math.abs(sumNet - (expectedNet - skippedNet)) > tolerance;
-		var grossMismatch = count > 0 && expectedGross !== null && Math.abs(sumGross - (expectedGross - skippedGross)) > tolerance;
+		var netMismatch = count > 0 && expectedNet !== null && Math.abs(sumNet - (expectedNet - skippedNet - deletedNet)) > tolerance;
+		var grossMismatch = count > 0 && expectedGross !== null && Math.abs(sumGross - (expectedGross - skippedGross - deletedGross)) > tolerance;
 		var supplierMode = document.querySelector("input[name=supplier_mode]:checked");
 		var supplierSelect = document.getElementById("fk_soc");
 		var effectiveSupplierValue = function (field) {
@@ -1230,8 +1245,8 @@
 		feedback.style.display = netMismatch || grossMismatch ? "" : "none";
 		if (netMismatch || grossMismatch) {
 			var mismatchDetails = [];
-			if (grossMismatch) mismatchDetails.push(mismatchDetail(mismatchGrossText, expectedGross - skippedGross, sumGross));
-			if (netMismatch) mismatchDetails.push(mismatchDetail(mismatchNetText, expectedNet - skippedNet, sumNet));
+			if (grossMismatch) mismatchDetails.push(mismatchDetail(mismatchGrossText, expectedGross - skippedGross - deletedGross, sumGross));
+			if (netMismatch) mismatchDetails.push(mismatchDetail(mismatchNetText, expectedNet - skippedNet - deletedNet, sumNet));
 			if (noDetectedLines) mismatchDetails.push(mismatchNoLinesText);
 			mismatchDetails.push(mismatchAdviceText || totalMismatch);
 			mismatchDetails.push(allowDraftMismatch ? mismatchDraftAllowedText : mismatchDraftDeniedText);
@@ -1245,7 +1260,8 @@
 		if (grossTotal) grossTotal.textContent = formatAmount(sumGross);
 		if (toBook) toBook.textContent = formatAmount(booked);
 		if (skipFeedback) {
-			var skipText = Math.abs(skipped) > 0.005 ? skipWarning.replace("__AMOUNT__", formatAmount(skipped)) : "";
+			var leftOut = skipped + deletedGross;
+			var skipText = Math.abs(leftOut) > 0.005 ? skipWarning.replace("__AMOUNT__", formatAmount(leftOut)) : "";
 			skipFeedback.textContent = skipText;
 			skipFeedback.style.display = skipText ? "" : "none";
 		}
@@ -1282,6 +1298,24 @@
 					deletedField.name = "line_deleted_" + match[1];
 					deletedField.value = "1";
 					form.appendChild(deletedField);
+					// The amounts of the line stay in the form (the row is removed): the server takes them off the expected totals.
+					lineRow.querySelectorAll("input[name^=line_qty_], input[name^=line_price_]").forEach(function (field) {
+						var keep = document.createElement("input");
+						keep.type = "hidden";
+						keep.name = field.name;
+						keep.value = field.value;
+						form.appendChild(keep);
+					});
+					var keepVat = lineRow.querySelector(".auvorechnungsimport-line-vat");
+					if (keepVat) {
+						var vatKeep = document.createElement("input");
+						vatKeep.type = "hidden";
+						vatKeep.name = keepVat.name;
+						vatKeep.value = keepVat.value;
+						form.appendChild(vatKeep);
+					}
+					deletedNet += parseFloat(lineRow.dataset.netValue) || 0;
+					deletedGross += parseFloat(lineRow.dataset.grossValue) || 0;
 					lineRow.remove();
 					updateTotals();
 				}
