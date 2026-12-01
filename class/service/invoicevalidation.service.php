@@ -56,7 +56,20 @@ class AuvoRechnungsimportInvoiceValidationService
 
 		foreach ($invoiceLines as $i => $line) {
 			$posted = $request->lines[$i] ?? array();
-			if (!empty($posted['deleted'])) continue;
+			if (!empty($posted['deleted'])) {
+				// A deleted line is taken off the expected totals like an omitted one (its form fields are not sent any more,
+				// so the amount comes from the recognized line). Without a VAT rate the gross amount cannot be taken off;
+				// an info line without an amount (quantity 0 or price 0) needs none.
+				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null && abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005) {
+					$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
+					break;
+				}
+				$deletedPriceBase = $smallBusiness19 || (($line['price_base'] ?? 'HT') === 'TTC') ? 'TTC' : 'HT';
+				$deletedTotals = auvorechnungsimport_calculate_review_line_totals((float) ($line['qty'] ?? 0), (float) ($line['price'] ?? 0), $smallBusiness19 ? 0.0 : (float) ($line['vat_rate'] ?? 0), $deletedPriceBase);
+				$result['skipped_net'] += $deletedTotals['net'];
+				$result['skipped_gross'] += $deletedTotals['gross'];
+				continue;
+			}
 			$mode = $posted['mode'] ?? 'book';
 			$qtyInput = trim((string) ($posted['qty_input'] ?? ''));
 			$priceInput = trim((string) ($posted['price_input'] ?? ''));
@@ -69,6 +82,11 @@ class AuvoRechnungsimportInvoiceValidationService
 			$hasInput = $labelInput !== '' || $refInput !== '' || $qtyInput !== '' || $priceInput !== '' || $vatInput !== '' || $productInput > 0 || $createVariant;
 			if (!$hasInput) continue;
 
+			// Only a left-out line with an amount needs its VAT rate; an info line (quantity 0 or price 0) does not.
+			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19 && abs((float) price2num($qtyInput) * (float) price2num($priceInput, 'MU')) >= 0.005) {
+				$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
+				break;
+			}
 			if ($mode !== 'skip' && ($labelInput === '' || $qtyInput === '' || (float) price2num($qtyInput) == 0 || $priceInput === '' || $vatInput === '')) {
 				$result['error'] = 'AuvoRechnungsimportErrManualLine';
 				break;

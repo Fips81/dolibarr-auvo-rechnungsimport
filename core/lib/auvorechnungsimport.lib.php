@@ -1695,7 +1695,9 @@ function auvorechnungsimport_parse_text_lines($text)
 		// right of the text), minus position number, qty, units and placeholders.
 		$firstText = null;
 		foreach ($tokens as $idx => $token) {
-			if (!isset($nums[$idx])) {
+			// A nested position number ("1.1  10  [-] Ball ...") is no text: else the
+			// qty right of it would end the label before the item text starts.
+			if (!isset($nums[$idx]) && !preg_match('/^\d+(?:\.\d+)+$/', $token)) {
 				$firstText = $idx;
 				break;
 			}

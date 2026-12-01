@@ -115,7 +115,7 @@
 			print '<tr class="oddeven'.($isTemplateRow ? ' auvorechnungsimport-line-template' : ' auvorechnungsimport-line'.($mode === 'skip' ? ' opacitymedium' : '')).'" data-manual="'.($manualLine ? '1' : '0').'" data-price-base="'.$priceBase.'" data-total="'.price2num($total).'">';
 			print '<td class="nowraponall">';
 			print '<span class="auvorechnungsimport-mode-picker"><button type="button" class="auvorechnungsimport-mode-code" aria-hidden="true"'.$disabledAttr.'>'.$modeCodes[$mode].'</button>';
-			print '<select name="line_mode_'.$i.'" class="flat auvorechnungsimport-mode" aria-label="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportLineMode')).'" title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportMode'.ucfirst($mode))).'" data-delete-confirm="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportDeleteLineConfirm')).'"'.$disabledAttr.'>';
+			print '<select name="line_mode_'.$i.'" class="flat auvorechnungsimport-mode" aria-label="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportLineMode')).'" title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportMode'.ucfirst($mode))).'" data-delete-confirm="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportDeleteLineConfirm')).'" data-need-vat="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportNeedVatToLeaveOut')).'"'.$disabledAttr.'>';
 			foreach (AUVORECHNUNGSIMPORT_LINE_MODES as $m) {
 				print '<option value="'.$m.'"'.($m === $mode ? ' selected' : '').'>'.$modeCodes[$m].' '.$langs->trans('AuvoRechnungsimportMode'.ucfirst($m)).'</option>';
 			}
