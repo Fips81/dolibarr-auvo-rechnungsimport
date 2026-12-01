@@ -93,4 +93,14 @@ check(parse("Zahlbar innerhalb von 14 Tagen netto\n")['payment_means_hint'] === 
 check(parse("Zahlung per Banküberweisung\n")['payment_means_hint'] === 'transfer', 'Dolibarr label Banküberweisung gives transfer');
 check(parse("Paiement par virement bancaire\n")['payment_means_hint'] === 'transfer', 'Dolibarr label Virement bancaire gives transfer');
 check(parse("Please pay by direct debit\n")['payment_means_hint'] === 'debit', 'English direct debit gives debit');
+// Bundle sub-positions with a nested position number and a 0.00 price are lines of their own
+$bundle = auvorechnungsimport_parse_text_lines(
+	"1    1                     as-       [BUNDLE] Ballset Jugendball League 290     199,00                   199,00\n"
+	."                           877699    inkl. Ballsack\n"
+	."1.1  10                         as-  [-] Jugendball Bundesliga Torfabrik  0,00                     0,00\n"
+	."                           875838    League 290\n"
+);
+check(count($bundle) === 2, 'bundle row and its 1.1 sub-position are both recognized');
+check(strpos($bundle[0]['label'], '875838') === false, 'the sub-position does not end up in the bundle label');
+check(($bundle[1]['label'] ?? '') === 'Jugendball Bundesliga Torfabrik League 290' && ($bundle[1]['ref_supplier'] ?? '') === '875838' && (float) $bundle[1]['qty'] === 10.0 && (float) $bundle[1]['total'] === 0.0, 'sub-position 1.1 keeps label, qty 10 and total 0');
 echo "OK: ".$checks." text recognition checks passed.\n";

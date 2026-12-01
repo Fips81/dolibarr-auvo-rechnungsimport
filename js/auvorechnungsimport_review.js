@@ -1042,9 +1042,13 @@
 			if (!modeSelect) return;
 			var mode = modeSelect.value;
 			// Leaving out or deleting a line takes its gross amount off the expected totals, which needs the VAT rate.
+			// An info line without an amount (quantity 0 or price 0) needs none.
 			var vatField = row.querySelector(".auvorechnungsimport-line-vat");
 			if (vatField) {
-				var noVat = vatField.value.trim() === "";
+				var amountQty = row.querySelector(".auvorechnungsimport-line-qty");
+				var amountPrice = row.querySelector(".auvorechnungsimport-line-price");
+				var lineAmount = (amountQty ? parseAmount(amountQty.value) || 0 : 0) * (amountPrice ? parseAmount(amountPrice.value) || 0 : 0);
+				var noVat = vatField.value.trim() === "" && Math.abs(lineAmount) >= 0.005;
 				Array.prototype.forEach.call(modeSelect.options, function (option) {
 					if (option.value === "skip" || option.value === "delete") {
 						option.disabled = noVat;

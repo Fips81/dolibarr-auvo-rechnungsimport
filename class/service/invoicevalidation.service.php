@@ -58,8 +58,9 @@ class AuvoRechnungsimportInvoiceValidationService
 			$posted = $request->lines[$i] ?? array();
 			if (!empty($posted['deleted'])) {
 				// A deleted line is taken off the expected totals like an omitted one (its form fields are not sent any more,
-				// so the amount comes from the recognized line). Without a VAT rate the gross amount cannot be taken off.
-				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null) {
+				// so the amount comes from the recognized line). Without a VAT rate the gross amount cannot be taken off;
+				// an info line without an amount (quantity 0 or price 0) needs none.
+				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null && abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005) {
 					$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
 					break;
 				}
@@ -81,7 +82,8 @@ class AuvoRechnungsimportInvoiceValidationService
 			$hasInput = $labelInput !== '' || $refInput !== '' || $qtyInput !== '' || $priceInput !== '' || $vatInput !== '' || $productInput > 0 || $createVariant;
 			if (!$hasInput) continue;
 
-			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19) {
+			// Only a left-out line with an amount needs its VAT rate; an info line (quantity 0 or price 0) does not.
+			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19 && abs((float) price2num($qtyInput) * (float) price2num($priceInput, 'MU')) >= 0.005) {
 				$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
 				break;
 			}
