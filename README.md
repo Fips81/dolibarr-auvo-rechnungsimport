@@ -1,6 +1,6 @@
 # AuVo Rechnungsimport – Dolibarr Supplier Invoice Import
 
-[![Neueste Version](https://img.shields.io/github/v/release/Fips81/dolibarr-auvo-rechnungsimport?label=version&sort=semver)](https://github.com/Fips81/dolibarr-auvo-rechnungsimport/releases/latest)
+[![Neueste Version](https://img.shields.io/github/v/release/auvo-erp/dolibarr-auvo-rechnungsimport?label=version&sort=semver)](https://github.com/auvo-erp/dolibarr-auvo-rechnungsimport/releases/latest)
 
 **Lieferantenrechnungen in Dolibarr importieren und prüfen:** PDF-Rechnungen,
 gescannte Belege sowie E-Rechnungen als XRechnung, ZUGFeRD oder Factur-X
@@ -24,7 +24,7 @@ Dolibarr supplier invoice.
 - **Viele Rechnungen auf einmal:** Mehrfach-Upload, Analyse im Hintergrund,
   danach eine Rechnung nach der anderen prüfen.
 
-Gegenstück zu [AuVo E-Rechnung](https://github.com/Fips81/dolibarr-auvo-erechnung)
+Gegenstück zu [AuVo E-Rechnung](https://github.com/auvo-erp/dolibarr-auvo-erechnung)
 (Ausgangsrechnungen als ZUGFeRD und XRechnung).
 
 **Suchbegriffe:** Dolibarr supplier invoice import, incoming invoice review,
@@ -89,7 +89,7 @@ direkten Rückmeldung.
 ## Installation
 
 1. `module_auvorechnungsimport-X.Y.Z.zip` aus den
-   [Releases](https://github.com/Fips81/dolibarr-auvo-rechnungsimport/releases)
+   [Releases](https://github.com/auvo-erp/dolibarr-auvo-rechnungsimport/releases)
    herunterladen.
 2. Entpacken und den Ordner `auvorechnungsimport/` nach `htdocs/custom/`
    kopieren (Besitzer: Webserver-Benutzer, z. B. `www-data`). Alternativ in
@@ -853,6 +853,6 @@ anlegen; Behandlung pro Position; Mehrfach-Upload mit Hintergrundanalyse.
 
 AuVo Rechnungsimport wird von auvo-design gepflegt und steht allen
 Dolibarr-Nutzern frei zur Verfügung. Fehler und Wünsche bitte als
-[GitHub-Issue](https://github.com/Fips81/dolibarr-auvo-rechnungsimport/issues)
+[GitHub-Issue](https://github.com/auvo-erp/dolibarr-auvo-rechnungsimport/issues)
 melden. Sicherheitslücken bitte nicht als Issue, sondern an
 r.vogel@auvo-design.de.
