@@ -589,6 +589,7 @@ AuvoRechnungsimportContactLinked=Contact %s added to the invoice.
 AuvoRechnungsimportContactUpdateFailed=Contact %s could not be completed.
 AuvoRechnungsimportContactCreateFailed=Contact %s could not be created.
 AuvoRechnungsimportSupplierCodeHelp=new supplier only; prefilled with the own customer number at the supplier
+AuvoRechnungsimportSupplierCodeAuto=new supplier only; leave empty, Dolibarr assigns the code
 AuvoRechnungsimportCreateProduct=Create new product
 AuvoRechnungsimportProductsCreated=New products created: %s
 AuvoRechnungsimportErrCreateProduct=Product %s could not be created.

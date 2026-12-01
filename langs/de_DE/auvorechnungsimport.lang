@@ -589,6 +589,7 @@ AuvoRechnungsimportContactLinked=Ansprechpartner %s an der Rechnung eingetragen.
 AuvoRechnungsimportContactUpdateFailed=Kontakt %s konnte nicht ergänzt werden.
 AuvoRechnungsimportContactCreateFailed=Kontakt %s konnte nicht angelegt werden.
 AuvoRechnungsimportSupplierCodeHelp=nur bei Neuanlage; vorbelegt mit der eigenen Kundennummer beim Lieferanten
+AuvoRechnungsimportSupplierCodeAuto=nur bei Neuanlage; leer lassen, Dolibarr vergibt die Nummer automatisch
 AuvoRechnungsimportCreateProduct=Neuen Artikel anlegen
 AuvoRechnungsimportProductsCreated=Neue Artikel angelegt: %s
 AuvoRechnungsimportErrCreateProduct=Artikel %s konnte nicht angelegt werden.

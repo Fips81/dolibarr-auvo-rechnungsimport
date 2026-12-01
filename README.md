@@ -667,6 +667,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Behoben: Eine auf der Prüfseite gelöschte Position wird bei der Summenprüfung wie eine weggelassene von den erwarteten Summen abgezogen, im Browser und auf dem Server (#16).
 - Weglassen oder Löschen einer Position braucht deren Steuersatz nur, wenn sie einen Betrag hat. Infozeilen („Lieferschein … vom …“) und Positionen zu 0,00 gehen auch ohne Steuersatz.
 - Behoben: Unterpositionen mit verschachtelter Nummer („1.1“, zum Beispiel Teile eines Bundles zu 0,00) werden im Text als eigene Positionen erkannt. Vorher fielen sie weg und ihre Artikelnummer landete in der Bezeichnung der Position darüber.
+- Behoben: „Ungültige Syntax für Lieferantennummer“ beim Anlegen eines neuen Lieferanten, wenn Dolibarr die Lieferantennummern selbst vergibt (Nummernmodul Monkey, Elephant o. ä.). Die eigene Kundennummer beim Lieferanten wird dann nicht mehr als Lieferantennummer vorbelegt, und eine eingetragene Nummer wird schon auf der Prüfseite mit dem Nummernmodul geprüft (#24).
 
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 

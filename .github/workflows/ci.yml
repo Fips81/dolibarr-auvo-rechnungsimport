@@ -41,6 +41,9 @@ jobs:
       - name: Purchase account mode tests
         run: php tests/new-product-tests.php
 
+      - name: Supplier code tests
+        run: php tests/supplier-code-tests.php
+
       - name: German tax ID rule tests
         run: php tests/tax-id-check-tests.php
 

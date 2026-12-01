@@ -83,7 +83,7 @@
 		// The row is always there and shown or hidden with the supplier mode radio (it used to be missing after switching to "new").
 		{
 			$codeValue = isset($_POST['supplier_code']) ? (string) GETPOST('supplier_code', 'alphanohtml') : (string) ($newSupplier['code'] ?? '');
-			print '<tr id="auvorechnungsimport-supplier-code-row"'.($supplierModeForForm === 'existing' ? ' style="display:none"' : '').'><td class="titlefield">'.$langs->trans('SupplierCode').(getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED') ? ' *' : '').'</td><td class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportSupplierCodeHelp').'</td>';
+			print '<tr id="auvorechnungsimport-supplier-code-row"'.($supplierModeForForm === 'existing' ? ' style="display:none"' : '').'><td class="titlefield">'.$langs->trans('SupplierCode').(getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED') ? ' *' : '').'</td><td class="opacitymedium small">'.$langs->trans(!empty($supplierCodeAuto) ? 'AuvoRechnungsimportSupplierCodeAuto' : 'AuvoRechnungsimportSupplierCodeHelp').'</td>';
 			print '<td><input type="text" name="supplier_code" value="'.dol_escape_htmltag($codeValue).'" class="minwidth200" maxlength="24"></td><td></td></tr>';
 		}
 		print '</table></div></td></tr>';

@@ -361,6 +361,8 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	}
 	$supplierCreateDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
 	if (GETPOSTISSET('supplier_code')) $supplierCreateDetails['code'] = trim((string) GETPOST('supplier_code', 'alphanohtml'));
+	// The numbering module checks the code on creation; checked here first so the review keeps its values (#24).
+	$supplierCodeError = $supplierMode === 'new' ? auvorechnungsimport_supplier_code_error(auvorechnungsimport_supplier_code_module($db), $db, $supplierCreateDetails['code'] ?? '', new Societe($db)) : '';
 	// German rule: above the small-amount limit the invoice must show a VAT ID or tax number. Blocks only direct validation.
 	$taxIdMissing = ($checkGermanTaxId || $requireGermanTaxId) && auvorechnungsimport_german_tax_id_missing(
 		$supplierCreateDetails['country'] ?? '',
@@ -516,6 +518,8 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$supplierCreateError = $requireGermanTaxId ? 'AuvoRechnungsimportErrTaxIdMissingRequired' : 'AuvoRechnungsimportErrTaxIdMissingValidate';
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && !$canCreateSupplierAndBank) {
 		$supplierCreateError = 'AuvoRechnungsimportErrSupplierCreatePermission';
+	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && $supplierCodeError !== '') {
+		$supplierCreateError = $supplierCodeError;
 	} elseif ($supplierCreateError === '' && $supplierMode === 'new' && $lineInputError === '' && $headerInputError === '') {
 		if ($supplierCreateDetails['name'] === '') {
 			$supplierCreateError = 'AuvoRechnungsimportErrSupplierNameRequired';
@@ -773,6 +777,14 @@ if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && $user->hasRigh
 }
 
 $viewSupplier = auvorechnungsimport_supplier_details_from_fields($extracted);
+// Our customer number is only offered as supplier code where the numbering module takes it (#24). A code the user
+// entered and saved stays as it is.
+$supplierCodeModule = auvorechnungsimport_supplier_code_module($db);
+$supplierCodeAuto = auvorechnungsimport_supplier_code_is_auto($supplierCodeModule);
+$customerNumberAtSupplier = trim((string) ($extracted['customer_number'] ?? ''));
+if (!isset($extracted['supplier_code']) || trim((string) $extracted['supplier_code']) === $customerNumberAtSupplier) {
+	$viewSupplier['code'] = auvorechnungsimport_supplier_code_prefill($supplierCodeModule, $db, $customerNumberAtSupplier, new Societe($db));
+}
 $viewSupplierMode = $reviewRequest ? $reviewRequest->supplierMode : (isset($_POST['supplier_mode']) ? GETPOST('supplier_mode', 'alpha') : (string) ($extracted['supplier_mode'] ?? ''));
 if (!in_array($viewSupplierMode, array('existing', 'new'), true)) {
 	$viewSupplierMode = $object->fk_soc > 0 ? 'existing' : (trim((string) ($viewSupplier['name'] ?? '')) !== '' ? 'new' : 'existing');
