@@ -30,6 +30,17 @@ Gegenstück zu [AuVo E-Rechnung](https://github.com/auvo-erp/dolibarr-auvo-erech
 **Suchbegriffe:** Dolibarr supplier invoice import, incoming invoice review,
 accounts payable, PDF invoice OCR, XRechnung, ZUGFeRD, Factur-X, Peppol BIS.
 
+> [!WARNING]
+> **In aktiver Entwicklung – keine Gewähr, keine Haftung.**
+> Dieses Modul kann Fehler enthalten. Es wird **ohne jede Gewährleistung für die Korrektheit und
+> Vollständigkeit** der erkannten Daten bereitgestellt. Eine **Haftung für Schäden** aus der Nutzung –
+> insbesondere für falsch erfasste Rechnungen, Zahlungen, Stammdaten oder Steuerbeträge – ist **ausgeschlossen,
+> soweit gesetzlich zulässig**; es gelten die Gewährleistungs- und Haftungsausschlüsse der GPL-3.0
+> (Abschnitte 15 und 16).
+>
+> Das Modul ersetzt keine Steuerberatung. Jede Rechnung vor dem Anlegen auf der Prüfseite kontrollieren; die
+> Verantwortung für die Buchhaltung liegt beim Nutzer.
+
 ## Motivation und UX-Prinzip
 
 Wer regelmäßig Eingangsrechnungen prüft, soll diesen Ablauf möglichst vollständig
