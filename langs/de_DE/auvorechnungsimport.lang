@@ -425,6 +425,7 @@ AuvoRechnungsimportBankCreate=als Bankkonto des Lieferanten anlegen
 AuvoRechnungsimportErrBank=Das Bankkonto konnte nicht beim Lieferanten angelegt werden.
 AuvoRechnungsimportErrBankIbanRequired=Für die gewählte Bankkontoaktion ist eine IBAN erforderlich.
 AuvoRechnungsimportErrBankAccountRequired=Bitte wähle ein bestehendes Bankkonto aus.
+AuvoRechnungsimportErrBankLabelTaken=Der Lieferant hat schon ein Bankkonto mit dieser Bankbezeichnung. Bitte gib eine andere Bezeichnung ein, zum Beispiel mit den letzten Stellen der IBAN.
 AuvoRechnungsimportHashCheckImports=Duplikatprüfung: gleiche Datei unter den Importen
 AuvoRechnungsimportHashCheckImportsHelp=Vergleicht eine neue Datei (SHA-256) mit früheren Importen des Moduls. Standardmäßig an.
 AuvoRechnungsimportHashCheckIgnoreStatuses=Duplikatprüfung: Status, die nicht zählen

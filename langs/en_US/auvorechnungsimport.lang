@@ -425,6 +425,7 @@ AuvoRechnungsimportBankCreate=add as bank account of the supplier
 AuvoRechnungsimportErrBank=The bank account could not be added to the supplier.
 AuvoRechnungsimportErrBankIbanRequired=An IBAN is required for the selected bank-account action.
 AuvoRechnungsimportErrBankAccountRequired=Select an existing bank account.
+AuvoRechnungsimportErrBankLabelTaken=The supplier already has a bank account with this bank name. Enter a different name, for example with the last digits of the IBAN.
 AuvoRechnungsimportHashCheckImports=Duplicate check: same file among the imports
 AuvoRechnungsimportHashCheckImportsHelp=Compares a new file (SHA-256) with earlier imports of the module. On by default.
 AuvoRechnungsimportHashCheckIgnoreStatuses=Duplicate check: statuses that do not count

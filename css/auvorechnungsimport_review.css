@@ -320,3 +320,6 @@ tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="bo
 .auvorechnungsimport-delete-dialog::backdrop{background:rgba(0,0,0,.4)}
 .auvorechnungsimport-delete-dialog input{display:block;width:100%;box-sizing:border-box;margin:10px 0 16px}
 .auvorechnungsimport-line-reason{display:block;margin-top:4px;width:100%;box-sizing:border-box}
+#auvorechnungsimport-bank-label-error{margin:0!important}
+#auvorechnungsimport-bank-preview-iban{margin:0!important}
+#auvorechnungsimport-bank-preview .warning{margin:0!important}

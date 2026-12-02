@@ -3164,6 +3164,47 @@ function auvorechnungsimport_find_supplier_bank($db, $fkSoc, $iban)
 }
 
 /**
+ * Label a new supplier bank account gets: the bank name, else a short IBAN ("IBAN DE12…3456").
+ *
+ * @param string $bankName
+ * @param string $iban
+ * @return string
+ */
+function auvorechnungsimport_supplier_bank_label($bankName, $iban)
+{
+	$bankName = trim((string) $bankName);
+	if ($bankName !== '') {
+		return $bankName;
+	}
+	$iban = preg_replace('/\s+/', '', strtoupper((string) $iban));
+	return 'IBAN '.substr($iban, 0, 4).'…'.substr($iban, -4);
+}
+
+/**
+ * Whether another bank account of the supplier already has this label. Dolibarr allows a label only once per
+ * supplier (unique key uk_societe_rib on entity, label, fk_soc; Core never sets entity there, and a supplier belongs
+ * to one entity, so fk_soc is enough). The database collation decides what counts as equal.
+ *
+ * @param DoliDB $db
+ * @param int $fkSoc
+ * @param string $label
+ * @param int $excludeId Account that keeps its label (the one being changed), 0 for a new account
+ * @return bool
+ */
+function auvorechnungsimport_supplier_bank_label_taken($db, $fkSoc, $label, $excludeId = 0)
+{
+	$label = trim((string) $label);
+	if ((int) $fkSoc <= 0 || $label === '') {
+		return false;
+	}
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib WHERE fk_soc = ".((int) $fkSoc)
+		." AND label = '".$db->escape($label)."'"
+		.((int) $excludeId > 0 ? " AND rowid <> ".((int) $excludeId) : '');
+	$resql = $db->query($sql);
+	return $resql && $db->num_rows($resql) > 0;
+}
+
+/**
  * Adds the IBAN of an invoice to the supplier's bank accounts. Existing accounts are never changed;
  * the new account becomes the default account only when $setDefault is true.
  *
@@ -3193,7 +3234,7 @@ function auvorechnungsimport_create_supplier_bank($db, $user, $fkSoc, $iban, $bi
 	$account->socid = $fkSoc;
 	$account->type = 'ban';
 	$account->default_rib = 0;
-	$account->label = trim($bankName) !== '' ? trim($bankName) : 'IBAN '.substr($iban, 0, 4).'…'.substr($iban, -4);
+	$account->label = auvorechnungsimport_supplier_bank_label($bankName, $iban);
 	$account->iban = $iban;
 	$account->bic = $bic;
 	$account->owner_name = $owner !== '' ? $owner : $societe->name;
@@ -3203,6 +3244,9 @@ function auvorechnungsimport_create_supplier_bank($db, $user, $fkSoc, $iban, $bi
 	$account->country_code = $societe->country_code;
 	$id = $account->create($user);
 	if ($id > 0 && $account->update($user) <= 0) {
+		// Core create() first inserts an empty row and update() fills it; the caller only warns and commits, so
+		// remove the empty row instead of leaving it on the supplier.
+		$account->delete($user);
 		return -1;
 	}
 	if ($id > 0 && $setDefault && $account->setAsDefault($id) <= 0) {

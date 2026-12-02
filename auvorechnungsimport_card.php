@@ -461,6 +461,25 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$reviewChoiceError = 'AuvoRechnungsimportErrBankIbanRequired';
 	} elseif ($bankMode !== 'skip' && !checkIbanForAccount(null, (string) $bankDetails['iban'])) {
 		$reviewChoiceError = 'AuvoRechnungsimportErrBankIbanInvalid';
+	} else {
+		// "New supplier" reuses a partner found by VAT ID, tax number or name (same match as on creation), so the
+		// account may well go to an existing supplier.
+		$bankTargetSoc = $fkSoc;
+		if ($supplierMode === 'new') {
+			list($bankTargetSoc) = auvorechnungsimport_match_supplier($db, $supplierCreateDetails['vat'] ?? '', $supplierCreateDetails['name'] ?? '', $supplierCreateDetails['tax_id'] ?? '');
+		}
+		// A new account takes the bank name as label (it is not created when the IBAN is already on file); an
+		// existing account changes its label only with "take". Dolibarr allows a label once per supplier.
+		if ((int) $bankTargetSoc > 0 && (
+			($bankMode === 'new' && !auvorechnungsimport_find_supplier_bank($db, $bankTargetSoc, (string) $bankDetails['iban'])
+				&& auvorechnungsimport_supplier_bank_label_taken($db, $bankTargetSoc, auvorechnungsimport_supplier_bank_label($bankDetails['bank_name'] ?? '', (string) $bankDetails['iban'])))
+			|| ($bankMode === 'existing' && $bankActions['bank_name'] === 'take'
+				&& auvorechnungsimport_supplier_bank_label_taken($db, $bankTargetSoc, (string) ($bankDetails['bank_name'] ?? ''), $postedBankId))
+		)) {
+			$reviewChoiceError = 'AuvoRechnungsimportErrBankLabelTaken';
+			// The page cannot see the accounts of a matched "new" supplier; it marks this name until it is changed.
+			$bankLabelTakenValue = (string) ($bankDetails['bank_name'] ?? '');
+		}
 	}
 	if ($bankMode !== 'skip' && !$canCreateSupplierAndBank && array_intersect(array_values($bankActions), array('take'))) {
 		$reviewChoiceError = 'AuvoRechnungsimportErrSupplierPromotionPermission';
