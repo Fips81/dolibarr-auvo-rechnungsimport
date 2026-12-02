@@ -64,3 +64,6 @@ jobs:
 
       - name: REST API access rule tests
         run: php tests/api-access-tests.php
+
+      - name: Supplier name match tests
+        run: php tests/supplier-match-tests.php
