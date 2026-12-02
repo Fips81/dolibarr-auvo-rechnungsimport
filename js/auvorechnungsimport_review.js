@@ -1030,6 +1030,15 @@
 		var amount = parseFloat(value);
 		return Number.isFinite(amount) ? amount : null;
 	}
+	// Whether a line row has an amount (quantity × price not 0). An info line without one needs no VAT rate and no
+	// reason. Mirrors AuvoRechnungsimportLeftOutLinesService::hasAmount().
+	function lineHasAmount(row) {
+		if (!row) return true;
+		var qtyField = row.querySelector(".auvorechnungsimport-line-qty");
+		var priceField = row.querySelector(".auvorechnungsimport-line-price");
+		var amount = (qtyField ? parseAmount(qtyField.value) || 0 : 0) * (priceField ? parseAmount(priceField.value) || 0 : 0);
+		return Math.abs(amount) >= 0.005;
+	}
 	// Amounts of lines the user deleted: taken off the expected totals like omitted lines.
 	// Lines deleted before the review was saved are no longer on the page; the server hands in their sum.
 	var deletedNet = parseFloat(feedback.dataset.deletedNet) || 0, deletedGross = parseFloat(feedback.dataset.deletedGross) || 0;
@@ -1046,21 +1055,25 @@
 			var reasonField = row.querySelector(".auvorechnungsimport-line-reason");
 			var reasonWrap = reasonField ? reasonField.parentNode : null;
 			if (reasonWrap) reasonWrap.style.display = mode === "skip" ? "" : "none";
-			// Mirrors AuvoRechnungsimportInvoiceValidationService::validateLines() (left-out line under "required").
-			var reasonMissing = mode === "skip" && feedback.dataset.reasonMode === "required" && !!reasonField && !reasonField.value.trim();
+			// Mirrors AuvoRechnungsimportInvoiceValidationService::validateLines() (left-out line with an amount under "required").
+			var rowHasAmount = lineHasAmount(row);
+			var reasonRequired = mode === "skip" && feedback.dataset.reasonMode === "required" && rowHasAmount;
+			var reasonMissing = reasonRequired && !!reasonField && !reasonField.value.trim();
 			// Same yellow frame and star as the other required values (the class is on the wrapper of the field).
 			if (reasonWrap) {
 				reasonWrap.classList.toggle("auvorechnungsimport-required-missing", reasonMissing);
-				reasonWrap.classList.toggle("auvorechnungsimport-required-indicator", mode === "skip" && feedback.dataset.reasonMode === "required");
+				reasonWrap.classList.toggle("auvorechnungsimport-required-indicator", reasonRequired);
+			}
+			// The star of the placeholder follows the same rule (the template sets it for every line under "required").
+			if (reasonField) {
+				if (reasonField.dataset.placeholderBase === undefined) reasonField.dataset.placeholderBase = reasonField.placeholder.replace(/ \*$/, "");
+				reasonField.placeholder = reasonField.dataset.placeholderBase + (feedback.dataset.reasonMode === "required" && rowHasAmount ? " *" : "");
 			}
 			// Leaving out or deleting a line takes its gross amount off the expected totals, which needs the VAT rate.
 			// An info line without an amount (quantity 0 or price 0) needs none. Mirrors validateLines() and AuvoRechnungsimportLeftOutLinesService::deletionAllowed().
 			var vatField = row.querySelector(".auvorechnungsimport-line-vat");
 			if (vatField) {
-				var amountQty = row.querySelector(".auvorechnungsimport-line-qty");
-				var amountPrice = row.querySelector(".auvorechnungsimport-line-price");
-				var lineAmount = (amountQty ? parseAmount(amountQty.value) || 0 : 0) * (amountPrice ? parseAmount(amountPrice.value) || 0 : 0);
-				var noVat = vatField.value.trim() === "" && Math.abs(lineAmount) >= 0.005;
+				var noVat = vatField.value.trim() === "" && rowHasAmount;
 				Array.prototype.forEach.call(modeSelect.options, function (option) {
 					if (option.value === "skip" || option.value === "delete") {
 						option.disabled = noVat;
@@ -1299,6 +1312,8 @@
 	// Asks for the reason of a deleted line in a dialog of the page (not a browser dialog, which may be blocked). done(null) = cancelled.
 	function askDeleteReason(select, done) {
 		var reasonMode = feedback.dataset.reasonMode || "optional";
+		// A line without an amount needs no reason (an optional one can still be given). Mirrors deletionAllowed().
+		if (reasonMode === "required" && !lineHasAmount(select.closest("tr"))) reasonMode = "optional";
 		// A reason already typed for the line (while it was left out) is the starting value.
 		var lineReasonField = select.closest("tr") ? select.closest("tr").querySelector(".auvorechnungsimport-line-reason") : null;
 		var presetReason = lineReasonField ? lineReasonField.value.trim() : "";

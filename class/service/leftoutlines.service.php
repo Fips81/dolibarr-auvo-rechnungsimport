@@ -101,11 +101,13 @@ class AuvoRechnungsimportLeftOutLinesService
 			$deleted = !empty($line['deleted']);
 			if (!$deleted && ($line['mode'] ?? '') !== 'skip') continue;
 			$label = trim((string) ($line['label'] ?? ''));
-			if ($label === '' && (float) ($line['qty'] ?? 0) == 0.0) continue;
+			$reason = trim((string) ($line['left_out_reason'] ?? ''));
+			// An info line without an amount ("Lieferschein … vom …") is left out on its own; it is named only with a reason.
+			if (!self::hasAmount($line) && $reason === '') continue;
 			$totals = self::lineTotals($line, $smallBusiness19);
 			// The position on the original invoice (see linePosition(); 0 = not known). Without a position key the index is it.
 			$position = array_key_exists('position', $line) ? max(0, (int) $line['position']) : (int) $index + 1;
-			$result[] = array('position' => $position, 'label' => $label, 'gross' => $totals['gross'], 'reason' => trim((string) ($line['left_out_reason'] ?? '')), 'deleted' => $deleted);
+			$result[] = array('position' => $position, 'label' => $label, 'gross' => $totals['gross'], 'reason' => $reason, 'deleted' => $deleted);
 		}
 		usort($result, function ($a, $b) {
 			if (($a['position'] === 0) !== ($b['position'] === 0)) return $a['position'] === 0 ? 1 : -1;
@@ -127,10 +129,24 @@ class AuvoRechnungsimportLeftOutLinesService
 	 */
 	public static function deletionAllowed(array $line, $reasonMode, $smallBusiness19 = false)
 	{
-		$hasAmount = abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005;
-		if (!$smallBusiness19 && $hasAmount && ($line['vat_rate'] ?? null) === null) return false;
+		// A line without an amount (info line, quantity or price 0) needs neither VAT rate nor reason (#19, #25).
+		if (!self::hasAmount($line)) return true;
+		if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null) return false;
 		if (self::reasonMode($reasonMode) === 'required' && self::normalizeReason($line['left_out_reason'] ?? '') === '') return false;
 		return true;
+	}
+
+	/**
+	 * Whether a line has an amount (quantity × price not 0). Lines without one (info lines such as "Lieferschein … vom
+	 * …", positions at 0,00) need no VAT rate and no reason and are not named in the note without a reason. Same rule in
+	 * the validation service and in the review script (lineHasAmount()).
+	 *
+	 * @param array<string,mixed> $line qty and price as numbers (form input converted with price2num() first)
+	 * @return bool
+	 */
+	public static function hasAmount(array $line)
+	{
+		return abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005;
 	}
 
 	/**

@@ -101,6 +101,23 @@ check($v($deleteNoReason, 'required') === 'AuvoRechnungsimportErrLeftOutReason',
 check($v($skipReason, 'required') === '' && $v($deleteReason, 'required') === '', 'required: with a reason both are accepted');
 check($v($skipNoReason, 'optional') === '' && $v($deleteNoReason, 'optional') === '', 'optional: no reason is fine');
 check($v($skipNoReason, 'off') === '' && $v($deleteNoReason, 'off') === '', 'off: no reason is asked');
+// An info line without an amount (quantity or price 0, e.g. "Lieferschein … vom …") is left out on its own; under
+// "required" it must not block the invoice (#25, same case as the VAT rate in #19).
+$infoLines = array(
+	0 => $reasonLines[0],
+	1 => array('qty' => 0, 'price' => 0, 'price_base' => 'HT', 'vat_rate' => null),
+	2 => array('qty' => 3, 'price' => 0, 'price_base' => 'HT', 'vat_rate' => null),
+);
+$infoRequest = (object) array('lines' => array(
+	0 => $bookedFirst,
+	1 => array('mode' => 'skip', 'label' => 'Lieferschein 4711 vom 01.12.2026', 'qty_input' => '0', 'price_input' => '0', 'vat_input' => '', 'price_base' => 'HT', 'left_out_reason' => ''),
+	2 => array('deleted' => 1, 'left_out_reason' => ''),
+));
+$vi = AuvoRechnungsimportInvoiceValidationService::validateLines($infoRequest, $infoLines, array(), false, false, false, 'hide', true, 'required');
+check($vi['error'] === '', 'required: left-out and deleted lines without an amount need no reason');
+$infoPriceOnly = (object) array('lines' => array(0 => $bookedFirst, 1 => array('mode' => 'skip', 'label' => 'Bundle-Teil', 'qty_input' => '2', 'price_input' => '0,00', 'vat_input' => '', 'price_base' => 'HT', 'left_out_reason' => '')));
+check(AuvoRechnungsimportInvoiceValidationService::validateLines($infoPriceOnly, $infoLines, array(), false, false, false, 'hide', true, 'required')['error'] === '', 'required: a left-out line with quantity but price 0 needs no reason');
+check(AuvoRechnungsimportLeftOutLinesService::hasAmount(array('qty' => 4, 'price' => 95)) && !AuvoRechnungsimportLeftOutLinesService::hasAmount(array('qty' => 0, 'price' => 95)) && !AuvoRechnungsimportLeftOutLinesService::hasAmount(array('qty' => 2, 'price' => 0.001)), 'hasAmount: quantity × price at least 0.005');
 
 // Leaving out or deleting a line needs its VAT rate (the gross amount is taken off the expected total).
 $noVatLines = array(
@@ -238,13 +255,13 @@ $plainNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs
 check(explode("\n\n", $plainNote) === array(
 	'Automatisch erzeugt aus Eingangsrechnungs-Import PROV43',
 	"Weggelassen: Position 2 „Jugendball 290“ (0,00 brutto).\nGrund: 0 € keine Zeile & weg",
-	'Weggelassen: Position 3 „Lieferschein 4711“ (0,00 brutto).',
+	// Position 3 "Lieferschein 4711" (no amount, no reason) is not named.
 	"Gelöscht: Position 4 „Werbung“ (119,00 brutto).\nGrund: nicht bestellt",
 	"Weggelassen: Position „Montage Express R&D“ (11,90 brutto).\nGrund: doppelt",
 ), 'plain note: one paragraph per entry, its reason on the next line, sorted by original position, unknown position without number');
 check(!preg_match('/<[a-z\/]|&(?:[a-z]+|#\d+);/i', $plainNote), 'plain note: no tags and no HTML entities (Dolibarr would show it as HTML and drop the line breaks)');
 $htmlNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', '', false, array(), $noteReviewLines, false, true, $noteFormat);
-check(substr_count($htmlNote, '<p>') === 5 && substr_count($htmlNote, '</p>') === 5, 'HTML note: one paragraph per entry (import, each left-out or deleted line)');
+check(substr_count($htmlNote, '<p>') === 4 && substr_count($htmlNote, '</p>') === 4, 'HTML note: one paragraph per entry (import, each named left-out or deleted line)');
 check(strpos($htmlNote, "<p>Gelöscht: Position 4 „Werbung“ (119,00 brutto).<br>\nGrund: nicht bestellt</p>") !== false, 'HTML note: the reason joins its entry with <br> inside the paragraph');
 check(substr_count($htmlNote, '<br>') === 3, 'HTML note: <br> only between an entry and its reason');
 $headerNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', "Bestellung: 4711\nZeitraum: 11/2026", true, array(), array(), false, true, $noteFormat);
@@ -278,6 +295,14 @@ check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk
 check(!AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null)), 'optional'), 'deletion refused: amount without VAT rate');
 check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null, 'price' => 0)), 'optional'), 'deletion allowed: info line without amount needs no VAT rate');
 check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null)), 'optional', true), 'deletion allowed: small business needs no VAT rate');
+check(AuvoRechnungsimportLeftOutLinesService::deletionAllowed(array_merge($delOk, array('vat_rate' => null, 'qty' => 0, 'left_out_reason' => '')), 'required'), 'deletion allowed: info line without amount needs no reason under required');
+// The note names a line without an amount only when the user gave a reason.
+$infoNoted = AuvoRechnungsimportLeftOutLinesService::leftOutLines(array(
+	array('mode' => 'skip', 'label' => 'Lieferschein 4711', 'qty' => 0, 'price' => 0, 'vat_rate' => null, 'position' => 1),
+	array('mode' => 'skip', 'deleted' => true, 'label' => 'Bundle-Teil', 'qty' => 2, 'price' => 0, 'vat_rate' => null, 'position' => 2),
+	array('mode' => 'skip', 'label' => 'Jugendball', 'qty' => 10, 'price' => 0, 'vat_rate' => 19, 'left_out_reason' => 'Gratis', 'position' => 3),
+));
+check(count($infoNoted) === 1 && $infoNoted[0]['label'] === 'Jugendball', 'note: lines without an amount only with a reason');
 $forSaveRequired = AuvoRechnungsimportLeftOutLinesService::deletedLinesForSave(array(
 	array_merge($delOk, array('position' => 2)),
 	array_merge($delOk, array('position' => 3, 'left_out_reason' => '')),

@@ -63,11 +63,12 @@ class AuvoRechnungsimportInvoiceValidationService
 				// an info line without an amount (quantity 0 or price 0) needs none.
 				// Same rules as AuvoRechnungsimportLeftOutLinesService::deletionAllowed(): a deletion that fails them is saved
 				// as a left-out line, so it is back on the page with fields to add the reason or VAT rate.
-				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null && abs((float) ($line['qty'] ?? 0) * (float) ($line['price'] ?? 0)) >= 0.005) {
+				$deletedHasAmount = AuvoRechnungsimportLeftOutLinesService::hasAmount($line);
+				if (!$smallBusiness19 && ($line['vat_rate'] ?? null) === null && $deletedHasAmount) {
 					$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
 					break;
 				}
-				if ($leftOutReasonMode === 'required' && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
+				if ($leftOutReasonMode === 'required' && $deletedHasAmount && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
 					$result['error'] = 'AuvoRechnungsimportErrLeftOutReason';
 					break;
 				}
@@ -89,12 +90,14 @@ class AuvoRechnungsimportInvoiceValidationService
 			$hasInput = $labelInput !== '' || $refInput !== '' || $qtyInput !== '' || $priceInput !== '' || $vatInput !== '' || $productInput > 0 || $createVariant;
 			if (!$hasInput) continue;
 
-			// Only a left-out line with an amount needs its VAT rate; an info line (quantity 0 or price 0) does not.
-			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19 && abs((float) price2num($qtyInput) * (float) price2num($priceInput, 'MU')) >= 0.005) {
+			// Only a left-out line with an amount needs its VAT rate and (when required) a reason; an info line
+			// (quantity 0 or price 0) needs neither.
+			$hasAmount = AuvoRechnungsimportLeftOutLinesService::hasAmount(array('qty' => price2num($qtyInput), 'price' => price2num($priceInput, 'MU')));
+			if ($mode === 'skip' && $vatInput === '' && !$smallBusiness19 && $hasAmount) {
 				$result['error'] = 'AuvoRechnungsimportErrLeftOutVat';
 				break;
 			}
-			if ($mode === 'skip' && $leftOutReasonMode === 'required' && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
+			if ($mode === 'skip' && $leftOutReasonMode === 'required' && $hasAmount && trim((string) ($posted['left_out_reason'] ?? '')) === '') {
 				$result['error'] = 'AuvoRechnungsimportErrLeftOutReason';
 				break;
 			}

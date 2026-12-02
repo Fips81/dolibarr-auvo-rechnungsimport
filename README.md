@@ -309,8 +309,10 @@ einmal):
   Datenbankverbindung in `conf.php` `utf8mb4` nutzt, bei `utf8` werden sie
   entfernt). Einstellung
   `AUVORECHNUNGSIMPORT_LEFT_OUT_REASON`: `optional` (Standard), `required` (ohne
-  Grund lässt sich die Rechnung nicht anlegen, auch nicht bei automatisch
-  weggelassenen Infozeilen) oder `off` (die Notiz nennt nur die Position).
+  Grund lässt sich die Rechnung nicht anlegen) oder `off` (die Notiz nennt nur
+  die Position). Positionen ohne Betrag (Menge oder Preis 0, z. B. Infozeilen
+  „Lieferschein … vom …“, die automatisch weggelassen werden) brauchen keinen
+  Grund und stehen nur dann in der Notiz, wenn einer eingetragen ist.
   Eine gelöschte Position bleibt mit ihrem Grund erhalten, auch wenn die
   Prüfung zwischendurch gespeichert wird.
 - **Mitlernen**: Beim Anlegen wird der gewählte Artikel pro Lieferant gemerkt;
