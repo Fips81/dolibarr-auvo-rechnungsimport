@@ -9,6 +9,7 @@
 	print '<span id="auvorechnungsimport-tax-country-config" class="hideobject" data-tenant-country="'.dol_escape_htmltag($taxCountryConfig['tenant_country']).'" data-tenant-uses-vat="'.(!empty($taxCountryConfig['tenant_uses_vat']) ? '1' : '0').'" data-mismatch="'.dol_escape_htmltag($taxCountryConfig['mismatch']).'" data-tenant-missing="'.dol_escape_htmltag($taxCountryConfig['tenant_missing']).'"></span>';
 	print '<span id="auvorechnungsimport-bank-iban-required-text" class="hideobject">'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportErrBankIbanRequired')).'</span>';
 	print '<span id="auvorechnungsimport-bank-account-required-text" class="hideobject">'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportErrBankAccountRequired')).'</span>';
+	print '<span id="auvorechnungsimport-bank-label-taken-text" class="hideobject">'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportErrBankLabelTaken')).'</span>';
 	print '<span id="auvorechnungsimport-identifier-validation-text" class="hideobject" data-iban-valid="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportIbanFormatValid')).'" data-iban-invalid="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportIbanFormatInvalid')).'" data-vat-valid="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportVatIdFormatValid')).'" data-vat-invalid="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportErrVatIdFormat')).'" data-vat-note="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportVatIdFormatNote')).'" data-vat-unavailable="'.dol_escape_htmltag($langs->transnoentitiesnoconv('AuvoRechnungsimportVatIdFormatUnavailable')).'"></span>';
 	$bankDetailsForForm = $reviewView->bank['details'];
 	$bankAccounts = $reviewView->bank['accounts'];
@@ -46,10 +47,12 @@
 		$accountLabel = trim((string) ($bankAccount->label ?? ''));
 		if ($accountLabel === '') $accountLabel = $langs->trans('AuvoRechnungsimportBankAccount');
 		$display = $accountLabel.($accountIban !== '' ? ' — '.$accountIban : '');
-		print '<option value="'.((int) $bankAccount->id).'" data-iban="'.dol_escape_htmltag((string) ($bankAccount->iban ?? '')).'" data-account-holder="'.dol_escape_htmltag((string) ($bankAccount->owner_name ?? '')).'" data-bic="'.dol_escape_htmltag((string) ($bankAccount->bic ?? '')).'" data-bank-name="'.dol_escape_htmltag($accountLabel).'"'.(((int) $bankAccount->id === $selectedExistingBank) ? ' selected' : '').'>'.dol_escape_htmltag($display).'</option>';
+		print '<option value="'.((int) $bankAccount->id).'" data-iban="'.dol_escape_htmltag((string) ($bankAccount->iban ?? '')).'" data-account-holder="'.dol_escape_htmltag((string) ($bankAccount->owner_name ?? '')).'" data-bic="'.dol_escape_htmltag((string) ($bankAccount->bic ?? '')).'" data-bank-name="'.dol_escape_htmltag($accountLabel).'" data-label="'.dol_escape_htmltag(trim((string) ($bankAccount->label ?? ''))).'"'.(((int) $bankAccount->id === $selectedExistingBank) ? ' selected' : '').'>'.dol_escape_htmltag($display).'</option>';
 	}
 	print '</select></td></tr>';
 	print '<tr id="auvorechnungsimport-bank-preview"><td colspan="4"><div class="warning">'.$langs->trans('AuvoRechnungsimportBankWillCreate', '<span id="auvorechnungsimport-bank-preview-iban">'.dol_escape_htmltag($bankDetailsForForm['iban']).'</span>').'</div></td></tr>';
+	// Shown by the review script when the bank name is already used by another account of the supplier.
+	print '<tr id="auvorechnungsimport-bank-label-error-row" style="display:none"><td colspan="4"><div id="auvorechnungsimport-bank-label-error" class="error small" role="alert"></div></td></tr>';
 	// New account: offer to make it the supplier's default account (ticked by default); existing accounts stay unchanged.
 	$bankSetDefault = !empty($reviewView->form['bank_set_default']);
 	print '<tr id="auvorechnungsimport-bank-default-row"'.($bankModeForForm === 'new' && !empty($bankAccounts) ? '' : ' style="display:none"').'><td colspan="4">'
@@ -64,7 +67,9 @@
 		$onlyNonEmptyChoice = AuvoRechnungsimportFieldComparisonService::requiresNonEmptyChoice($currentValue, $value, $requiredBankIban);
 		$hasConflict = AuvoRechnungsimportFieldComparisonService::isConflict($currentValue, $value, $bankModeForForm === 'existing', $requiredBankIban);
 		$bankLimitKey = array('iban' => 'bank_iban', 'account_holder' => 'bank_account_holder', 'bic' => 'bank_bic', 'bank_name' => 'bank_name');
-		$bankInputHtml = '<input type="text" name="'.dol_escape_htmltag($postName).'" value="'.dol_escape_htmltag($value).'" class="minwidth200"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, $bankLimitKey[$key]).' data-bank-recognized-field="'.dol_escape_htmltag($key).'">';
+		$bankInputHtml = '<input type="text" name="'.dol_escape_htmltag($postName).'" value="'.dol_escape_htmltag($value).'" class="minwidth200"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, $bankLimitKey[$key]).' data-bank-recognized-field="'.dol_escape_htmltag($key).'"'
+			// Set by the card when the server refused this bank name (the label is taken at the supplier).
+			.($key === 'bank_name' && isset($bankLabelTakenValue) ? ' data-label-taken="'.dol_escape_htmltag((string) $bankLabelTakenValue).'"' : '').'>';
 		if ($key === 'iban') $bankInputHtml .= '<span id="auvorechnungsimport-iban-live-status" class="auvorechnungsimport-live-validation" aria-live="polite"></span>';
 		// Manual trigger of the optional online bank-name lookup; only offered when the admin enabled it.
 		if ($key === 'bank_name' && getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) {

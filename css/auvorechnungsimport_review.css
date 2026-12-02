@@ -316,3 +316,6 @@ tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="bo
 .auvorechnungsimport-new-product-fields input.auvorechnungsimport-field-missing,.auvorechnungsimport-new-product-account.auvorechnungsimport-field-missing .select2-selection{border:1px solid var(--auvo-decide)!important}
 /* Room for the extra line, where it is shown. */
 #auvorechnungsimport-lines-table tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="book"]:checked):has(.auvorechnungsimport-new-product):not(:has(.auvorechnungsimport-product-picker.is-selected))>td{padding-bottom:40px!important;vertical-align:top}
+#auvorechnungsimport-bank-label-error{margin:0!important}
+#auvorechnungsimport-bank-preview-iban{margin:0!important}
+.warning{margin:0!important}

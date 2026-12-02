@@ -899,6 +899,55 @@
 	var bankAccountRequiredNode = document.getElementById("auvorechnungsimport-bank-account-required-text");
 	var bankIbanRequiredText = bankIbanRequiredNode ? bankIbanRequiredNode.textContent : "Enter an IBAN for the selected bank-account action.";
 	var bankAccountRequiredText = bankAccountRequiredNode ? bankAccountRequiredNode.textContent : "Select an existing bank account.";
+	var bankLabelTakenNode = document.getElementById("auvorechnungsimport-bank-label-taken-text");
+	var bankLabelTakenText = bankLabelTakenNode ? bankLabelTakenNode.textContent : "The supplier already has a bank account with this bank name.";
+	// Dolibarr allows a bank-account label once per supplier. Same rule as auvorechnungsimport_supplier_bank_label()
+	// and the check in auvorechnungsimport_card.php; the server decides with the database collation, this compares
+	// case- and accent-insensitively as an approximation of it.
+	function bankLabelKey(label) {
+		var key = String(label || "").trim().toLowerCase();
+		return key.normalize ? key.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : key;
+	}
+	function compactIban(value) {
+		return String(value || "").replace(/\s+/g, "").toUpperCase();
+	}
+	function bankLabelTaken(bankMode) {
+		var nameInput = document.querySelector('[name="bank_name"]');
+		var accountSelect = document.querySelector('[name="existing_bank_id"]');
+		if (!nameInput || !bankMode || bankMode === "skip") return false;
+		// Refused by the server (e.g. a "new" supplier that matched an existing one, whose accounts the page does not list).
+		if (nameInput.dataset.labelTaken !== undefined && bankLabelKey(nameInput.value) === bankLabelKey(nameInput.dataset.labelTaken)) return true;
+		if (!accountSelect) return false;
+		var options = Array.prototype.filter.call(accountSelect.options, function (option) { return option.value && option.value !== "0"; });
+		var iban = compactIban((document.querySelector('[name="bank_iban"]') || {}).value);
+		var label = nameInput.value.trim();
+		var excludeId = "";
+		if (bankMode === "existing") {
+			var nameAction = document.querySelector('[name="bank_action_bank_name"]');
+			if (!nameAction || nameAction.value !== "take" || label === "") return false;
+			excludeId = accountSelect.value;
+		} else {
+			// A new account is not created when its IBAN is already on file, so its label cannot clash.
+			if (iban === "" || options.some(function (option) { return compactIban(option.dataset.iban) === iban; })) return false;
+			if (label === "") label = "IBAN " + iban.substring(0, 4) + "…" + iban.slice(-4);
+		}
+		var key = bankLabelKey(label);
+		return options.some(function (option) {
+			return option.value !== excludeId && option.dataset.label && bankLabelKey(option.dataset.label) === key;
+		});
+	}
+	function markBankLabel(taken) {
+		var nameInput = document.querySelector('[name="bank_name"]');
+		if (!nameInput) return;
+		nameInput.classList.toggle("auvorechnungsimport-input-invalid", taken);
+		if (taken) nameInput.setAttribute("aria-invalid", "true");
+		else nameInput.removeAttribute("aria-invalid");
+		nameInput.title = taken ? bankLabelTakenText : "";
+		var errorRow = document.getElementById("auvorechnungsimport-bank-label-error-row");
+		var errorText = document.getElementById("auvorechnungsimport-bank-label-error");
+		if (errorRow) errorRow.style.display = taken ? "" : "none";
+		if (errorText) errorText.textContent = taken ? bankLabelTakenText : "";
+	}
 	var fieldLabels = {
 		description: feedback.dataset.fieldDescription || "Description",
 		quantity: feedback.dataset.fieldQuantity || "Quantity",
@@ -1231,6 +1280,9 @@
 		} else {
 			document.querySelectorAll('[name="bank_iban"], [name="existing_bank_id"]').forEach(function (control) { markRequiredCell(control, false, false); });
 		}
+		var bankLabelIsTaken = bankLabelTaken(bankModeSelection ? bankModeSelection.value : "");
+		markBankLabel(bankLabelIsTaken);
+		if (bankLabelIsTaken) valid = false;
 		var unresolvedChoice = Array.prototype.some.call(document.querySelectorAll("[data-compare-action][data-requires-choice='1']"), function (select) {
 			var row = select.closest("[data-compare-field]");
 			var isBankRow = row && (row.getAttribute("data-compare-field") || "").indexOf("bank:") === 0;
@@ -1241,6 +1293,7 @@
 		if (requiredFields) {
 			var requirements = [];
 			if (missing.length) requirements.push(missingFieldsText.replace("__FIELDS__", missing.join(", ")));
+			if (bankLabelIsTaken) requirements.push(bankLabelTakenText);
 			// Not strict: visible hint (the direct-validation button is blocked, drafts stay possible).
 			if (germanTaxIdWarned && !germanTaxRequire) requirements.push(germanTaxIdRequired);
 			requiredFields.style.display = requirements.length ? "" : "none";
@@ -1442,7 +1495,7 @@
 		if (label) label.focus();
 	});
 	lineTable.querySelectorAll("input").forEach(function (input) { input.addEventListener("input", updateTotals); });
-	document.querySelectorAll('input[name="supplier_mode"], input[name="ref_supplier"], #auvorechnungsimport-invoice-date').forEach(function (input) {
+	document.querySelectorAll('input[name="supplier_mode"], input[name="ref_supplier"], #auvorechnungsimport-invoice-date, [name="bank_name"], [name="bank_iban"], [name="bank_action_bank_name"], input[name="bank_mode"], [name="existing_bank_id"]').forEach(function (input) {
 		onFieldChange(input, updateTotals);
 	});
 	document.querySelectorAll('[name="supplier_value_vat"], [name="supplier_value_country"], [name="supplier_action_vat"], [name="supplier_mode"], [name="bank_iban"], [name="bank_action_iban"], [name="bank_mode"], [name="existing_bank_id"]').forEach(function (input) {
