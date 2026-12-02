@@ -366,6 +366,10 @@ class AuvoRechnungsimportReviewRequest
 	private static function postString($key, $filter)
 	{
 		if (!array_key_exists($key, $_POST) || !is_scalar($_POST[$key])) return '';
+		// Cleaned before Dolibarr's filter (#26): invalid UTF-8 could make the filter drop the whole value, and an
+		// emoji makes saving fail on a utf8 database connection. All review fields are single-line.
+		$value = auvorechnungsimport_clean_text($_POST[$key], false, auvorechnungsimport_db_keeps_four_byte_chars());
+		if (function_exists('sanitizeVal')) return (string) sanitizeVal($value, $filter);
 		return (string) GETPOST($key, $filter);
 	}
 }

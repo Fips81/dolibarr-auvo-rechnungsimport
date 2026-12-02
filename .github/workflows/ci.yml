@@ -64,3 +64,6 @@ jobs:
 
       - name: REST API access rule tests
         run: php tests/api-access-tests.php
+
+      - name: Text cleanup tests
+        run: php tests/text-cleanup-tests.php

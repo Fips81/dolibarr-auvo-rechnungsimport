@@ -293,7 +293,7 @@ if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_valida
 	$extracted['lines'] = $saveLines;
 	// Deleted lines are kept apart with reason and amounts: the note and the totals check still need them after a save.
 	$extracted['deleted_lines'] = AuvoRechnungsimportLeftOutLinesService::deletedLinesForSave($reviewRequest->lines, $leftOutReasonMode, $saveSmallBusiness19);
-	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	$object->extracted_data = auvorechnungsimport_encode_extracted($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	if ($object->update($user) > 0) {
 		if ($action === 'savereview') {
 			setEventMessages($langs->trans('AuvoRechnungsimportReviewSaved'), null, 'mesgs');
@@ -581,7 +581,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 			$extracted['bic'] = (string) ($bankDetails['bic'] ?? '');
 			if (!isset($extracted['supplier_bank_details']) || !is_array($extracted['supplier_bank_details'])) $extracted['supplier_bank_details'] = array();
 			$extracted['supplier_bank_details']['bank_name'] = (string) ($bankDetails['bank_name'] ?? '');
-			$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+			$object->extracted_data = auvorechnungsimport_encode_extracted($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 		}
 	}
 	if ($supplierMode === 'existing' && $fkSoc <= 0 && $lineInputError === '' && $headerInputError === '' && !$selfSupplierBlocked) {
@@ -731,7 +731,7 @@ if ($action === 'confirmspam' && $user->hasRight('auvorechnungsimport', 'imports
 	if ((int) $object->status !== ImportedInvoice::STATUS_SPAM_REVIEW) accessforbidden('Invalid import status');
 	$confirmedAt = dol_now();
 	$extracted['spam_confirmation'] = array('date' => $confirmedAt, 'user_id' => (int) $user->id);
-	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	$object->extracted_data = auvorechnungsimport_encode_extracted($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	$object->status = ImportedInvoice::STATUS_SPAM_CONFIRMED;
 	if ($object->update($user) > 0) {
 		setEventMessages($langs->trans('AuvoRechnungsimportSpamConfirmed'), null, 'mesgs');
@@ -762,7 +762,7 @@ if ($action === 'reject' && $user->hasRight('auvorechnungsimport', 'imports', 'w
 	$rejectableStatuses = array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR);
 	if (!in_array((int) $object->status, $rejectableStatuses, true)) accessforbidden('Invalid import status');
 	$extracted['rejection'] = array('source_status' => (int) $object->status, 'date' => dol_now(), 'user_id' => (int) $user->id);
-	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	$object->extracted_data = auvorechnungsimport_encode_extracted($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	$object->status = ImportedInvoice::STATUS_REJECTED;
 	if ($object->update($user) > 0) {
 		setEventMessages($langs->trans('AuvoRechnungsimportRejected'), null, 'mesgs');
@@ -796,7 +796,7 @@ if ($action === 'confirmduplicate' && $user->hasRight('auvorechnungsimport', 'im
 		'date' => $confirmedAt,
 		'user_id' => (int) $user->id,
 	);
-	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	$object->extracted_data = auvorechnungsimport_encode_extracted($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	$object->status = ImportedInvoice::STATUS_DUPLICATE;
 	if ($object->update($user) > 0) {
 		setEventMessages($langs->trans('AuvoRechnungsimportDuplicateConfirmed'), null, 'mesgs');

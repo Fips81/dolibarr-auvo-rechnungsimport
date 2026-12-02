@@ -1562,7 +1562,17 @@
 		});
 	}
 	var lineForm = lineTable.closest("form");
+	// Control characters (e.g. pasted from a PDF) make Dolibarr refuse the whole form with a 403 before the module
+	// sees it, and the entries are lost. Same set as auvorechnungsimport_clean_text() on the server (#26).
+	var unsafeChars = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\uFDD0-\uFDEF\uFFFE\uFFFF]/g;
+	function cleanTextField(field) {
+		if (!field || (field.tagName !== "TEXTAREA" && field.type !== "text" && !(field.type === "hidden" && /^line_reason_/.test(field.name)))) return;
+		var cleaned = field.value.replace(/[\t\r\n]/g, " ").replace(unsafeChars, "");
+		if (cleaned !== field.value) field.value = cleaned;
+	}
+	if (lineForm) lineForm.addEventListener("input", function (event) { cleanTextField(event.target); });
 	if (lineForm) lineForm.addEventListener("submit", function () {
+		lineForm.querySelectorAll('input[type="text"], input[type="hidden"][name^="line_reason_"], textarea').forEach(cleanTextField);
 		lineForm.querySelectorAll(".auvorechnungsimport-product-picker").forEach(function (picker) {
 			var button = picker.querySelector(".auvorechnungsimport-product-search");
 			var selected = button ? document.getElementById(button.dataset.select) : null;
