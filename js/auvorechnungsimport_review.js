@@ -917,6 +917,8 @@
 		if (!nameInput || !bankMode || bankMode === "skip") return false;
 		// Refused by the server (e.g. a "new" supplier that matched an existing one, whose accounts the page does not list).
 		if (nameInput.dataset.labelTaken !== undefined && bankLabelKey(nameInput.value) === bankLabelKey(nameInput.dataset.labelTaken)) return true;
+		// The account list still belongs to the supplier recognized before; for a new supplier only the server knows its accounts.
+		if ((document.querySelector('input[name="supplier_mode"]:checked') || {}).value === "new") return false;
 		if (!accountSelect) return false;
 		var options = Array.prototype.filter.call(accountSelect.options, function (option) { return option.value && option.value !== "0"; });
 		var iban = compactIban((document.querySelector('[name="bank_iban"]') || {}).value);

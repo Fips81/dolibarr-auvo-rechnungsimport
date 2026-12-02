@@ -318,4 +318,4 @@ tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="bo
 #auvorechnungsimport-lines-table tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="book"]:checked):has(.auvorechnungsimport-new-product):not(:has(.auvorechnungsimport-product-picker.is-selected))>td{padding-bottom:40px!important;vertical-align:top}
 #auvorechnungsimport-bank-label-error{margin:0!important}
 #auvorechnungsimport-bank-preview-iban{margin:0!important}
-.warning{margin:0!important}
+#auvorechnungsimport-bank-preview .warning{margin:0!important}
