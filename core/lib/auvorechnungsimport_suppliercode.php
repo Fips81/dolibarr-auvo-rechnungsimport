@@ -89,3 +89,101 @@ function auvorechnungsimport_supplier_code_prefill($module, $db, $customerNumber
 	if ($customerNumber === '' || auvorechnungsimport_supplier_code_is_auto($module)) return '';
 	return auvorechnungsimport_supplier_code_error($module, $db, $customerNumber, $soc) === '' ? $customerNumber : '';
 }
+
+/*
+ * Our customer number at the supplier (BT-46, "Kunden-Nr." in the text). Dolibarr has no field for it, so the module
+ * adds one to the third party (issue #24). The setting AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET says where the recognized
+ * number goes: into that field (default), into the supplier code (behaviour up to 1.0.0) or nowhere.
+ */
+
+/** Name of the third-party extrafield (column options_auvori_customer_no). */
+if (!defined('AUVORECHNUNGSIMPORT_CUSTOMER_NO_FIELD')) define('AUVORECHNUNGSIMPORT_CUSTOMER_NO_FIELD', 'auvori_customer_no');
+
+/**
+ * The setting value, cleaned: extrafield, supplier_code or off.
+ *
+ * @param string $value
+ * @return string
+ */
+function auvorechnungsimport_customer_no_target($value)
+{
+	$value = trim((string) $value);
+	return in_array($value, array('extrafield', 'supplier_code', 'off'), true) ? $value : 'extrafield';
+}
+
+/**
+ * Where the customer number goes in effect: the extrafield only once it exists (it is created when the module is
+ * activated, so after an update without reactivation it may be missing).
+ *
+ * @param string $target auvorechnungsimport_customer_no_target()
+ * @param bool   $fieldExists
+ * @return string extrafield, supplier_code or off
+ */
+function auvorechnungsimport_customer_no_effective_target($target, $fieldExists)
+{
+	$target = auvorechnungsimport_customer_no_target($target);
+	return $target === 'extrafield' && !$fieldExists ? 'off' : $target;
+}
+
+/**
+ * Preselected action for the customer number of an existing supplier: take it over when the supplier has none yet,
+ * otherwise keep the stored one (a different number is never replaced unless the user chooses to).
+ *
+ * @param string $current    Stored on the supplier
+ * @param string $recognized From the invoice (or edited on the review)
+ * @return string take or skip
+ */
+function auvorechnungsimport_customer_no_default_action($current, $recognized)
+{
+	return trim((string) $current) === '' && trim((string) $recognized) !== '' ? 'take' : 'skip';
+}
+
+/**
+ * Whether the third-party extrafield exists (created by the module descriptor).
+ *
+ * @param DoliDB $db
+ * @return bool
+ */
+function auvorechnungsimport_customer_no_field_exists($db)
+{
+	static $exists = null;
+	if ($exists !== null) return $exists;
+	require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+	$extrafields = new ExtraFields($db);
+	$extrafields->fetch_name_optionals_label('societe');
+	$exists = !empty($extrafields->attributes['societe']['label'][AUVORECHNUNGSIMPORT_CUSTOMER_NO_FIELD]);
+	return $exists;
+}
+
+/**
+ * Where the customer number goes on this installation.
+ *
+ * @param DoliDB $db
+ * @return string extrafield, supplier_code or off
+ */
+function auvorechnungsimport_customer_no_mode($db)
+{
+	$target = auvorechnungsimport_customer_no_target(getDolGlobalString('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'extrafield'));
+	return auvorechnungsimport_customer_no_effective_target($target, $target === 'extrafield' && auvorechnungsimport_customer_no_field_exists($db));
+}
+
+/**
+ * Store our customer number in the extrafield of a supplier (an explicit take-over on the review).
+ *
+ * @param DoliDB $db
+ * @param int    $socid
+ * @param string $value
+ * @return int 1 stored, 0 nothing to do (empty, unchanged or field missing), -1 error
+ */
+function auvorechnungsimport_set_supplier_customer_no($db, $socid, $value)
+{
+	$value = trim((string) $value);
+	if ($value === '' || (int) $socid <= 0 || !auvorechnungsimport_customer_no_field_exists($db)) return 0;
+	require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+	$soc = new Societe($db);
+	if ($soc->fetch((int) $socid) <= 0) return -1;
+	$key = 'options_'.AUVORECHNUNGSIMPORT_CUSTOMER_NO_FIELD;
+	if ((string) ($soc->array_options[$key] ?? '') === $value) return 0;
+	$soc->array_options[$key] = $value;
+	return $soc->insertExtraFields() < 0 ? -1 : 1;
+}

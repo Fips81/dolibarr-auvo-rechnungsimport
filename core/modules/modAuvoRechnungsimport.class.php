@@ -61,6 +61,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_OCR_LANGS', 'chaine', 'deu+fra+eng', 'Sprachen fuer Tesseract-OCR (tesseract --list-langs fuer verfuegbare Codes)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_OCR_MAXPAGES', 'int', '5', 'Maximale Seitenzahl fuer OCR bei gescannten PDFs (Positionen koennen ueber mehrere Seiten gehen)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 'int', '0', 'Neuanlage von Lieferanten und Bankkonten im Rechnungsimport erlauben', 1, 'current', 0),
+			array('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'chaine', 'extrafield', 'Eigene Kundennummer beim Lieferanten (BT-46): extrafield (Zusatzfeld, Standard), supplier_code (Lieferantennummer) oder off', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 'int', '1', 'Bei deutschen Lieferanten ueber 250 EUR ohne Steuernummer/USt-IdNr.: direkte Freigabe sperren, Hinweis in die Notiz', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 'int', '0', 'Deutsche Lieferanten ohne Steuernummer/USt-IdNr.: Ueber 250 EUR brutto auch das Anlegen als Entwurf sperren (nicht nur die Freigabe)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS', 'int', '1', 'Datei-Hash-Abgleich gegen fruehere Importe des Moduls', 1, 'current', 0),
@@ -217,7 +218,31 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->migrateFromInvoiceImport();
 		$result = $this->_init(array(), $options);
 		$this->migrateRightsFromInvoiceImport();
+		if ($result > 0) $this->createCustomerNoExtraField();
 		return $result;
+	}
+
+	/**
+	 * Third-party extrafield "Unsere Kundennummer beim Lieferanten (BT-46)" (issue #24): Dolibarr has no field for our
+	 * customer number at a supplier, and the supplier code is unique and may be numbered by Dolibarr. Idempotent;
+	 * kept when the module is disabled, like the entered values.
+	 *
+	 * @return void
+	 */
+	private function createCustomerNoExtraField()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+		$extrafields = new ExtraFields($this->db);
+		$extrafields->fetch_name_optionals_label('societe');
+		if (!empty($extrafields->attributes['societe']['label']['auvori_customer_no'])) return;
+		// (attrname, label, type, pos, size, elementtype, unique, required, default, param, alwayseditable, perms, list,
+		// help, computed, entity, langfile, enabled)
+		$result = $extrafields->addExtraField(
+			'auvori_customer_no', 'AuvoRechnungsimportEfCustomerNo', 'varchar', 210, '64', 'societe',
+			0, 0, '', '', 1, '', '1', 'AuvoRechnungsimportEfCustomerNoHelp', '', '',
+			'auvorechnungsimport@auvorechnungsimport', 'isModEnabled("auvorechnungsimport")'
+		);
+		if ($result <= 0) dol_syslog('AuVo Rechnungsimport: creating the customer number extrafield failed: '.$extrafields->error, LOG_WARNING);
 	}
 
 	/**

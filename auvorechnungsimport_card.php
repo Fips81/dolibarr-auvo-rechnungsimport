@@ -107,6 +107,8 @@ $allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE
 $canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
 // Adding a missing VAT ID / tax number of an e-invoice to the chosen partner only needs Dolibarr's right to edit partners.
 $canFillSupplierIds = $user->hasRight('societe', 'creer');
+// Our customer number at the supplier (BT-46): into the module's extrafield, the supplier code or nowhere (#24).
+$customerNoMode = auvorechnungsimport_customer_no_mode($db);
 $checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
 $requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
@@ -215,6 +217,12 @@ if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_valida
 	if (!array_key_exists('supplier_vat_detected', $extracted)) $extracted['supplier_vat_detected'] = (string) ($extracted['supplier_vat'] ?? '');
 	// Supplier code of a new supplier (often our customer number at the supplier).
 	if (GETPOSTISSET('supplier_code')) $extracted['supplier_code'] = trim((string) GETPOST('supplier_code', 'alphanohtml'));
+	// Our customer number at the supplier (extrafield) and whether it goes to an existing supplier.
+	if (GETPOSTISSET('supplier_value_customer_no')) $extracted['supplier_customer_no'] = dol_trunc(trim((string) GETPOST('supplier_value_customer_no', 'alphanohtml')), 64, 'right', 'UTF-8', 1);
+	if (GETPOSTISSET('supplier_action_customer_no')) {
+		$postedCustomerNoAction = GETPOST('supplier_action_customer_no', 'aZ09');
+		$extracted['supplier_customer_no_action'] = in_array($postedCustomerNoAction, array('take', 'skip'), true) ? $postedCustomerNoAction : '';
+	}
 	$extracted['supplier'] = $saveDetails;
 	$extracted['supplier_name'] = $saveDetails['name'];
 	$extracted['supplier_vat'] = $saveDetails['vat'];
@@ -361,6 +369,11 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	}
 	$supplierCreateDetails = auvorechnungsimport_supplier_details_from_fields($extracted);
 	if (GETPOSTISSET('supplier_code')) $supplierCreateDetails['code'] = trim((string) GETPOST('supplier_code', 'alphanohtml'));
+	// Customer number for the extrafield: on a new supplier always, on an existing one only when taken over and allowed.
+	// Only with "take" (preselected when the supplier has none yet; "keep" leaves the supplier as it is).
+	$customerNoTaken = $customerNoMode === 'extrafield' && GETPOST('supplier_action_customer_no', 'aZ09') === 'take';
+	$supplierCreateDetails['customer_no'] = $customerNoTaken ? dol_trunc(trim((string) GETPOST('supplier_value_customer_no', 'alphanohtml')), 64, 'right', 'UTF-8', 1) : '';
+	$customerNoTake = $customerNoTaken && ($canCreateSupplierAndBank || $canFillSupplierIds);
 	// The numbering module checks the code on creation; checked here first so the review keeps its values (#24).
 	$supplierCodeError = $supplierMode === 'new' ? auvorechnungsimport_supplier_code_error(auvorechnungsimport_supplier_code_module($db), $db, $supplierCreateDetails['code'] ?? '', new Societe($db)) : '';
 	// German rule: above the small-amount limit the invoice must show a VAT ID or tax number. Blocks only direct validation.
@@ -592,6 +605,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->supplierMode = $supplierMode;
 		$command->supplierDetails = $supplierCreateDetails;
 		$command->allowSupplierChanges = $canCreateSupplierAndBank;
+		$command->customerNoTake = $customerNoTake;
 		$command->bankMode = $bankMode;
 		$command->bankId = $postedBankId;
 		$command->bankSetDefault = $reviewRequest->bankSetDefault;
@@ -783,8 +797,13 @@ $supplierCodeModule = auvorechnungsimport_supplier_code_module($db);
 $supplierCodeAuto = auvorechnungsimport_supplier_code_is_auto($supplierCodeModule);
 $customerNumberAtSupplier = trim((string) ($extracted['customer_number'] ?? ''));
 if (!isset($extracted['supplier_code']) || trim((string) $extracted['supplier_code']) === $customerNumberAtSupplier) {
-	$viewSupplier['code'] = auvorechnungsimport_supplier_code_prefill($supplierCodeModule, $db, $customerNumberAtSupplier, new Societe($db));
+	$viewSupplier['code'] = $customerNoMode === 'supplier_code' ? auvorechnungsimport_supplier_code_prefill($supplierCodeModule, $db, $customerNumberAtSupplier, new Societe($db)) : '';
 }
+// After a refused create the posted values are shown again, else the saved ones, else the recognized number.
+$viewSupplier['customer_no'] = $customerNoMode !== 'extrafield' ? '' : (GETPOSTISSET('supplier_value_customer_no') ? trim((string) GETPOST('supplier_value_customer_no', 'alphanohtml'))
+	: (isset($extracted['supplier_customer_no']) ? (string) $extracted['supplier_customer_no'] : $customerNumberAtSupplier));
+$viewCustomerNoAction = GETPOSTISSET('supplier_action_customer_no') ? (string) GETPOST('supplier_action_customer_no', 'aZ09') : (string) ($extracted['supplier_customer_no_action'] ?? '');
+if (!in_array($viewCustomerNoAction, array('take', 'skip'), true)) $viewCustomerNoAction = '';
 $viewSupplierMode = $reviewRequest ? $reviewRequest->supplierMode : (isset($_POST['supplier_mode']) ? GETPOST('supplier_mode', 'alpha') : (string) ($extracted['supplier_mode'] ?? ''));
 if (!in_array($viewSupplierMode, array('existing', 'new'), true)) {
 	$viewSupplierMode = $object->fk_soc > 0 ? 'existing' : (trim((string) ($viewSupplier['name'] ?? '')) !== '' ? 'new' : 'existing');

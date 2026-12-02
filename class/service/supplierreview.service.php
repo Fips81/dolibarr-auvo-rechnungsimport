@@ -45,6 +45,8 @@ class AuvoRechnungsimportSupplierReviewService
 	{
 		$fields = array();
 		foreach (self::supplierPropertyMap() as $field => $property) $fields[$field] = (string) ($supplier->{$property} ?? '');
+		// Our customer number at the supplier (module extrafield, #24); empty where the field does not exist.
+		$fields['customer_no'] = (string) ($supplier->array_options['options_auvori_customer_no'] ?? '');
 		$fields['mode_reglement_supplier_id'] = (string) ($supplier->mode_reglement_supplier_id ?? '');
 		$fields['cond_reglement_supplier_id'] = (string) ($supplier->cond_reglement_supplier_id ?? '');
 		return $fields;

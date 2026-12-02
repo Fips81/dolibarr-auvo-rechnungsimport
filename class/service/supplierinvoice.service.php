@@ -128,6 +128,12 @@ class AuvoRechnungsimportSupplierInvoiceService
 				$result = -1;
 			}
 		}
+		// Our customer number at the supplier into the module's extrafield (#24), when taken over on the review. A new
+		// supplier gets it on creation.
+		if ($result > 0 && $supplierMode === 'existing' && !empty($command->customerNoTake)
+			&& auvorechnungsimport_set_supplier_customer_no($db, $supplierId, (string) ($supplierDetails['customer_no'] ?? '')) < 0) {
+			$warnings[] = $langs->trans('AuvoRechnungsimportErrCustomerNo');
+		}
 
 		if ($result > 0 && $bankMode === 'existing' && $bankId > 0) {
 			require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';

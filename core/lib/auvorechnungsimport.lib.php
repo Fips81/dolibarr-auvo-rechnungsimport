@@ -3271,6 +3271,10 @@ function auvorechnungsimport_create_supplier($db, $user, $details, &$errors, $ma
 		$soc->country_id = (int) getCountry($details['country'], '3');
 	}
 	$soc->tva_assuj = $details['vat'] !== '' ? 1 : 0;
+	// Our customer number at the supplier, in the module's extrafield (#24).
+	if (trim((string) ($details['customer_no'] ?? '')) !== '' && function_exists('auvorechnungsimport_customer_no_field_exists') && auvorechnungsimport_customer_no_field_exists($db)) {
+		$soc->array_options['options_'.AUVORECHNUNGSIMPORT_CUSTOMER_NO_FIELD] = trim((string) $details['customer_no']);
+	}
 	$id = $soc->create($user);
 	if ($id <= 0) {
 		$errors = array_merge($errors, $soc->errors ? $soc->errors : array($soc->error));

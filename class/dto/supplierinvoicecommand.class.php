@@ -17,6 +17,7 @@ class AuvoRechnungsimportSupplierInvoiceCommand
 	/** @var string */ public $supplierMode = 'existing';
 	/** @var array<string,mixed> */ public $supplierDetails = array();
 	/** @var bool */ public $allowSupplierChanges = false;
+	/** @var bool Take our customer number into the extrafield of an existing supplier */ public $customerNoTake = false;
 	/** @var string */ public $bankMode = 'skip';
 	/** @var int */ public $bankId = 0;
 	/** @var bool Make a newly created bank account the supplier's default account */ public $bankSetDefault = true;

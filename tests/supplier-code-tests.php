@@ -11,7 +11,8 @@
 
 /**
  * CLI test of the supplier code of a new supplier against the numbering module (issue #24), with stand-ins for
- * Dolibarr's modules Leopard (free code), Monkey (generated, fixed pattern) and Elephant (generated from a mask).
+ * Dolibarr's modules Leopard (free code), Monkey (generated, fixed pattern) and Elephant (generated from a mask),
+ * and of where our customer number at the supplier goes (extrafield, supplier code or nowhere).
  * Needs no Dolibarr: php tests/supplier-code-tests.php
  */
 
@@ -94,5 +95,20 @@ check(auvorechnungsimport_supplier_code_prefill($elephant, null, 'L00001') === '
 check(auvorechnungsimport_supplier_code_error(null, null, 'anything') === '', 'no module: no check');
 check(auvorechnungsimport_supplier_code_prefill(null, null, '108377') === '108377', 'no module: customer number is the prefill');
 check(auvorechnungsimport_supplier_code_prefill($leopard, null, '') === '', 'no customer number: empty prefill');
+
+// Where our customer number goes (setting AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET, issue #24)
+check(auvorechnungsimport_customer_no_target('') === 'extrafield', 'customer number: default is the extrafield');
+check(auvorechnungsimport_customer_no_target('supplier_code') === 'supplier_code', 'customer number: supplier code can be chosen');
+check(auvorechnungsimport_customer_no_target('off') === 'off', 'customer number: off can be chosen');
+check(auvorechnungsimport_customer_no_target('nonsense') === 'extrafield', 'customer number: an unknown value falls back to the extrafield');
+check(auvorechnungsimport_customer_no_effective_target('extrafield', true) === 'extrafield', 'customer number: extrafield when the field exists');
+check(auvorechnungsimport_customer_no_effective_target('extrafield', false) === 'off', 'customer number: nothing is stored while the field is missing (module not reactivated)');
+check(auvorechnungsimport_customer_no_effective_target('supplier_code', false) === 'supplier_code', 'customer number: supplier code does not need the field');
+
+// Take-over to an existing supplier: only into an empty field by default, a different number is kept
+check(auvorechnungsimport_customer_no_default_action('', '108377') === 'take', 'customer number: an empty field takes the number');
+check(auvorechnungsimport_customer_no_default_action('4711', '108377') === 'skip', 'customer number: a different stored number is kept');
+check(auvorechnungsimport_customer_no_default_action('108377', '108377') === 'skip', 'customer number: the same number needs nothing');
+check(auvorechnungsimport_customer_no_default_action('', '  ') === 'skip', 'customer number: nothing recognized, nothing taken');
 
 echo "All $checks checks passed\n";

@@ -313,6 +313,17 @@ einmal):
   `AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER` erlaubt oder sperrt die Neuanlage
   von Lieferanten und Bankkonten (Standard: aus, bewusst einzuschalten). Zusätzlich
   ist die Dolibarr-Berechtigung zum Anlegen von Geschäftspartnern erforderlich.
+- **Eigene Kundennummer beim Lieferanten** (E-Rechnung BT-46, sonst „Kunden-Nr.“
+  im Text): Das Modul legt dafür beim Geschäftspartner das Zusatzfeld „Unsere
+  Kundennummer beim Lieferanten (BT-46)“ an. Die Prüfseite trägt die erkannte
+  Nummer bei einem neuen Lieferanten ein und schlägt sie einem bestehenden vor,
+  der noch keine hat; eine andere gespeicherte Nummer bleibt, solange man nicht
+  „Übernehmen“ wählt. Die Einstellung „Eigene Kundennummer beim Lieferanten“
+  (`AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET`) wählt das Ziel: Zusatzfeld
+  (Standard), Lieferantennummer (Verhalten bis 1.0.0) oder nicht übernehmen. Im
+  Zusatzfeld dürfen mehrere Lieferanten dieselbe Nummer haben, die
+  Lieferantennummer ist dagegen eindeutig und wird je nach Nummernmodul von
+  Dolibarr vergeben.
 - **Mehrfach-Upload mit Hintergrundanalyse**: Beliebig viele PDFs und XML-Dateien
   auf einmal hochladen (Server-Grenzen `max_file_uploads`, `upload_max_filesize`,
   `post_max_size` werden im Formular angezeigt). Die Dateien werden nur
@@ -590,6 +601,8 @@ Fehlercode, wenn eine Prüfung scheitert):
 - `php tests/reminder-tests.php` (CI): Empfängerliste, wachsende Erinnerungsabstände
   und der Aufbau der Mail (mit Platzhaltern für die Dolibarr-Funktionen).
 - `php tests/new-product-tests.php` (CI): Referenz und Buchungskonto (Einkauf) eines neuen Artikels.
+- `php tests/supplier-code-tests.php` (CI): Lieferantennummer eines neuen Lieferanten gegen das
+  Nummernmodul und das Ziel der eigenen Kundennummer beim Lieferanten.
 - `php tests/attachment-name-tests.php` (CI): Dekodierung von Anhangsnamen aus E-Mails.
 - `php tests/hash-duplicate-tests.php` (CI): Datei-Hashes, Pfadprüfung für ECM-Dateien
   und die gespeicherten Duplikatdaten (die Datenbanksuche selbst braucht Dolibarr).
@@ -668,6 +681,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Weglassen oder Löschen einer Position braucht deren Steuersatz nur, wenn sie einen Betrag hat. Infozeilen („Lieferschein … vom …“) und Positionen zu 0,00 gehen auch ohne Steuersatz.
 - Behoben: Unterpositionen mit verschachtelter Nummer („1.1“, zum Beispiel Teile eines Bundles zu 0,00) werden im Text als eigene Positionen erkannt. Vorher fielen sie weg und ihre Artikelnummer landete in der Bezeichnung der Position darüber.
 - Behoben: „Ungültige Syntax für Lieferantennummer“ beim Anlegen eines neuen Lieferanten, wenn Dolibarr die Lieferantennummern selbst vergibt (Nummernmodul Monkey, Elephant o. ä.). Die eigene Kundennummer beim Lieferanten wird dann nicht mehr als Lieferantennummer vorbelegt, und eine eingetragene Nummer wird schon auf der Prüfseite mit dem Nummernmodul geprüft (#24).
+- Neu: Zusatzfeld „Unsere Kundennummer beim Lieferanten (BT-46)“ beim Geschäftspartner. Die erkannte Kundennummer landet standardmäßig dort statt in der Lieferantennummer, die eindeutig ist und je nach Nummernmodul von Dolibarr vergeben wird. Bei bestehenden Lieferanten ohne Kundennummer wird sie zur Übernahme vorgeschlagen. Die Einstellung „Eigene Kundennummer beim Lieferanten“ wählt Zusatzfeld, Lieferantennummer (wie bis 1.0.0) oder nichts. **Nach dem Update das Modul einmal deaktivieren und wieder aktivieren**, damit das Zusatzfeld angelegt wird (#24).
 
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 

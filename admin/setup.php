@@ -28,6 +28,7 @@ require_once __DIR__.'/../class/importedinvoice.class.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_filehash.php';
 require_once __DIR__.'/../class/service/reminderdigest.service.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_newproduct.php';
+require_once __DIR__.'/../core/lib/auvorechnungsimport_suppliercode.php';
 
 $langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'admin', 'products'));
 
@@ -106,6 +107,7 @@ if ($action == 'update') {
 	}
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_EMAIL', implode(', ', $reminderRecipients), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', min(365, max(1, GETPOSTINT('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS'))), 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', auvorechnungsimport_customer_no_target(GETPOST('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', auvorechnungsimport_new_product_type_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', GETPOSTINT('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED') ? 1 : 0, 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', auvorechnungsimport_buy_account_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'aZ09')), 'chaine', 0, '', $conf->entity);
@@ -155,6 +157,18 @@ foreach (array('AUVORECHNUNGSIMPORT_KEYWORDS_COST' => 'AuvoRechnungsimportKeywor
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAutocreateSupplier').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAutocreateSupplierHelp').'</span></td><td>';
 print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) ? ' checked' : '').'>';
+print '</td></tr>';
+
+$customerNoTarget = auvorechnungsimport_customer_no_target(getDolGlobalString('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'extrafield'));
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportCustomerNoTarget').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportCustomerNoTargetHelp').'</span></td><td>';
+print Form::selectarray('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', array(
+	'extrafield' => $langs->trans('AuvoRechnungsimportCustomerNoTargetExtrafield'),
+	'supplier_code' => $langs->trans('AuvoRechnungsimportCustomerNoTargetSupplierCode'),
+	'off' => $langs->trans('AuvoRechnungsimportCustomerNoTargetOff'),
+), $customerNoTarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300');
+if ($customerNoTarget === 'extrafield' && !auvorechnungsimport_customer_no_field_exists($db)) {
+	print '<div class="warning small">'.$langs->trans('AuvoRechnungsimportCustomerNoFieldMissing').'</div>';
+}
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportCheckGermanTaxId').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportCheckGermanTaxIdHelp').'</span></td><td>';

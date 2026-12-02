@@ -77,13 +77,30 @@
 			if ($identifierGuard) print '<div class="auvorechnungsimport-identifier-conflict warning small"'.($identifierConflict ? '' : ' hidden').'>'.$langs->trans('AuvoRechnungsimportIdentifierConflict').'</div>';
 			print '</td></tr>';
 		}
+		// Our customer number at the supplier (BT-46) for the module's extrafield (#24): set on a new supplier, offered to an
+		// existing one that has none yet; a different stored number is kept unless the user chooses to take the new one.
+		if (($customerNoMode ?? '') === 'extrafield') {
+			$customerNoCurrent = (string) ($supplierCurrentValues['customer_no'] ?? '');
+			$customerNoValue = (string) ($newSupplier['customer_no'] ?? '');
+			$customerNoTakeAllowed = $reviewView->canCreateSupplierBank || $reviewView->canFillSupplierIds;
+			$customerNoAction = in_array($viewCustomerNoAction ?? '', array('take', 'skip'), true) ? $viewCustomerNoAction : auvorechnungsimport_customer_no_default_action($customerNoCurrent, $customerNoValue);
+			$customerNoSame = AuvoRechnungsimportFieldComparisonService::normalize($customerNoCurrent) === AuvoRechnungsimportFieldComparisonService::normalize($customerNoValue);
+			$customerNoConflict = $supplierModeForForm === 'existing' && !$customerNoSame && trim($customerNoCurrent) !== '' && $customerNoTakeAllowed;
+			$customerNoHideAction = ($supplierModeForForm === 'existing' && ($customerNoSame || !$customerNoTakeAllowed)) || ($supplierModeForForm !== 'existing' && trim($customerNoValue) === '');
+			if ($supplierModeForForm === 'existing' && !$customerNoTakeAllowed) $customerNoAction = 'skip';
+			if ($customerNoConflict && !in_array($viewCustomerNoAction ?? '', array('take', 'skip'), true)) $customerNoAction = '';
+			print '<tr data-take-allowed="'.($customerNoTakeAllowed ? '1' : '0').'" data-compare-row data-compare-field="supplier:customer_no"><td class="titlefield">'.$langs->trans('AuvoRechnungsimportEfCustomerNo').'</td>';
+			print '<td class="opacitymedium" data-supplier-current-field="customer_no">'.dol_escape_htmltag($customerNoCurrent).'</td>';
+			print '<td><input type="text" name="supplier_value_customer_no" value="'.dol_escape_htmltag($customerNoValue).'" class="minwidth200" maxlength="64"></td>';
+			print '<td><select name="supplier_action_customer_no" data-compare-action'.($customerNoHideAction ? ' hidden' : '').(isset($viewCustomerNoAction) && $viewCustomerNoAction !== '' ? ' data-user-selected="1"' : '').($customerNoConflict ? ' data-requires-choice="1"' : '').'><option value=""'.($customerNoAction === '' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportChooseAction').'</option><option value="take"'.($customerNoAction === 'take' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportTakeOnCreate').'</option><option value="skip"'.($customerNoAction === 'skip' ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportKeepBlank').'</option></select></td></tr>';
+		}
 		// Supplier code (Lieferantennummer) for a new supplier: prefilled with our customer number
 		// at the supplier (BT-46 or "Kunden-Nr." in the text); required when the numbering
 		// module does not generate codes and MAIN_COMPANY_CODE_ALWAYS_REQUIRED is set.
 		// The row is always there and shown or hidden with the supplier mode radio (it used to be missing after switching to "new").
 		{
 			$codeValue = isset($_POST['supplier_code']) ? (string) GETPOST('supplier_code', 'alphanohtml') : (string) ($newSupplier['code'] ?? '');
-			print '<tr id="auvorechnungsimport-supplier-code-row"'.($supplierModeForForm === 'existing' ? ' style="display:none"' : '').'><td class="titlefield">'.$langs->trans('SupplierCode').(getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED') ? ' *' : '').'</td><td class="opacitymedium small">'.$langs->trans(!empty($supplierCodeAuto) ? 'AuvoRechnungsimportSupplierCodeAuto' : 'AuvoRechnungsimportSupplierCodeHelp').'</td>';
+			print '<tr id="auvorechnungsimport-supplier-code-row"'.($supplierModeForForm === 'existing' ? ' style="display:none"' : '').'><td class="titlefield">'.$langs->trans('SupplierCode').(getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED') ? ' *' : '').'</td><td class="opacitymedium small">'.$langs->trans(!empty($supplierCodeAuto) ? 'AuvoRechnungsimportSupplierCodeAuto' : (($customerNoMode ?? '') === 'supplier_code' ? 'AuvoRechnungsimportSupplierCodeHelp' : 'AuvoRechnungsimportSupplierCodeHelpPlain')).'</td>';
 			print '<td><input type="text" name="supplier_code" value="'.dol_escape_htmltag($codeValue).'" class="minwidth200" maxlength="24"></td><td></td></tr>';
 		}
 		print '</table></div></td></tr>';
