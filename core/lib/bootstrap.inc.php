@@ -17,6 +17,7 @@ require_once dirname(__DIR__, 2).'/class/dto/invoicestatusviewmodel.class.php';
 require_once dirname(__DIR__, 2).'/class/service/supplierinvoice.service.php';
 require_once dirname(__DIR__, 2).'/class/service/supplierinvoiceworkflow.service.php';
 require_once dirname(__DIR__, 2).'/class/service/invoicevalidation.service.php';
+require_once dirname(__DIR__, 2).'/class/service/leftoutlines.service.php';
 require_once dirname(__DIR__, 2).'/class/service/supplierreview.service.php';
 require_once dirname(__DIR__, 2).'/class/service/fieldcomparison.service.php';
 require_once dirname(__DIR__, 2).'/class/service/fieldlimits.service.php';

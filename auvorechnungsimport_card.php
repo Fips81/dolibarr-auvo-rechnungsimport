@@ -116,6 +116,7 @@ $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'cree
 $newProductRefRequired = getDolGlobalInt('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 0) === 1 || !auvorechnungsimport_product_ref_is_automatic();
 // Purchase accounting account of such a new product: hide, show or required (setting).
 $buyAccountMode = auvorechnungsimport_buy_account_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'hide'));
+$leftOutReasonMode = AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'optional'));
 // A new simple product from a line without match (product or service, depending on the type chosen).
 $canCreateNewProduct = (isModEnabled('product') && $user->hasRight('produit', 'creer')) || (isModEnabled('service') && $user->hasRight('service', 'creer'));
 
@@ -277,14 +278,21 @@ if (in_array($action, array('savereview', 'createinvoice', 'createinvoice_valida
 	$extracted['update_buyprice'] = ($updateBuypriceMode !== 'deny' && $reviewRequest->updateBuyprice) ? 1 : 0;
 	$extracted['create_order'] = ($allowCreateOrder && $reviewRequest->createOrder) ? 1 : 0;
 	$saveLines = array();
+	$saveSmallBusiness19 = !empty($extracted['small_business_19_detected']);
 	foreach ($reviewRequest->lines as $i => $line) {
-		if (!empty($line['deleted'])) continue;
+		if (!empty($line['deleted'])) {
+			if (AuvoRechnungsimportLeftOutLinesService::deletionAllowed($line, $leftOutReasonMode, $saveSmallBusiness19)) continue;
+			// A deletion without the required reason or VAT rate stays on the page as a left-out line to fix it.
+			$line['mode'] = 'skip';
+		}
 		$mode = $line['mode'];
 		$line['mode_user_selected'] = 1;
 		unset($line['deleted'], $line['qty_input'], $line['price_input'], $line['vat_input'], $line['create_variant'], $line['product_input_id']);
 		if ($line['label'] !== '' || $line['ref_supplier'] !== '' || $line['qty'] !== null || $line['price'] !== null || $line['vat_rate'] !== null || $line['fk_product'] > 0 || $mode !== 'book') $saveLines[] = $line;
 	}
 	$extracted['lines'] = $saveLines;
+	// Deleted lines are kept apart with reason and amounts: the note and the totals check still need them after a save.
+	$extracted['deleted_lines'] = AuvoRechnungsimportLeftOutLinesService::deletedLinesForSave($reviewRequest->lines, $leftOutReasonMode, $saveSmallBusiness19);
 	$object->extracted_data = json_encode($extracted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	if ($object->update($user) > 0) {
 		if ($action === 'savereview') {
@@ -332,7 +340,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 	$invoiceDate = trim($reviewRequest->invoiceDate);
 	$headerInputError = $refSupplier === '' ? 'AuvoRechnungsimportErrSupplierRefRequired' : '';
 	if ($headerInputError === '' && ($invoiceDate === '' || dol_stringtotime($invoiceDate) <= 0)) $headerInputError = 'AuvoRechnungsimportErrInvoiceDateRequired';
-	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct, $buyAccountMode, $newProductRefRequired);
+	$lineValidation = AuvoRechnungsimportInvoiceValidationService::validateLines($reviewRequest, $invoiceLines, $extracted, $smallBusiness19, $canCreateProduct, $canCreateNewProduct, $buyAccountMode, $newProductRefRequired, $leftOutReasonMode);
 	if ($lineInputError === '') $lineInputError = $lineValidation['error'];
 	$bookableLineCount = $lineValidation['bookable_count'];
 	$hasPositiveVat = $lineValidation['has_positive_vat'];
@@ -626,6 +634,8 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$command->action = $action;
 		$command->lineInputErrorMessage = $lineInputErrorMessage;
 		$command->lines = $invoiceLines;
+		$command->leftOutReasonMode = $leftOutReasonMode;
+		$command->skippedGross = (float) $skippedGross;
 		$command->sellerContact = is_array($extracted['supplier_contact'] ?? null) ? $extracted['supplier_contact'] : array();
 		$command->syncSellerContact = GETPOSTINT('seller_contact_sync') === 1;
 		$createOrder = $reviewRequest->createOrder && $createOrderMode !== 'deny' && $allowCreateOrder && !$isCreditNote;

@@ -73,6 +73,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'chaine', 'auto', 'Vorgewaehlter Typ eines neuen Artikels aus einer Position: auto (Standard: Dienstleistung bei Zeiteinheiten), product oder service', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 'int', '0', 'Referenz eines neuen Artikels aus einer Position ist Pflicht (sonst vergibt Dolibarr sie nach der Nummerierungsmaske)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'chaine', 'hide', 'Buchungskonto (Einkauf) beim Anlegen eines neuen Artikels aus einer Position: hide (Standard), show oder required', 1, 'current', 0),
+			array('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'chaine', 'optional', 'Grund beim Weglassen oder Loeschen einer Position: optional (Standard), required (Pflicht) oder off', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'chaine', 'auto', 'Verhalten der Aktualisierung von Lieferantenpreisen und -referenzen: auto, allow oder deny', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE', 'chaine', 'allow', 'Verhalten der zusätzlichen Lieferantenbestellung: auto, allow oder deny', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 'int', '1', 'Schaltfläche zum direkten Validieren der Lieferantenrechnung anzeigen', 1, 'current', 0),

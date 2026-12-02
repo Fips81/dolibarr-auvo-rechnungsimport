@@ -29,6 +29,8 @@ require_once __DIR__.'/../core/lib/auvorechnungsimport_filehash.php';
 require_once __DIR__.'/../class/service/reminderdigest.service.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_newproduct.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_suppliercode.php';
+require_once __DIR__.'/../core/lib/auvorechnungsimport_amounts.php';
+require_once __DIR__.'/../class/service/leftoutlines.service.php';
 
 $langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'admin', 'products'));
 
@@ -110,6 +112,7 @@ if ($action == 'update') {
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', auvorechnungsimport_customer_no_target(GETPOST('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', auvorechnungsimport_new_product_type_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', GETPOSTINT('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED') ? 1 : 0, 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', AuvoRechnungsimportLeftOutLinesService::reasonMode(GETPOST('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', auvorechnungsimport_buy_account_mode(GETPOST('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'aZ09')), 'chaine', 0, '', $conf->entity);
 	setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
 	header('Location: '.$_SERVER['PHP_SELF']);
@@ -204,6 +207,15 @@ foreach (array(
 	print '</div>';
 	print '</td></tr>';
 }
+
+$leftOutReasonSetting = AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'optional'));
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportLeftOutReason').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportLeftOutReasonHelp').'</span></td><td>';
+print '<div class="auvorechnungsimport-admin-radio-options">';
+foreach (array('required' => 'AuvoRechnungsimportLeftOutReasonRequired', 'optional' => 'AuvoRechnungsimportLeftOutReasonOptional', 'off' => 'AuvoRechnungsimportLeftOutReasonOff') as $reasonChoice => $reasonLabel) {
+	print '<label><input type="radio" name="AUVORECHNUNGSIMPORT_LEFT_OUT_REASON" value="'.$reasonChoice.'"'.($leftOutReasonSetting === $reasonChoice ? ' checked' : '').'> '.$langs->trans($reasonLabel).'</label>';
+}
+print '</div>';
+print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAllowInvoiceValidationButton').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAllowInvoiceValidationButtonHelp').'</span></td><td>';
 print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) ? ' checked' : '').'>';

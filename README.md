@@ -300,6 +300,21 @@ einmal):
   `llx_auvorechnungsimport_linemap` mit `key_type` `mode_cost`/`mode_skip` und
   `fk_product = 0`; wird eine Position wieder normal übernommen, wird die Wahl
   vergessen.
+- **Grund beim Weglassen oder Löschen**: Weggelassene und gelöschte Positionen
+  stehen beim Anlegen in der privaten Notiz der Lieferantenrechnung (Position,
+  Bezeichnung, Bruttobetrag, darunter der Grund), damit später nachvollziehbar ist, warum
+  sie fehlen. Die private Notiz erscheint nicht auf Dokumenten für Dritte. Beim
+  Weglassen gibt es in der Zeile ein Feld „Grund“, beim Löschen fragt ein
+  Dialog danach (freier Text, höchstens 200 Zeichen; Emojis nur, wenn die
+  Datenbankverbindung in `conf.php` `utf8mb4` nutzt, bei `utf8` werden sie
+  entfernt). Einstellung
+  `AUVORECHNUNGSIMPORT_LEFT_OUT_REASON`: `optional` (Standard), `required` (ohne
+  Grund lässt sich die Rechnung nicht anlegen) oder `off` (die Notiz nennt nur
+  die Position). Positionen ohne Betrag (Menge oder Preis 0, z. B. Infozeilen
+  „Lieferschein … vom …“, die automatisch weggelassen werden) brauchen keinen
+  Grund und stehen nur dann in der Notiz, wenn einer eingetragen ist.
+  Eine gelöschte Position bleibt mit ihrem Grund erhalten, auch wenn die
+  Prüfung zwischendurch gespeichert wird.
 - **Mitlernen**: Beim Anlegen wird der gewählte Artikel pro Lieferant gemerkt;
   wird ein Vorschlag geleert, wird die Zuordnung wieder vergessen. Optional
   (Checkbox) werden Einkaufspreis und Lieferanten-Artikelnummer der Menge-1-
@@ -682,6 +697,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Behoben: Unterpositionen mit verschachtelter Nummer („1.1“, zum Beispiel Teile eines Bundles zu 0,00) werden im Text als eigene Positionen erkannt. Vorher fielen sie weg und ihre Artikelnummer landete in der Bezeichnung der Position darüber.
 - Behoben: „Ungültige Syntax für Lieferantennummer“ beim Anlegen eines neuen Lieferanten, wenn Dolibarr die Lieferantennummern selbst vergibt (Nummernmodul Monkey, Elephant o. ä.). Die eigene Kundennummer beim Lieferanten wird dann nicht mehr als Lieferantennummer vorbelegt, und eine eingetragene Nummer wird schon auf der Prüfseite mit dem Nummernmodul geprüft (#24).
 - Neu: Zusatzfeld „Unsere Kundennummer beim Lieferanten (BT-46)“ beim Geschäftspartner. Die erkannte Kundennummer landet standardmäßig dort statt in der Lieferantennummer, die eindeutig ist und je nach Nummernmodul von Dolibarr vergeben wird. Bei bestehenden Lieferanten ohne Kundennummer wird sie zur Übernahme vorgeschlagen. Die Einstellung „Eigene Kundennummer beim Lieferanten“ wählt Zusatzfeld, Lieferantennummer (wie bis 1.0.0) oder nichts. **Nach dem Update das Modul einmal deaktivieren und wieder aktivieren**, damit das Zusatzfeld angelegt wird (#24).
+- Neu: Weggelassene und gelöschte Positionen stehen in der privaten Notiz der Lieferantenrechnung (Position, Bezeichnung, Bruttobetrag, Grund). Beim Weglassen gibt es ein Feld „Grund“, beim Löschen fragt ein Dialog danach. Einstellung `AUVORECHNUNGSIMPORT_LEFT_OUT_REASON` (Setup): `optional` (Standard), `required` (ohne Grund geht es nicht weiter) oder `off` (kein Grund, die Notiz nennt nur die Position).
 
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 

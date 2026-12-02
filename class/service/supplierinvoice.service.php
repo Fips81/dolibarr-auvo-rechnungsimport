@@ -107,11 +107,21 @@ class AuvoRechnungsimportSupplierInvoiceService
 		// Never use the raw POST value: only the card-validated id, and only for credit notes.
 		$invoice->fk_facture_source = ($isCreditNote && (int) $command->sourceInvoiceId > 0) ? (int) $command->sourceInvoiceId : '';
 		$invoice->fk_project = 0;
-		$invoice->note_private = $langs->trans('AuvoRechnungsimportCreatedFrom', $object->ref);
-		$headerNote = auvorechnungsimport_header_note($extracted, auvorechnungsimport_header_labels($langs));
-		if ($headerNote !== '') $invoice->note_private .= "\n".$headerNote;
-		if ($command->taxIdMissing) $invoice->note_private .= "\n".$langs->trans('AuvoRechnungsimportNoteTaxIdMissing');
-		foreach ($command->identifierMismatches as $identifierNote) $invoice->note_private .= "\n".$identifierNote;
+		// The note is HTML only where Dolibarr edits and shows it with the WYSIWYG editor (core/tpl/notes.tpl.php).
+		$invoice->note_private = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote(
+			langs: $langs,
+			importRef: (string) $object->ref,
+			headerNote: auvorechnungsimport_header_note($extracted, auvorechnungsimport_header_labels($langs)),
+			taxIdMissing: (bool) $command->taxIdMissing,
+			identifierMismatches: $command->identifierMismatches,
+			lines: $command->lines,
+			smallBusiness19: (bool) $command->smallBusiness19,
+			html: isModEnabled('fckeditor') && (bool) getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PRIVATE'),
+			formatAmount: function ($amount) use ($langs) {
+				return price($amount, 0, $langs, 0, -1, 2);
+			},
+			reasonMode: (string) $command->leftOutReasonMode
+		);
 		$invoice->cond_reglement_id = $request->paymentConditionId;
 		$invoice->mode_reglement_id = $request->paymentModeId;
 		if ($request->dueDate) {
@@ -278,9 +288,11 @@ class AuvoRechnungsimportSupplierInvoiceService
 			if ($supplierCreated) $messages[] = $langs->trans('AuvoRechnungsimportSupplierCreated', $supplierDetails['name']);
 			if ($totalMismatchDetected && $action === 'createinvoice') $warnings[] = $lineInputErrorMessage.' '.$langs->trans('AuvoRechnungsimportMismatchDraftAllowed');
 			$tolerance = max(0.02, 0.0025 * count($invoiceLines));
+			// Left-out and deleted lines are taken off the PDF total, like in the review's totals check.
+			$expectedGross = abs((float) ($extracted['amount_ttc'] ?? 0)) - (float) $command->skippedGross;
 			if (!$totalMismatchDetected && !empty($extracted['amount_ttc']) && $invoice->fetch($invoice->id) > 0
-				&& abs(abs((float) $invoice->total_ttc) - abs((float) $extracted['amount_ttc'])) > $tolerance && (float) $invoice->total_ttc != 0) {
-				$warnings[] = $langs->trans('AuvoRechnungsimportWarnTotalMismatch', price(abs($invoice->total_ttc)), price(abs($extracted['amount_ttc'])));
+				&& abs(abs((float) $invoice->total_ttc) - $expectedGross) > $tolerance && (float) $invoice->total_ttc != 0) {
+				$warnings[] = $langs->trans('AuvoRechnungsimportWarnTotalMismatch', price(abs($invoice->total_ttc)), price($expectedGross));
 			}
 			if (!empty($createdVariants)) $messages[] = $langs->trans('AuvoRechnungsimportVariantsCreated', implode(', ', $createdVariants));
 			if (!empty($createdProducts)) $messages[] = $langs->trans('AuvoRechnungsimportProductsCreated', implode(', ', $createdProducts));
