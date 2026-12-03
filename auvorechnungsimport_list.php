@@ -248,14 +248,28 @@ if ($mode === 'upload') {
 
 $searchRef = trim((string) GETPOST('search_ref', 'alphanohtml'));
 $searchFilename = trim((string) GETPOST('search_filename', 'restricthtml'));
-$searchDateFrom = GETPOST('search_date_from', 'alpha');
-$searchDateTo = GETPOST('search_date_to', 'alpha');
+// Date ranges from Dolibarr's date pickers: <name>day, <name>month, <name>year.
+$dateRange = function ($name, $endOfDay) {
+	return dol_mktime($endOfDay ? 23 : 0, $endOfDay ? 59 : 0, $endOfDay ? 59 : 0, GETPOSTINT($name.'month'), GETPOSTINT($name.'day'), GETPOSTINT($name.'year'));
+};
+$searchDates = array();
+foreach (array('date_creation', 'invoice_date', 'due_date') as $dateField) {
+	$searchDates[$dateField] = array('start' => $dateRange('search_'.$dateField.'_start', false), 'end' => $dateRange('search_'.$dateField.'_end', true));
+}
 $searchMethod = trim((string) GETPOST('search_method', 'alphanohtml'));
 $searchSupplier = trim((string) GETPOST('search_supplier', 'restricthtml'));
 $searchInvoiceRef = trim((string) GETPOST('search_invoice_ref', 'restricthtml'));
 $searchAmount = trim((string) GETPOST('search_amount', 'alphanohtml'));
-$filterStatus = GETPOST('filter_status', 'intcomma');
+$filterStatuses = array_values(array_filter(array_map('intval', (array) GETPOST('filter_status', 'array')), function ($status) {
+	return $status >= 0;
+}));
 $searchSource = GETPOST('search_source', 'alpha');
+// "Remove filters" button of the search row.
+if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
+	$searchRef = $searchFilename = $searchMethod = $searchSupplier = $searchInvoiceRef = $searchAmount = $searchSource = '';
+	$filterStatuses = array();
+	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
+}
 $limit = GETPOSTINT('limit') ?: (int) $conf->liste_limit;
 $page = max(0, GETPOSTINT('page'));
 $offset = $page * $limit;
@@ -300,11 +314,17 @@ if (!isset($sortExpressions[$sortfield])) $sortfield = 't.date_creation';
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
-if ($filterStatus !== '' && $filterStatus !== '-1') $where[] = 't.status = '.((int) $filterStatus);
+if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchRef !== '') $where[] = "t.ref LIKE '%".$db->escape($db->escapeforlike($searchRef))."%'";
 if ($searchFilename !== '') $where[] = "t.original_filename LIKE '%".$db->escape($db->escapeforlike($searchFilename))."%'";
-if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $searchDateFrom)) $where[] = "t.date_creation >= '".$db->idate(dol_stringtotime($searchDateFrom))."'";
-if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $searchDateTo)) $where[] = "t.date_creation <= '".$db->idate(dol_stringtotime($searchDateTo.' 23:59:59'))."'";
+if ($searchDates['date_creation']['start']) $where[] = "t.date_creation >= '".$db->idate($searchDates['date_creation']['start'])."'";
+if ($searchDates['date_creation']['end']) $where[] = "t.date_creation <= '".$db->idate($searchDates['date_creation']['end'])."'";
+// Invoice and due date are stored as YYYY-MM-DD in the recognized data, so they compare as text (MySQL/MariaDB and PostgreSQL).
+foreach (array('invoice_date', 'due_date') as $dateField) {
+	if (!isset($jsonSortExpressions[$dateField])) continue;
+	if ($searchDates[$dateField]['start']) $where[] = $jsonSortExpressions[$dateField]." >= '".dol_print_date($searchDates[$dateField]['start'], '%Y-%m-%d')."'";
+	if ($searchDates[$dateField]['end']) $where[] = $jsonSortExpressions[$dateField]." <= '".dol_print_date($searchDates[$dateField]['end'], '%Y-%m-%d')."'";
+}
 if ($searchMethod !== '') $where[] = "t.extraction_method LIKE '%".$db->escape($db->escapeforlike($searchMethod))."%'";
 if ($searchSupplier !== '') {
 	// The supplier of the import, or the recognized name while no supplier is assigned (shown as text in the list).
@@ -338,12 +358,18 @@ if ($resql && ($count = $db->fetch_object($resql))) $total = (int) $count->nb;
 $num = min($limit, max(0, $total - $offset));
 
 $param = '';
-foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_date_from' => $searchDateFrom, 'search_date_to' => $searchDateTo, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'filter_status' => $filterStatus, 'search_source' => $searchSource) as $key => $value) {
+foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'search_source' => $searchSource) as $key => $value) {
 	if ($value !== '' && $value !== null) $param .= '&'.$key.'='.urlencode((string) $value);
+}
+foreach ($filterStatuses as $status) $param .= '&filter_status[]='.((int) $status);
+foreach ($searchDates as $dateField => $range) {
+	foreach ($range as $edge => $date) {
+		if (!$date) continue;
+		$param .= '&search_'.$dateField.'_'.$edge.'day='.((int) dol_print_date($date, '%d')).'&search_'.$dateField.'_'.$edge.'month='.((int) dol_print_date($date, '%m')).'&search_'.$dateField.'_'.$edge.'year='.((int) dol_print_date($date, '%Y'));
+	}
 }
 
 $statusOptions = array(
-	'-1' => '',
 	(string) ImportedInvoice::STATUS_QUEUED => $langs->trans('AuvoRechnungsimportStatusQueued'),
 	(string) ImportedInvoice::STATUS_SPAM_REVIEW => $langs->trans('AuvoRechnungsimportStatusSpamReview'),
 	(string) ImportedInvoice::STATUS_DUPLICATE => $langs->trans('AuvoRechnungsimportStatusDuplicate'),
@@ -402,7 +428,7 @@ print '<div class="div-table-responsive"><table class="noborder centpercent list
 print '<tr class="liste_titre">';
 if ($shown('t.ref')) print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'"></td>';
 if ($shown('t.original_filename')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
-if ($shown('t.date_creation')) print '<td class="liste_titre"><input class="flat maxwidth100" type="date" name="search_date_from" value="'.dol_escape_htmltag($searchDateFrom).'"><br><input class="flat maxwidth100" type="date" name="search_date_to" value="'.dol_escape_htmltag($searchDateTo).'"></td>';
+if ($shown('t.date_creation')) print '<td class="liste_titre center"><div class="nowrapfordate">'.$form->selectDate($searchDates['date_creation']['start'] ?: -1, 'search_date_creation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div><div class="nowrapfordate">'.$form->selectDate($searchDates['date_creation']['end'] ?: -1, 'search_date_creation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div></td>';
 if ($shown('t.tms')) print '<td class="liste_titre"></td>';
 if ($shown('t.extraction_method')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_method" value="'.dol_escape_htmltag($searchMethod).'"></td>';
 if ($shown('t.source')) {
@@ -416,15 +442,13 @@ if ($shown('t.source')) {
 if ($shown('s.nom')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_supplier" value="'.dol_escape_htmltag($searchSupplier).'"></td>';
 if ($shown('t.supplier_match_confidence')) print '<td class="liste_titre"></td>';
 if ($shown('invoice_ref')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_invoice_ref" value="'.dol_escape_htmltag($searchInvoiceRef).'"></td>';
-if ($shown('invoice_date')) print '<td class="liste_titre"></td>';
-if ($shown('due_date')) print '<td class="liste_titre"></td>';
+if ($shown('invoice_date')) print '<td class="liste_titre center"><div class="nowrapfordate">'.$form->selectDate($searchDates['invoice_date']['start'] ?: -1, 'search_invoice_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div><div class="nowrapfordate">'.$form->selectDate($searchDates['invoice_date']['end'] ?: -1, 'search_invoice_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div></td>';
+if ($shown('due_date')) print '<td class="liste_titre center"><div class="nowrapfordate">'.$form->selectDate($searchDates['due_date']['start'] ?: -1, 'search_due_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div><div class="nowrapfordate">'.$form->selectDate($searchDates['due_date']['end'] ?: -1, 'search_due_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div></td>';
 if ($shown('amount_ttc')) print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
 if ($shown('lines')) print '<td class="liste_titre"></td>';
 foreach (array('f.ref', 't.fk_user_creat', 't.fk_user_modif', 't.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
 if ($shown('t.status')) {
-	print '<td class="liste_titre"><select class="flat maxwidth150" name="filter_status">';
-	foreach ($statusOptions as $value => $label) print '<option value="'.dol_escape_htmltag($value).'"'.((string) $filterStatus === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
-	print '</select></td>';
+	print '<td class="liste_titre">'.Form::multiselectarray('filter_status', $statusOptions, array_map('strval', $filterStatuses), 0, 0, 'maxwidth150', 0, 0).'</td>';
 }
 print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
 print '</tr>';
