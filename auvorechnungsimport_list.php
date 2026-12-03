@@ -29,7 +29,7 @@ require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 require_once __DIR__.'/class/importedinvoice.class.php';
 require_once __DIR__.'/core/lib/auvorechnungsimport.lib.php';
 
-$langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'companies', 'other'));
+$langs->loadLangs(array('auvorechnungsimport@auvorechnungsimport', 'companies', 'bills', 'other'));
 
 // Stop with a clear error before list queries if Dolibarr did not provide its database API.
 if (!($db instanceof DoliDB)) {
@@ -271,17 +271,28 @@ $sortExpressions = array(
 	's.nom' => 's.nom',
 	't.fk_soc' => 't.fk_soc',
 	't.status' => 't.status',
+	't.tms' => 't.tms',
+	't.fk_user_creat' => 't.fk_user_creat',
+	't.fk_user_modif' => 't.fk_user_modif',
+	'f.ref' => 'f.ref',
+	't.supplier_match_confidence' => 't.supplier_match_confidence',
+	't.reminder_count' => 't.reminder_count',
+	't.last_reminder' => 't.last_reminder',
 );
 $jsonSortExpressions = array();
 if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 	$jsonSortExpressions = array(
 		'invoice_ref' => "CASE WHEN JSON_VALID(t.extracted_data) THEN JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_ref')) ELSE '' END",
 		'amount_ttc' => "CASE WHEN JSON_VALID(t.extracted_data) THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.amount_ttc')) AS DECIMAL(24,8)) ELSE NULL END",
+		'invoice_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_date')), 'null') ELSE NULL END",
+		'due_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.due_date')), '') ELSE NULL END",
 	);
 } elseif (in_array(strtolower((string) $db->type), array('pgsql', 'postgresql'), true)) {
 	$jsonSortExpressions = array(
 		'invoice_ref' => "t.extracted_data::jsonb ->> 'invoice_ref'",
 		'amount_ttc' => "NULLIF(t.extracted_data::jsonb ->> 'amount_ttc', '')::numeric",
+		'invoice_date' => "NULLIF(t.extracted_data::jsonb ->> 'invoice_date', '')",
+		'due_date' => "NULLIF(t.extracted_data::jsonb ->> 'due_date', '')",
 	);
 }
 $sortExpressions += $jsonSortExpressions;
@@ -349,16 +360,26 @@ $sourceLabels = array('manual' => 'AuvoRechnungsimportSourceManual', 'emailcolle
 $contextpage = 'auvorechnungsimportlist';
 $arrayfields = array(
 	't.ref' => array('label' => 'Ref', 'checked' => 1, 'position' => 10),
-	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 1, 'position' => 20),
+	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 0, 'position' => 20),
 	't.date_creation' => array('label' => 'DateCreation', 'checked' => 1, 'position' => 30),
-	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 1, 'position' => 40),
-	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 1, 'position' => 50),
+	't.tms' => array('label' => 'DateModificationShort', 'checked' => 1, 'position' => 35),
+	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 0, 'position' => 40),
+	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 0, 'position' => 50),
 	's.nom' => array('label' => 'Supplier', 'checked' => 1, 'position' => 60),
+	't.supplier_match_confidence' => array('label' => 'AuvoRechnungsimportMatchConfidence', 'checked' => 0, 'position' => 65),
 	'invoice_ref' => array('label' => 'RefSupplier', 'checked' => 1, 'position' => 70),
+	'invoice_date' => array('label' => 'DateInvoice', 'checked' => 1, 'position' => 72),
+	'due_date' => array('label' => 'DateDue', 'checked' => 1, 'position' => 74),
 	'amount_ttc' => array('label' => 'AmountTTC', 'checked' => 1, 'position' => 80),
 	'lines' => array('label' => 'AuvoRechnungsimportLinesCol', 'checked' => 1, 'position' => 90),
-	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 100),
+	'f.ref' => array('label' => 'AuvoRechnungsimportSupplierInvoiceCol', 'checked' => 1, 'position' => 95),
+	't.fk_user_creat' => array('label' => 'UserAuthor', 'checked' => 0, 'position' => 110),
+	't.fk_user_modif' => array('label' => 'UserModif', 'checked' => 0, 'position' => 115),
+	't.reminder_count' => array('label' => 'AuvoRechnungsimportReminderCountCol', 'checked' => 0, 'position' => 120),
+	't.last_reminder' => array('label' => 'AuvoRechnungsimportLastReminderCol', 'checked' => 0, 'position' => 125),
+	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 200),
 );
+$arrayfields = dol_sort_array($arrayfields, 'position');
 include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
 $selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage); // also applies the user's choice to $arrayfields
 $shown = function ($key) use (&$arrayfields) {
@@ -382,6 +403,7 @@ print '<tr class="liste_titre">';
 if ($shown('t.ref')) print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'"></td>';
 if ($shown('t.original_filename')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
 if ($shown('t.date_creation')) print '<td class="liste_titre"><input class="flat maxwidth100" type="date" name="search_date_from" value="'.dol_escape_htmltag($searchDateFrom).'"><br><input class="flat maxwidth100" type="date" name="search_date_to" value="'.dol_escape_htmltag($searchDateTo).'"></td>';
+if ($shown('t.tms')) print '<td class="liste_titre"></td>';
 if ($shown('t.extraction_method')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_method" value="'.dol_escape_htmltag($searchMethod).'"></td>';
 if ($shown('t.source')) {
 	print '<td class="liste_titre"><select class="flat maxwidth100" name="search_source">';
@@ -392,9 +414,13 @@ if ($shown('t.source')) {
 	print '</select></td>';
 }
 if ($shown('s.nom')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_supplier" value="'.dol_escape_htmltag($searchSupplier).'"></td>';
+if ($shown('t.supplier_match_confidence')) print '<td class="liste_titre"></td>';
 if ($shown('invoice_ref')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_invoice_ref" value="'.dol_escape_htmltag($searchInvoiceRef).'"></td>';
+if ($shown('invoice_date')) print '<td class="liste_titre"></td>';
+if ($shown('due_date')) print '<td class="liste_titre"></td>';
 if ($shown('amount_ttc')) print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
 if ($shown('lines')) print '<td class="liste_titre"></td>';
+foreach (array('f.ref', 't.fk_user_creat', 't.fk_user_modif', 't.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
 if ($shown('t.status')) {
 	print '<td class="liste_titre"><select class="flat maxwidth150" name="filter_status">';
 	foreach ($statusOptions as $value => $label) print '<option value="'.dol_escape_htmltag($value).'"'.((string) $filterStatus === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
@@ -407,7 +433,7 @@ print '</tr>';
 print '<tr class="liste_titre">';
 foreach ($arrayfields as $key => $field) {
 	if (empty($field['checked'])) continue;
-	$cssClass = ($key === 'amount_ttc' || $key === 't.status') ? 'right ' : ($key === 'lines' ? 'center ' : '');
+	$cssClass = in_array($key, array('amount_ttc', 't.status'), true) ? 'right ' : (in_array($key, array('lines', 't.reminder_count'), true) ? 'center ' : '');
 	print_liste_field_titre($field['label'], $_SERVER['PHP_SELF'], isset($sortExpressions[$key]) ? $key : '', '', $param, '', $sortfield, $sortorder, $cssClass);
 }
 print getTitleFieldOfList($selectedfields, 0, $_SERVER['PHP_SELF'], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
@@ -427,13 +453,16 @@ $listSupplier = function ($row, $idColumn) use ($db) {
 };
 // The supplier comes with the query (one join instead of loading each supplier on its own).
 $sql = "SELECT t.*, s.nom as soc_name, s.name_alias as soc_name_alias, s.status as soc_status, s.client as soc_client, s.fournisseur as soc_fournisseur, s.code_fournisseur as soc_code_fournisseur";
+$sql .= ", f.ref as fac_ref";
 $sql .= " FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice as t";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = t.fk_soc AND s.entity IN (".getEntity('societe').")";
+$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."facture_fourn as f ON f.rowid = t.fk_facture_fourn";
 $sql .= " WHERE ".$whereSql." ORDER BY ".$sortExpressions[$sortfield]." ".$sortorder;
 $sql .= $db->plimit($limit, $offset);
 $resql = $db->query($sql);
 $records = array();
 $listSuppliers = array();
+$listInvoiceRefs = array();
 if ($resql) {
 	while ($row = $db->fetch_object($resql)) {
 		$rec = new ImportedInvoice($db);
@@ -442,6 +471,7 @@ if ($resql) {
 			$soc = $listSupplier($row, 'fk_soc');
 			$listSuppliers[$rec->id] = $soc;
 		}
+		$listInvoiceRefs[$rec->id] = (string) $row->fac_ref;
 		$records[] = $rec;
 	}
 }
@@ -466,6 +496,18 @@ foreach (array('invoice' => 'facture_fourn', 'import' => 'auvorechnungsimport_im
 	}
 }
 
+// Users of the author / last change columns, loaded once each.
+$listUserCache = array();
+$listUser = function ($userId) use ($db, &$listUserCache) {
+	if ($userId <= 0) return '';
+	if (!isset($listUserCache[$userId])) {
+		$listUserCache[$userId] = '';
+		$tmpUser = new User($db);
+		if ($tmpUser->fetch($userId) > 0) $listUserCache[$userId] = $tmpUser->getNomUrl(-1);
+	}
+	return $listUserCache[$userId];
+};
+
 if ($records) {
 	foreach ($records as $rec) {
 		print '<tr class="oddeven">';
@@ -473,6 +515,7 @@ if ($records) {
 		if ($shown('t.ref')) print '<td>'.$rec->getNomUrl(1).'</td>';
 		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
 		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
+		if ($shown('t.tms')) print '<td>'.dol_print_date($rec->tms, 'dayhour').'</td>';
 		if ($shown('t.extraction_method')) print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';
 		if ($shown('t.source')) print '<td>'.(isset($sourceLabels[$rec->source]) ? $langs->trans($sourceLabels[$rec->source]) : dol_escape_htmltag($rec->source)).'</td>';
 		if ($shown('s.nom')) {
@@ -484,7 +527,13 @@ if ($records) {
 			else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
 			print '</td>';
 		}
+		if ($shown('t.supplier_match_confidence')) print '<td>'.dol_escape_htmltag((string) $rec->supplier_match_confidence).'</td>';
 		if ($shown('invoice_ref')) print '<td>'.dol_escape_htmltag($data['invoice_ref'] ?? '').'</td>';
+		foreach (array('invoice_date', 'due_date') as $dateKey) {
+			if (!$shown($dateKey)) continue;
+			$dateValue = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($data[$dateKey] ?? '')) ? dol_stringtotime($data[$dateKey]) : '';
+			print '<td class="nowraponall">'.($dateValue ? dol_print_date($dateValue, 'day') : '').'</td>';
+		}
 		if ($shown('amount_ttc')) print '<td class="right nowraponall">'.(isset($data['amount_ttc']) && $data['amount_ttc'] !== null ? price($data['amount_ttc']) : '').'</td>';
 		if ($shown('lines')) {
 			print '<td class="center">';
@@ -494,6 +543,19 @@ if ($records) {
 			}
 			print '</td>';
 		}
+		if ($shown('f.ref')) {
+			print '<td class="nowraponall">';
+			if ((int) $rec->fk_facture_fourn > 0 && ($listInvoiceRefs[$rec->id] ?? '') !== '') {
+				print '<a href="'.DOL_URL_ROOT.'/fourn/facture/card.php?facid='.((int) $rec->fk_facture_fourn).'">'.img_object('', 'supplier_invoice', 'class="paddingright"').dol_escape_htmltag($listInvoiceRefs[$rec->id]).'</a>';
+			}
+			print '</td>';
+		}
+		foreach (array('t.fk_user_creat' => 'fk_user_creat', 't.fk_user_modif' => 'fk_user_modif') as $key => $property) {
+			if (!$shown($key)) continue;
+			print '<td class="tdoverflowmax150">'.$listUser((int) $rec->$property).'</td>';
+		}
+		if ($shown('t.reminder_count')) print '<td class="center">'.((int) $rec->reminder_count ?: '').'</td>';
+		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($rec->last_reminder, 'dayhour').'</td>';
 		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
 		print '<td></td></tr>';
 	}
