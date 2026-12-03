@@ -47,11 +47,12 @@ if (!isModEnabled('auvorechnungsimport')) {
 $id = GETPOSTINT('id');
 $action = GETPOST('action', 'aZ09');
 // An expense receipt (#29) is shown on this page read only: to its employee and to readers of the invoice import. Its
-// fields are saved by auvorechnungsimport_receipt.php; here it can only be forwarded, given back or deleted.
+// fields and lines are saved here (savereceipt); otherwise it can only be forwarded, given back or deleted.
 $isReceipt = $id > 0 && auvorechnungsimport_import_doc_type($db, $id) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE;
+$canEdit = false; // set for a receipt below: its employee may edit it while open
 if ($isReceipt) {
 	if (!auvorechnungsimport_expense_enabled() || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
-	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback'), true)) accessforbidden('Not available for an expense receipt');
+	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback', 'savereceipt'), true)) accessforbidden('Not available for an expense receipt');
 } else {
 	AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
 }
@@ -124,6 +125,12 @@ $buyAccountMode = auvorechnungsimport_buy_account_setting();
 $leftOutReasonMode = AuvoRechnungsimportLeftOutLinesService::reasonMode(auvorechnungsimport_setting_text('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON'));
 // A new simple product from a line without match (product or service, depending on the type chosen).
 $canCreateNewProduct = (isModEnabled('product') && $user->hasRight('produit', 'creer')) || (isModEnabled('service') && $user->hasRight('service', 'creer'));
+if ($isReceipt) {
+	// Expense receipt (#29): its employee corrects lines only; no products, prices or orders, and a left-out line with
+	// an amount needs a reason (the same rule savereceipt enforces).
+	$canCreateNewProduct = $canCreateProduct = $canUpdateBuyprice = $allowCreateOrder = false;
+	$leftOutReasonMode = 'required';
+}
 
 /**
  * Render the user-facing outcome returned by the isolated supplier-order workflow.
@@ -837,6 +844,32 @@ if ($action == 'confirm_forward' && GETPOST('confirm') == 'yes') {
 }
 // Give a receipt back to the invoice review (#29): by an import writer, or by its employee.
 $receiptOwnerId = $isReceipt ? auvorechnungsimport_import_expense_owner($db, $object->id) : 0;
+// Save a receipt (#29): its employee's fields and line corrections only. The lines are read with the review parser;
+// applyLines() takes only the line fields an employee may change (product and mapping stay as stored).
+if ($action === 'savereceipt' && $isReceipt) {
+	if (!AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, $receiptOwnerId, (int) $user->id, (int) $object->status)) accessforbidden();
+	auvorechnungsimport_check_token();
+	$receiptResult = AuvoRechnungsimportExpenseReceiptService::apply($extracted, array(
+		'date' => GETPOST('invoice_date', 'alpha'),
+		'purpose' => GETPOST('purpose', 'restricthtml'),
+		'hospitality' => GETPOSTINT('hospitality'),
+		'participants' => GETPOST('participants', 'restricthtml'),
+		'project_id' => GETPOSTINT('project_id'),
+	), auvorechnungsimport_db_keeps_four_byte_chars());
+	$receiptLines = $receiptResult['error'] === '' ? AuvoRechnungsimportExpenseReceiptService::applyLines($extracted, AuvoRechnungsimportReviewRequest::fromPost($extracted)->lines) : array('error' => $receiptResult['error']);
+	if ($receiptLines['error'] === '') {
+		$receiptResult['data']['lines'] = $receiptLines['lines'];
+		$object->extracted_data = auvorechnungsimport_encode_extracted($receiptResult['data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		if ($object->update($user) > 0) {
+			setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.(int) $object->id);
+			exit;
+		}
+		setEventMessages($langs->trans('ErrorRecordNotSaved'), $object->errors, 'errors');
+	} else {
+		setEventMessages($langs->trans($receiptLines['error']), null, 'errors');
+	}
+}
 if ($action === 'giveback' && $isReceipt) {
 	auvorechnungsimport_check_token();
 	$giveBackRefusal = AuvoRechnungsimportExpenseForwardService::giveBack($db, $object, $user);
@@ -963,7 +996,7 @@ if ($user->hasRight('auvorechnungsimport', 'imports', 'write') && !$isReceipt) {
 // A receipt: forward on to another employee and delete for import writers, give back also for its employee.
 if ($isReceipt && $canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
 if ($canGiveBack) $morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'giveback', $langs->trans('AuvoRechnungsimportGiveBackBtn'), 'butAction', array(), $langs->trans('AuvoRechnungsimportGiveBackConfirm'));
-if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .=dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
+if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;
 $nextId = ($isReceipt || (int) $object->status === ImportedInvoice::STATUS_REJECTED) ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
 if ($nextId) {
@@ -977,8 +1010,7 @@ require __DIR__.'/tpl/card.viewer.php';
 print '<div class="div-table-responsive-no-min">';
 require __DIR__.'/tpl/card.status.php';
 if ($isReceipt) {
-	// The employee's fields of the receipt, above the (locked) review form; saved by auvorechnungsimport_receipt.php.
-	require_once __DIR__.'/class/service/expensereceipt.service.php';
+	// The employee's fields of the receipt, on top of the review form; saved with the lines by savereceipt.
 	$changedFields = AuvoRechnungsimportExpenseReceiptService::changedFields($extracted);
 	$canEdit = AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, auvorechnungsimport_import_expense_owner($db, $object->id), (int) $user->id, (int) $object->status);
 	$formProject = null;
@@ -986,7 +1018,11 @@ if ($isReceipt) {
 		require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
 		$formProject = new FormProjets($db);
 	}
-	require __DIR__.'/tpl/receipt.fields.php';
+	// Without the review form (queued, imported, ...) the fields are shown on their own, read only.
+	if (empty($showReviewEditor)) {
+		$canEdit = false;
+		require __DIR__.'/tpl/receipt.fields.php';
+	}
 }
 if (!empty($showReviewEditor)) {
 	print load_fiche_titre($langs->trans('AuvoRechnungsimportReviewTitle'), '', 'supplier_invoice');
@@ -1052,7 +1088,9 @@ if (!empty($showReviewEditor)) {
 	}
 	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
+	if ($isReceipt) require __DIR__.'/tpl/receipt.fields.php';
 	// Own-company e-invoice: every field is shown read-only (disabled fieldset), nothing can be submitted.
+	// A receipt: header, supplier and bank read only; its lines only for the employee who may edit it.
 	if ($structuredSelfBlocked || $isReceipt) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 	$overrideFieldValue = (string) ($previewSupplierGuard['override_field_value'] ?? '');
 	print '<input type="hidden" id="supplier_self_guard_override_name" name="supplier_self_guard_override_name" value="'.dol_escape_htmltag($overrideFieldValue).'">';
@@ -1069,6 +1107,7 @@ if (!empty($showReviewEditor)) {
 	}
 
 	print '</table>';
+	if ($isReceipt && $canEdit && !$structuredSelfBlocked) print '</fieldset>';
 
 	require __DIR__.'/tpl/card.lines.php';
 	print '<div id="auvorechnungsimport-tax-country-error" class="error small" style="display:none"></div>';
@@ -1077,6 +1116,7 @@ if (!empty($showReviewEditor)) {
 	// Incomplete e-invoice: no creation; saving only if the admin setting allows it (enforced server-side as well).
 	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked || $isReceipt;
 	$structuredBlocksSave = $structuredSelfBlocked || $isReceipt || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
+	if ($isReceipt && $canEdit) print '<button type="submit" name="action" value="savereceipt" class="button button-save">'.$langs->trans('Save').'</button>';
 	if (!$structuredBlocksSave) print '<button type="submit" name="action" value="savereview" class="button auvorechnungsimport-save-review">'.$langs->trans('AuvoRechnungsimportSaveReview').'</button>';
 	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) {
 		// Keep the dialog's translated labels together as one safely encoded payload (shared by the draft and the validate button).
@@ -1122,7 +1162,7 @@ if (!empty($showReviewEditor)) {
 			.$langs->trans('AuvoRechnungsimportCreateInvoiceAndValidateBtn').'</button>';
 	}
 	print '</div>';
-	if ($structuredSelfBlocked || $isReceipt) print '</fieldset>';
+	if ($structuredSelfBlocked || ($isReceipt && !$canEdit)) print '</fieldset>';
 	print '</form>';
 }
 print '</div></main></div></div>';

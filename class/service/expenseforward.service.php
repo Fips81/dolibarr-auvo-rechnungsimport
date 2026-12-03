@@ -95,18 +95,10 @@ class AuvoRechnungsimportExpenseForwardService
 		if ($reason !== '') return $reason;
 		if (!auvorechnungsimport_has_doc_type_column($db)) return 'AuvoRechnungsimportForwardNeedsReactivation';
 
-		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
-		$sql .= " SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".$employeeId.", fk_user_modif = ".((int) $user->id);
-		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').")";
-		// Only while it is still open and as it was read (a second request in between changes nothing).
-		$sql .= " AND status IN (".implode(',', self::FORWARDABLE_STATUSES).") AND (fk_facture_fourn IS NULL OR fk_facture_fourn <= 0)";
-		$sql .= $docType === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE
-			? " AND doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense <> ".$employeeId
-			: " AND (doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."' OR doc_type IS NULL)";
-		$resql = $db->query($sql);
-		if (!$resql) return 'ErrorRecordNotSaved';
-		if ($db->affected_rows($resql) < 1) return 'AuvoRechnungsimportForwardWrongStatus';
-		return '';
+		return self::guardedUpdate($db, $import, $user, "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".$employeeId,
+			$docType === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE
+				? "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense <> ".$employeeId
+				: "(doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."' OR doc_type IS NULL)");
 	}
 
 	/**
@@ -130,15 +122,28 @@ class AuvoRechnungsimportExpenseForwardService
 		);
 		if ($reason !== '') return $reason;
 
-		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
-		$sql .= " SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."', fk_user_expense = NULL, fk_user_modif = ".((int) $user->id);
-		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').")";
-		// Only as it was read: still this employee's open receipt.
-		$sql .= " AND doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense = ".((int) $ownerId);
+		return self::guardedUpdate($db, $import, $user, "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."', fk_user_expense = NULL",
+			"doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense = ".((int) $ownerId));
+	}
+
+	/**
+	 * Change doc type and employee of the import, only while it is still open and as it was read (a second request in
+	 * between changes nothing).
+	 *
+	 * @param DoliDB          $db
+	 * @param ImportedInvoice $import
+	 * @param User            $user  Current user
+	 * @param string          $set   SET part (built from constants and integers only)
+	 * @param string          $guard Condition on the state that was read (constants and integers only)
+	 * @return string '' on success, else the translation key of the reason
+	 */
+	private static function guardedUpdate($db, $import, $user, $set, $guard)
+	{
+		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice SET ".$set.", fk_user_modif = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').") AND ".$guard;
 		$sql .= " AND status IN (".implode(',', self::FORWARDABLE_STATUSES).") AND (fk_facture_fourn IS NULL OR fk_facture_fourn <= 0)";
 		$resql = $db->query($sql);
 		if (!$resql) return 'ErrorRecordNotSaved';
-		if ($db->affected_rows($resql) < 1) return 'AuvoRechnungsimportForwardWrongStatus';
-		return '';
+		return $db->affected_rows($resql) < 1 ? 'AuvoRechnungsimportForwardWrongStatus' : '';
 	}
 }

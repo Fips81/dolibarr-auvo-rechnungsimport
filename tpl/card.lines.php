@@ -120,7 +120,7 @@
 			foreach (AUVORECHNUNGSIMPORT_LINE_MODES as $m) {
 				print '<option value="'.$m.'"'.($m === $mode ? ' selected' : '').'>'.$modeCodes[$m].' '.$langs->trans('AuvoRechnungsimportMode'.ucfirst($m)).'</option>';
 			}
-			if (empty($reviewView->structured['active'])) print '<option value="delete">🗑️ '.$langs->trans('AuvoRechnungsimportDeleteLine').'</option>';
+			if (empty($reviewView->structured['active']) && empty($isReceipt)) print '<option value="delete">🗑️ '.$langs->trans('AuvoRechnungsimportDeleteLine').'</option>';
 			print '</select></span>';
 			if (in_array($line['mode_source'] ?? '', array('learned', 'keyword', 'info'), true)) {
 				$modeSourceLabels = array('learned' => 'AuvoRechnungsimportMatchLearned', 'keyword' => 'AuvoRechnungsimportModeKeyword', 'info' => 'AuvoRechnungsimportModeInfoLine');
@@ -143,6 +143,8 @@
 			$displayLineTotal = $gross ? $lineTotals['gross'] : $lineTotals['net'];
 			print '<td class="right nowraponall auvorechnungsimport-line-total">'.price($displayLineTotal).'</td>';
 			print '<td class="nowraponall">';
+			// Expense receipt (#29): the product is shown, not changed (the save takes it from the stored line anyway).
+			if (!empty($isReceipt)) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 			$selectedProduct = null;
 			$selectedProductNotBuyable = false;
 			if (!empty($line['fk_product'])) {
@@ -220,6 +222,7 @@
 				}
 				print '</div></div>';
 			}
+			if (!empty($isReceipt)) print '</fieldset>';
 			print '</td>';
 			print '</tr>';
 		}
