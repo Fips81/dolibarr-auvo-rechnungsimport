@@ -47,11 +47,11 @@ if (!isModEnabled('auvorechnungsimport')) {
 $id = GETPOSTINT('id');
 $action = GETPOST('action', 'aZ09');
 // An expense receipt (#29) is shown on this page read only: to its employee and to readers of the invoice import. Its
-// fields are saved by auvorechnungsimport_receipt.php; here only deleting it stays possible (for import writers).
+// fields are saved by auvorechnungsimport_receipt.php; here it can only be forwarded, given back or deleted.
 $isReceipt = $id > 0 && auvorechnungsimport_import_doc_type($db, $id) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE;
 if ($isReceipt) {
 	if (!auvorechnungsimport_expense_enabled() || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
-	if (!in_array($action, array('', 'delete', 'confirm_delete'), true)) accessforbidden('Not available for an expense receipt');
+	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback'), true)) accessforbidden('Not available for an expense receipt');
 } else {
 	AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
 }
@@ -835,8 +835,23 @@ if ($action == 'confirm_forward' && GETPOST('confirm') == 'yes') {
 	}
 	setEventMessages($langs->trans($forwardRefusal), null, 'errors');
 }
+// Give a receipt back to the invoice review (#29): by an import writer, or by its employee.
+$receiptOwnerId = $isReceipt ? auvorechnungsimport_import_expense_owner($db, $object->id) : 0;
+if ($action === 'giveback' && $isReceipt) {
+	auvorechnungsimport_check_token();
+	$giveBackRefusal = AuvoRechnungsimportExpenseForwardService::giveBack($db, $object, $user);
+	if ($giveBackRefusal === '') {
+		setEventMessages($langs->trans('AuvoRechnungsimportGivenBack', $object->ref), null, 'mesgs');
+		// A writer stays on the import, now an invoice again; the employee no longer sees it.
+		header('Location: '.($user->hasRight('auvorechnungsimport', 'imports', 'write') ? $_SERVER['PHP_SELF'].'?id='.(int) $object->id : dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1).'?mode=expense'));
+		exit;
+	}
+	setEventMessages($langs->trans($giveBackRefusal), null, 'errors');
+}
 $canForward = auvorechnungsimport_expense_enabled() && $user->hasRight('auvorechnungsimport', 'imports', 'write')
 	&& (int) $object->fk_facture_fourn <= 0 && in_array((int) $object->status, AuvoRechnungsimportExpenseForwardService::FORWARDABLE_STATUSES, true);
+$canGiveBack = $isReceipt && AuvoRechnungsimportExpenseForwardService::giveBackRefusal(auvorechnungsimport_expense_enabled(), $user->hasRight('auvorechnungsimport', 'imports', 'write'),
+	$receiptOwnerId > 0 && $receiptOwnerId === (int) $user->id, AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, (int) $object->status, (int) $object->fk_facture_fourn) === '';
 
 $viewSupplier = auvorechnungsimport_supplier_details_from_fields($extracted);
 // Our customer number is only offered as supplier code where the numbering module takes it (#24). A code the user
@@ -945,7 +960,10 @@ if ($user->hasRight('auvorechnungsimport', 'imports', 'write') && !$isReceipt) {
 	if ($canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
 	if ($canDeleteImport) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 }
-if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
+// A receipt: forward on to another employee and delete for import writers, give back also for its employee.
+if ($isReceipt && $canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
+if ($canGiveBack) $morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'giveback', $langs->trans('AuvoRechnungsimportGiveBackBtn'), 'butAction', array(), $langs->trans('AuvoRechnungsimportGiveBackConfirm'));
+if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .=dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;
 $nextId = ($isReceipt || (int) $object->status === ImportedInvoice::STATUS_REJECTED) ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
 if ($nextId) {

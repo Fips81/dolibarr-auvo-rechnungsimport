@@ -12,11 +12,12 @@ require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_settings.php';
 /**
  * Forward an import to an employee (#29): a document in the invoice import that the employee paid personally becomes
  * their expense receipt (doc_type expense, fk_user_expense). It then leaves the invoice pages and shows under
- * "My receipts". No supplier invoice is touched; the recognized data stays as it is.
+ * "My receipts". A receipt can be forwarded on to another employee, or given back to the invoice review. No supplier
+ * invoice is touched; the recognized data stays as it is.
  */
 class AuvoRechnungsimportExpenseForwardService
 {
-	/** Statuses from which an import can be forwarded: still open, nothing created from it yet. */
+	/** Statuses from which an import can be forwarded or given back: still open, nothing created from it yet. */
 	const FORWARDABLE_STATUSES = array(1, 3, 9); // NEEDS_REVIEW, MATCHED, ERROR
 
 	/**
@@ -29,20 +30,42 @@ class AuvoRechnungsimportExpenseForwardService
 	 * @param int    $supplierInvoiceId Supplier invoice already created from it (0: none)
 	 * @param int    $employeeId       Chosen employee
 	 * @param bool   $employeeActive   The chosen employee exists in this entity and is active
+	 * @param int    $currentOwnerId   Employee the receipt belongs to now (0: an invoice import)
 	 * @return string Translation key of the reason, or ''
 	 */
-	public static function refusal($enabled, $canWrite, $docType, $status, $supplierInvoiceId, $employeeId, $employeeActive)
+	public static function refusal($enabled, $canWrite, $docType, $status, $supplierInvoiceId, $employeeId, $employeeActive, $currentOwnerId = 0)
 	{
 		if (!$enabled) return 'AuvoRechnungsimportExpenseDisabled';
 		if (!$canWrite) return 'NotEnoughPermissions';
-		if (auvorechnungsimport_normalize_doc_type($docType) !== AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE) return 'AuvoRechnungsimportForwardNotInvoice';
 		if ((int) $supplierInvoiceId > 0 || !in_array((int) $status, self::FORWARDABLE_STATUSES, true)) return 'AuvoRechnungsimportForwardWrongStatus';
 		if ((int) $employeeId <= 0 || !$employeeActive) return 'AuvoRechnungsimportForwardNoEmployee';
+		if (auvorechnungsimport_normalize_doc_type($docType) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE && (int) $employeeId === (int) $currentOwnerId) return 'AuvoRechnungsimportForwardSameEmployee';
 		return '';
 	}
 
 	/**
-	 * Forward the import to the employee.
+	 * Why a receipt cannot be given back to the invoice review, or '' when it can. Import writers may, and the employee
+	 * it belongs to (when it is not their expense). Pure.
+	 *
+	 * @param bool   $enabled           Setting AUVORECHNUNGSIMPORT_EXPENSE_ENABLED
+	 * @param bool   $canWrite          The current user may edit invoice imports
+	 * @param bool   $isOwner           The current user is the receipt's employee
+	 * @param string $docType           Stored document type
+	 * @param int    $status            Status of the import
+	 * @param int    $supplierInvoiceId Supplier invoice created from it (0: none)
+	 * @return string Translation key of the reason, or ''
+	 */
+	public static function giveBackRefusal($enabled, $canWrite, $isOwner, $docType, $status, $supplierInvoiceId)
+	{
+		if (!$enabled) return 'AuvoRechnungsimportExpenseDisabled';
+		if (!$canWrite && !$isOwner) return 'NotEnoughPermissions';
+		if (auvorechnungsimport_normalize_doc_type($docType) !== AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE) return 'AuvoRechnungsimportGiveBackNotReceipt';
+		if ((int) $supplierInvoiceId > 0 || !in_array((int) $status, self::FORWARDABLE_STATUSES, true)) return 'AuvoRechnungsimportForwardWrongStatus';
+		return '';
+	}
+
+	/**
+	 * Forward the import (or receipt) to the employee.
 	 *
 	 * @param DoliDB          $db
 	 * @param ImportedInvoice $import     Loaded import
@@ -58,14 +81,16 @@ class AuvoRechnungsimportExpenseForwardService
 			$resql = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."user WHERE rowid = ".$employeeId." AND statut = 1 AND entity IN (0, ".getEntity('user').")");
 			$employeeActive = $resql && $db->num_rows($resql) > 0;
 		}
+		$docType = auvorechnungsimport_import_doc_type($db, $import->id);
 		$reason = self::refusal(
 			auvorechnungsimport_expense_enabled(),
 			$user->hasRight('auvorechnungsimport', 'imports', 'write'),
-			auvorechnungsimport_import_doc_type($db, $import->id),
+			$docType,
 			(int) $import->status,
 			(int) $import->fk_facture_fourn,
 			$employeeId,
-			$employeeActive
+			$employeeActive,
+			auvorechnungsimport_import_expense_owner($db, $import->id)
 		);
 		if ($reason !== '') return $reason;
 		if (!auvorechnungsimport_has_doc_type_column($db)) return 'AuvoRechnungsimportForwardNeedsReactivation';
@@ -73,8 +98,44 @@ class AuvoRechnungsimportExpenseForwardService
 		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
 		$sql .= " SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".$employeeId.", fk_user_modif = ".((int) $user->id);
 		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').")";
-		// Only while it is still an open invoice import (a second request in between changes nothing).
-		$sql .= " AND (doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."' OR doc_type IS NULL) AND (fk_facture_fourn IS NULL OR fk_facture_fourn <= 0)";
+		// Only while it is still open and as it was read (a second request in between changes nothing).
+		$sql .= " AND status IN (".implode(',', self::FORWARDABLE_STATUSES).") AND (fk_facture_fourn IS NULL OR fk_facture_fourn <= 0)";
+		$sql .= $docType === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE
+			? " AND doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense <> ".$employeeId
+			: " AND (doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."' OR doc_type IS NULL)";
+		$resql = $db->query($sql);
+		if (!$resql) return 'ErrorRecordNotSaved';
+		if ($db->affected_rows($resql) < 1) return 'AuvoRechnungsimportForwardWrongStatus';
+		return '';
+	}
+
+	/**
+	 * Give a receipt back to the invoice review: it becomes an invoice import again, without employee.
+	 *
+	 * @param DoliDB          $db
+	 * @param ImportedInvoice $import Loaded import
+	 * @param User            $user   Current user
+	 * @return string '' on success, else the translation key of the reason
+	 */
+	public static function giveBack($db, $import, $user)
+	{
+		$ownerId = auvorechnungsimport_import_expense_owner($db, $import->id);
+		$reason = self::giveBackRefusal(
+			auvorechnungsimport_expense_enabled(),
+			$user->hasRight('auvorechnungsimport', 'imports', 'write'),
+			$ownerId > 0 && $ownerId === (int) $user->id,
+			auvorechnungsimport_import_doc_type($db, $import->id),
+			(int) $import->status,
+			(int) $import->fk_facture_fourn
+		);
+		if ($reason !== '') return $reason;
+
+		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
+		$sql .= " SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."', fk_user_expense = NULL, fk_user_modif = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').")";
+		// Only as it was read: still this employee's open receipt.
+		$sql .= " AND doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense = ".((int) $ownerId);
+		$sql .= " AND status IN (".implode(',', self::FORWARDABLE_STATUSES).") AND (fk_facture_fourn IS NULL OR fk_facture_fourn <= 0)";
 		$resql = $db->query($sql);
 		if (!$resql) return 'ErrorRecordNotSaved';
 		if ($db->affected_rows($resql) < 1) return 'AuvoRechnungsimportForwardWrongStatus';

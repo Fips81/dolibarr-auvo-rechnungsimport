@@ -27,6 +27,8 @@ class StubDb
 	public $queries = array();
 	public $employeeActive = true;
 	public $affected = 1;
+	public $docType = 'invoice';
+	public $owner = 0;
 	public function query($sql)
 	{
 		$this->queries[] = $sql;
@@ -39,7 +41,7 @@ class StubDb
 	}
 	public function fetch_object($resql)
 	{
-		return (object) array('doc_type' => 'invoice');
+		return (object) array('doc_type' => $this->docType, 'fk_user_expense' => $this->owner);
 	}
 	public function DDLDescTable($table, $field)
 	{
@@ -85,7 +87,8 @@ check($call(array(true, true, '', 3, 0, 7, true)) === '', 'an empty doc type cou
 check($call(array(true, true, 'invoice', 9, 0, 7, true)) === '', 'an import with an analysis error can be forwarded');
 check($call(array(false, true, 'invoice', 1, 0, 7, true)) === 'AuvoRechnungsimportExpenseDisabled', 'refused while expense receipts are off');
 check($call(array(true, false, 'invoice', 1, 0, 7, true)) === 'NotEnoughPermissions', 'refused without the right to edit imports');
-check($call(array(true, true, 'expense', 1, 0, 7, true)) === 'AuvoRechnungsimportForwardNotInvoice', 'an expense receipt is not forwarded again');
+check($call(array(true, true, 'expense', 1, 0, 7, true, 7)) === 'AuvoRechnungsimportForwardSameEmployee', 'a receipt is not forwarded to its own employee');
+check($call(array(true, true, 'expense', 1, 0, 8, true, 7)) === '', 'a receipt can be forwarded on to another employee');
 foreach (array(0, 2, 4, 5, 6, 7, 8) as $status) {
 	check($call(array(true, true, 'invoice', $status, 0, 7, true)) === 'AuvoRechnungsimportForwardWrongStatus', "refused in status $status");
 }
@@ -114,6 +117,43 @@ check(count(array_filter($db->queries, function ($sql) {
 $db = new StubDb();
 $db->affected = 0;
 check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 7, $user) === 'AuvoRechnungsimportForwardWrongStatus', 'a concurrent change (no row updated) is reported');
+
+// forward() of a receipt to another employee: guarded on the current owner, not on the invoice type.
+$db = new StubDb();
+$db->docType = 'expense';
+$db->owner = 7;
+check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 8, $user) === '', 'a receipt is forwarded on');
+$update = end($db->queries);
+check(strpos($update, "AND doc_type = 'expense' AND fk_user_expense <> 8") !== false && strpos($update, 'status IN (1,3,9)') !== false, 'the update only touches the open receipt of another employee');
+check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 7, $user) === 'AuvoRechnungsimportForwardSameEmployee', 'not to the same employee');
+
+// giveBackRefusal(): writers and the receipt's employee, open receipts only.
+$gb = array('AuvoRechnungsimportExpenseForwardService', 'giveBackRefusal');
+check($gb(true, true, false, 'expense', 1, 0) === '', 'an import writer gives a receipt back');
+check($gb(true, false, true, 'expense', 3, 0) === '', 'the employee gives their receipt back');
+check($gb(true, false, false, 'expense', 1, 0) === 'NotEnoughPermissions', 'another user may not');
+check($gb(false, true, true, 'expense', 1, 0) === 'AuvoRechnungsimportExpenseDisabled', 'not while expense receipts are off');
+check($gb(true, true, true, 'invoice', 1, 0) === 'AuvoRechnungsimportGiveBackNotReceipt', 'an invoice import is not given back');
+check($gb(true, true, true, 'expense', 2, 0) === 'AuvoRechnungsimportForwardWrongStatus', 'not once imported');
+check($gb(true, true, true, 'expense', 1, 12) === 'AuvoRechnungsimportForwardWrongStatus', 'not with a supplier invoice');
+
+// giveBack(): back to invoice, employee cleared, only as read.
+$db = new StubDb();
+$db->docType = 'expense';
+$db->owner = 5; // the current user
+$employee = new StubUser();
+$employee->canWrite = false;
+check(AuvoRechnungsimportExpenseForwardService::giveBack($db, $import, $employee) === '', 'the employee gives the receipt back');
+$update = end($db->queries);
+check(strpos($update, "SET doc_type = 'invoice', fk_user_expense = NULL, fk_user_modif = 5") !== false, 'the update makes it an invoice import without employee');
+check(strpos($update, "AND doc_type = 'expense' AND fk_user_expense = 5") !== false && strpos($update, 'status IN (1,3,9)') !== false, 'the update only touches this open receipt of this employee');
+$db = new StubDb();
+$db->docType = 'expense';
+$db->owner = 9;
+check(AuvoRechnungsimportExpenseForwardService::giveBack($db, $import, $employee) === 'NotEnoughPermissions', 'another employee cannot give it back');
+check(count(array_filter($db->queries, function ($sql) {
+	return strpos($sql, 'UPDATE') === 0;
+})) === 0, 'nothing is written when refused');
 
 $stubSettings['AUVORECHNUNGSIMPORT_EXPENSE_ENABLED'] = '0';
 $db = new StubDb();
