@@ -400,7 +400,8 @@ if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change f
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($expenseMode) $where[] = auvorechnungsimport_own_expense_sql($db, (int) $user->id, 't.');
-elseif (auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
+// Receipts forwarded to an employee stay in the list of the invoice import, greyed out, so they do not disappear (#29).
+elseif (!auvorechnungsimport_expense_enabled() && auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
@@ -574,6 +575,7 @@ $records = array();
 $listSuppliers = array();
 $listInvoiceRefs = array();
 $listReminders = array();
+$listExpenseOwners = array();
 if ($resql) {
 	while ($row = $db->fetch_object($resql)) {
 		$rec = new ImportedInvoice($db);
@@ -584,6 +586,7 @@ if ($resql) {
 		}
 		$listInvoiceRefs[$rec->id] = (string) $row->fac_ref;
 		$listReminders[$rec->id] = array('count' => (int) $row->reminder_count, 'last' => $row->last_reminder ? $db->jdate($row->last_reminder) : '');
+		$listExpenseOwners[$rec->id] = auvorechnungsimport_normalize_doc_type((string) ($row->doc_type ?? '')) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE ? (int) ($row->fk_user_expense ?? 0) : 0;
 		$records[] = $rec;
 	}
 }
@@ -623,7 +626,7 @@ $listUser = function ($userId) use ($db, &$listUserCache) {
 
 if ($records) {
 	foreach ($records as $rec) {
-		print '<tr class="oddeven">';
+		print '<tr class="oddeven'.(!$expenseMode && !empty($listExpenseOwners[$rec->id]) ? ' opacitymedium' : '').'">';
 		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
 		// An employee opens the receipt itself (the invoice review page is not theirs).
@@ -677,7 +680,7 @@ if ($records) {
 		}
 		if ($shown('t.reminder_count')) print '<td class="center">'.($listReminders[$rec->id]['count'] ?: '').'</td>';
 		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($listReminders[$rec->id]['last'], 'dayhour').'</td>';
-		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
+		if ($shown('t.status')) print '<td class="right">'.(!$expenseMode && !empty($listExpenseOwners[$rec->id]) ? $langs->trans('AuvoRechnungsimportAtEmployee').'<br>'.$listUser($listExpenseOwners[$rec->id]) : $rec->getLibStatut(1)).'</td>';
 		if (!$selectorLeft) print '<td></td>';
 		print '</tr>';
 	}

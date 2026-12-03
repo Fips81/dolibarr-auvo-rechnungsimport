@@ -456,6 +456,7 @@ AuvoRechnungsimportReceiptParticipants=Participants (names, company)
 AuvoRechnungsimportReceiptRecognized=Recognized: %s
 AuvoRechnungsimportReceiptRecognizedEmpty=Recognized: nothing
 AuvoRechnungsimportReceiptReadOnly=This receipt can no longer be changed here.
+AuvoRechnungsimportAtEmployee=Expense receipt
 AuvoRechnungsimportReceiptFeeType=Expense type
 AuvoRechnungsimportReceiptReasonRequired=A left-out line with an amount needs a reason.
 AuvoRechnungsimportExpenseDisabled=Expense receipts are switched off in the setup.
