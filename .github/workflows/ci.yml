@@ -70,3 +70,6 @@ jobs:
 
       - name: Supplier name match tests
         run: php tests/supplier-match-tests.php
+
+      - name: Document type tests
+        run: php tests/doc-type-tests.php

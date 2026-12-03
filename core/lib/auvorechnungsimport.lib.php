@@ -19,6 +19,7 @@
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once __DIR__.'/auvorechnungsimport_text.php';
+require_once __DIR__.'/auvorechnungsimport_doctype.php';
 require_once __DIR__.'/auvorechnungsimport_suppliermatch.php';
 
 /**
@@ -2991,6 +2992,8 @@ function auvorechnungsimport_next_to_review($db, $afterId, $spamOnly = false)
 	$base = "SELECT rowid FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
 	$base .= $spamOnly ? " WHERE status = ".ImportedInvoice::STATUS_SPAM_REVIEW : " WHERE status IN (".ImportedInvoice::STATUS_NEEDS_REVIEW.", ".ImportedInvoice::STATUS_MATCHED.")";
 	$base .= " AND entity IN (".getEntity('importedinvoice').") AND rowid <> ".((int) $afterId);
+	$docTypeSql = auvorechnungsimport_invoice_doc_type_sql($db);
+	if ($docTypeSql !== '') $base .= " AND ".$docTypeSql;
 	foreach (array(" AND rowid > ".((int) $afterId), "") as $after) {
 		$resql = $db->query($base.$after." ORDER BY rowid".$db->plimit(1));
 		if ($resql && ($obj = $db->fetch_object($resql))) {

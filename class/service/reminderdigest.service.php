@@ -8,6 +8,7 @@
  */
 
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_reminder.php';
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_doctype.php';
 
 /**
  * Reminder digest: one mail that lists the imports still waiting for someone (queued, to review, ready to import,
@@ -67,6 +68,9 @@ class AuvoRechnungsimportReminderService
 		$sql = "SELECT rowid, ref, status, original_filename, source, date_creation, reminder_count, last_reminder";
 		$sql .= " FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice";
 		$sql .= " WHERE entity IN (".getEntity('importedinvoice').") AND status IN (".implode(',', array_map('intval', self::waitingStatuses())).")";
+		// Only supplier invoices (#29).
+		$docTypeSql = auvorechnungsimport_invoice_doc_type_sql($db);
+		if ($docTypeSql !== '') $sql .= " AND ".$docTypeSql;
 		$sql .= " ORDER BY date_creation ASC, rowid ASC".$db->plimit(self::MAX_ROWS);
 		$resql = $db->query($sql);
 		if (!$resql) return null;
