@@ -595,7 +595,6 @@ AuvoRechnungsimportCheckMissingDue=Neither a due date nor payment terms are give
 AuvoRechnungsimportDeleteBlockedStatuses=Block deletion by status
 AuvoRechnungsimportDeleteBlockedStatusesHelp=Add statuses through the search field and remove them individually as needed. For selected statuses, the delete button is hidden and direct delete requests are rejected server-side.
 AuvoRechnungsimportDeleteBlocked=Imports with this status cannot be deleted according to the module settings.
-AuvoRechnungsimportNotAnInvoiceImport=This import is an expense receipt, not a supplier invoice.
 AuvoRechnungsimportErrFieldTooLong=%s is %s characters long (maximum %s). Please shorten it.
 AuvoRechnungsimportLineNumber=Line %s
 AuvoRechnungsimportFieldLimitinvoice_ref=Supplier reference

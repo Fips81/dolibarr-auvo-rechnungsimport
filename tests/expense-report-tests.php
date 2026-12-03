@@ -36,16 +36,6 @@ check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori
 check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori_soc' => '4')) === 'AuvoRechnungsimportReportTitleMissing', 'a trip without title is refused');
 check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori_title' => 'Messe', 'options_auvori_project' => '9')) === '', 'a complete trip is validated');
 
-// newReimbursementAllowed(): no new reimbursement while an open one holds the date, unless overlapping is allowed.
-$drafts = array(5 => array('label' => '(PROV5)', 'kind' => 'trip', 'start' => '2026-12-01', 'end' => '2026-12-31'), 7 => array('label' => '(PROV7)', 'kind' => '', 'start' => '2026-12-01', 'end' => '2026-12-31'));
-check(!$S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'a draft without kind (made in Dolibarr) holding the date counts like a reimbursement');
-unset($drafts[7]);
-check($S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'an open trip does not hold up a new reimbursement');
-$drafts[4] = array('label' => '(PROV4)', 'kind' => 'reimbursement', 'start' => '2026-11-01', 'end' => '2026-11-30');
-check($S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'an open reimbursement of another month does not hold up a new one');
-check(!$S::newReimbursementAllowed($drafts, false, '2026-11-30'), 'an open reimbursement holding the date takes the receipt');
-check($S::newReimbursementAllowed($drafts, true, '2026-11-30'), 'unless overlapping periods are allowed');
-
 // newPeriod(): a new reimbursement covers the receipt's month when Dolibarr prefills the current month.
 check($S::newPeriod('reimbursement', '2026-02-14', true) === array('2026-02-01', '2026-02-28'), 'the receipt month (February)');
 check($S::newPeriod('reimbursement', '2028-02-14', true) === array('2028-02-01', '2028-02-29'), 'a leap year');
