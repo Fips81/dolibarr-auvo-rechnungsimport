@@ -820,6 +820,20 @@ if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && $user->hasRigh
 	setEventMessages($langs->trans('AuvoRechnungsimportErrDelete'), $object->errors, 'errors');
 }
 
+// Forward to an employee (#29): the document becomes their expense receipt and leaves the invoice pages.
+if ($action == 'confirm_forward' && GETPOST('confirm') == 'yes') {
+	auvorechnungsimport_check_token();
+	$forwardRefusal = AuvoRechnungsimportExpenseForwardService::forward($db, $object, GETPOSTINT('fk_user_expense'), $user);
+	if ($forwardRefusal === '') {
+		setEventMessages($langs->trans('AuvoRechnungsimportForwarded', $object->ref), null, 'mesgs');
+		header('Location: '.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1));
+		exit;
+	}
+	setEventMessages($langs->trans($forwardRefusal), null, 'errors');
+}
+$canForward = auvorechnungsimport_expense_enabled() && $user->hasRight('auvorechnungsimport', 'imports', 'write')
+	&& (int) $object->fk_facture_fourn <= 0 && in_array((int) $object->status, AuvoRechnungsimportExpenseForwardService::FORWARDABLE_STATUSES, true);
+
 $viewSupplier = auvorechnungsimport_supplier_details_from_fields($extracted);
 // Our customer number is only offered as supplier code where the numbering module takes it (#24). A code the user
 // entered and saved stays as it is.
@@ -881,6 +895,15 @@ $statusView = AuvoRechnungsimportInvoiceStatusViewModel::build($db, $object, isM
 
 llxHeader('', $object->ref);
 
+if ($action == 'forward' && $canForward) {
+	$forwardQuestion = array(array(
+		'type' => 'other',
+		'name' => 'fk_user_expense',
+		'label' => $langs->trans('AuvoRechnungsimportForwardEmployee'),
+		'value' => $form->select_dolusers('', 'fk_user_expense', 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'minwidth200'),
+	));
+	print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('AuvoRechnungsimportForwardTitle'), $langs->trans('AuvoRechnungsimportForwardConfirm'), 'confirm_forward', $forwardQuestion, '', 0, 250, 500);
+}
 	if ($action == 'delete' && $canDeleteImport) {
 	print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('AuvoRechnungsimportDeleteTitle'), $langs->trans('AuvoRechnungsimportDeleteConfirm'), 'confirm_delete', '', '', 0);
 }
@@ -914,6 +937,7 @@ if ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
 	if (in_array((int) $object->status, array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR), true)) {
 		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'reject', $langs->trans('AuvoRechnungsimportReject'), 'butAction', array(), $langs->trans('AuvoRechnungsimportRejectPrompt'));
 	}
+	if ($canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
 	if ($canDeleteImport) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 }
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;

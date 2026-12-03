@@ -10,7 +10,7 @@
 class AuvoRechnungsimportInvoiceCardController
 {
 	/** @var array<int,string> */
-	private static $postOnlyActions = array('upload', 'startqueue', 'savereview', 'createinvoice', 'createinvoice_validate', 'createorder', 'releaseorder', 'attachpdf', 'reprocess', 'confirmspam', 'releasespam', 'reject', 'confirmduplicate', 'confirm_delete');
+	private static $postOnlyActions = array('upload', 'startqueue', 'savereview', 'createinvoice', 'createinvoice_validate', 'createorder', 'releaseorder', 'attachpdf', 'reprocess', 'confirmspam', 'releasespam', 'reject', 'confirmduplicate', 'confirm_delete', 'confirm_forward');
 
 	/**
 	 * Require the module's read permission before rendering or processing this card.
