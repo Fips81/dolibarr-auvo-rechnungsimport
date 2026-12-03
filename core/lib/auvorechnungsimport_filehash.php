@@ -178,6 +178,18 @@ function auvorechnungsimport_duplicate_key(array $match)
 }
 
 /**
+ * The value to store for a status list. Dolibarr deletes a constant saved as an empty string, so the default would
+ * come back on the next read; an empty selection is stored as "none" instead, which no status matches.
+ *
+ * @param array<int,int> $statuses Cleaned statuses (auvorechnungsimport_parse_status_list())
+ * @return string "8,9" or "none"
+ */
+function auvorechnungsimport_status_list_setting_value(array $statuses)
+{
+	return $statuses ? implode(',', $statuses) : 'none';
+}
+
+/**
  * A list of status values from a setting ("8,9" or an array): whole numbers that are valid statuses, each once, in the order given.
  *
  * @param string|array<int,mixed> $list Setting value, comma separated, or an array
