@@ -19,6 +19,7 @@
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once __DIR__.'/auvorechnungsimport_text.php';
+require_once __DIR__.'/auvorechnungsimport_suppliermatch.php';
 
 /**
  * Reject requests without Dolibarr's current CSRF token.
@@ -509,7 +510,8 @@ function auvorechnungsimport_parse_fields($text)
 }
 
 /**
- * Try to match a supplier by VAT number first (exact), then by name (loose).
+ * Try to match a supplier by VAT number first (exact), then by tax number, then by name (loose; not a supplier whose
+ * VAT ID or tax number differs from the invoice).
  *
  * @param DoliDB $db
  * @param string $vat
@@ -551,13 +553,15 @@ function auvorechnungsimport_match_supplier($db, $vat, $name, $taxId = '')
 		if (empty($candidate) || dol_strlen($candidate) < 3) {
 			continue;
 		}
-		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe";
+		$sql = "SELECT rowid, tva_intra, siren FROM ".MAIN_DB_PREFIX."societe";
 		$sql .= " WHERE UPPER(nom) LIKE '%".$db->escape(strtoupper($db->escapeforlike($candidate)))."%'";
 		$sql .= " AND fournisseur = 1";
 		$sql .= " AND entity IN (".getEntity('societe').")";
 		$sql .= $db->plimit(2);
 		$resql = $db->query($sql);
 		if ($resql && $db->num_rows($resql) == 1 && ($obj = $db->fetch_object($resql))) {
+			// Same name, but a different VAT ID or tax number: another company, not this supplier (#24).
+			if (auvorechnungsimport_name_match_conflicts((string) $vat, (string) $taxId, (string) $obj->tva_intra, (string) $obj->siren)) continue;
 			return array((int) $obj->rowid, $i === 0 ? 'name_fuzzy' : 'name_fuzzy_stripped');
 		}
 	}

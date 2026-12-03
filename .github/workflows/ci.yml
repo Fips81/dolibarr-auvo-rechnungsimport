@@ -67,3 +67,6 @@ jobs:
 
       - name: Text cleanup tests
         run: php tests/text-cleanup-tests.php
+
+      - name: Supplier name match tests
+        run: php tests/supplier-match-tests.php
