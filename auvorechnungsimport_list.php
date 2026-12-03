@@ -310,7 +310,7 @@ if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 	);
 }
 $sortExpressions += $jsonSortExpressions;
-if (!isset($sortExpressions[$sortfield])) $sortfield = 't.date_creation';
+if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change first (DESC by default)
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
@@ -387,7 +387,7 @@ $contextpage = 'auvorechnungsimportlist';
 $arrayfields = array(
 	't.ref' => array('label' => 'Ref', 'checked' => 1, 'position' => 10),
 	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 0, 'position' => 20),
-	't.date_creation' => array('label' => 'DateCreation', 'checked' => 1, 'position' => 30),
+	't.date_creation' => array('label' => 'DateCreation', 'checked' => 0, 'position' => 30),
 	't.tms' => array('label' => 'DateModificationShort', 'checked' => 1, 'position' => 35),
 	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 0, 'position' => 40),
 	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 0, 'position' => 50),
