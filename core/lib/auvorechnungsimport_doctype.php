@@ -133,3 +133,18 @@ function auvorechnungsimport_user_can_view_import($db, $user, $importId)
 	$resql = $db->query($sql);
 	return $resql && $db->num_rows($resql) > 0;
 }
+
+/**
+ * The employee an expense receipt belongs to (fk_user_expense), 0 when none or the column does not exist yet.
+ *
+ * @param DoliDB $db
+ * @param int    $importId
+ * @return int
+ */
+function auvorechnungsimport_import_expense_owner($db, $importId)
+{
+	if (!auvorechnungsimport_has_doc_type_column($db)) return 0;
+	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId));
+	$obj = $resql ? $db->fetch_object($resql) : null;
+	return $obj ? (int) $obj->fk_user_expense : 0;
+}

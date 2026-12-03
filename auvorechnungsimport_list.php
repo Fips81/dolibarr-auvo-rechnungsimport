@@ -628,7 +628,8 @@ if ($records) {
 		$data = $rec->getExtractedData();
 		// An employee opens the receipt itself (the invoice review page is not theirs).
 		$receiptUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_file.php', 1).'?id='.((int) $rec->id);
-		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
+		$receiptPageUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id);
+		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall"><a href="'.$receiptPageUrl.'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		elseif ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
 		if ($shown('t.original_filename') && $expenseMode) print '<td class="tdoverflowmax200"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_mime($rec->original_filename, '', 'paddingright').dol_escape_htmltag($rec->original_filename).'</a></td>';

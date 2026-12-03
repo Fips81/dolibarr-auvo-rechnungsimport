@@ -44,22 +44,26 @@ if (!($db instanceof DoliDB)) {
 if (!isModEnabled('auvorechnungsimport')) {
 	accessforbidden('Module not enabled');
 }
-AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
+$id = GETPOSTINT('id');
+$action = GETPOST('action', 'aZ09');
+// An expense receipt (#29) is shown on this page read only: to its employee and to readers of the invoice import. Its
+// fields are saved by auvorechnungsimport_receipt.php; here only deleting it stays possible (for import writers).
+$isReceipt = $id > 0 && auvorechnungsimport_import_doc_type($db, $id) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE;
+if ($isReceipt) {
+	if (!auvorechnungsimport_expense_enabled() || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
+	if (!in_array($action, array('', 'delete', 'confirm_delete'), true)) accessforbidden('Not available for an expense receipt');
+} else {
+	AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
+}
 
 $form = new Form($db);
 
-$id = GETPOSTINT('id');
-$action = GETPOST('action', 'aZ09');
 // Require POST for every state-changing action so links and prefetches cannot trigger mutations.
 AuvoRechnungsimportInvoiceCardController::requirePostForMutation($action);
 
 $object = new ImportedInvoice($db);
 if ($object->fetch($id) <= 0) {
 	accessforbidden('Not found');
-}
-// The review page is for supplier invoices; an expense receipt (#29) gets its own page.
-if (auvorechnungsimport_import_doc_type($db, $object->id) !== AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE) {
-	accessforbidden($langs->trans('AuvoRechnungsimportNotAnInvoiceImport'));
 }
 $canDeleteImport = !in_array((int) $object->status, auvorechnungsimport_delete_blocked_statuses(), true);
 if (in_array($action, array('delete', 'confirm_delete'), true) && !$canDeleteImport) {
@@ -863,7 +867,7 @@ if ($viewStructuredSupplier['locked']) {
 $hasStatusPanel = ((int) $object->status === ImportedInvoice::STATUS_IMPORTED && (int) $object->fk_facture_fourn > 0)
 	|| in_array((int) $object->status, array(ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_PROCESSING, ImportedInvoice::STATUS_SPAM_REVIEW,
 		ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_REJECTED), true);
-$showReviewEditor = !$hasStatusPanel && $user->hasRight('auvorechnungsimport', 'imports', 'write');
+$showReviewEditor = !$hasStatusPanel && ($isReceipt || $user->hasRight('auvorechnungsimport', 'imports', 'write'));
 $reviewPaymentInput = array(
 	'invoice_date' => $reviewRequest ? $reviewRequest->invoiceDate : (isset($_POST['invoice_date']) ? GETPOST('invoice_date', 'alpha') : null),
 	'due_date' => $reviewRequest ? $reviewRequest->dueDate : (isset($_POST['due_date']) ? GETPOST('due_date', 'alpha') : null),
@@ -918,10 +922,11 @@ $backStatus = array(
 );
 $backUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1).(isset($backStatus[(int) $object->status]) ? '?search_status='.$backStatus[(int) $object->status] : '');
 $backLink = '<a href="'.dol_escape_htmltag($backUrl).'">'.img_picto('', 'back', 'class="paddingrightonly"').$langs->trans('BackToList').'</a>';
+if ($isReceipt) $backLink = '<a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_list.php', 1).'?mode=expense">'.img_picto('', 'back', 'class="paddingrightonly"').$langs->trans('AuvoRechnungsimportMenuMyReceipts').'</a>';
 
 
 $morehtmlright = '';
-if ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+if ($user->hasRight('auvorechnungsimport', 'imports', 'write') && !$isReceipt) {
 	if ((int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW) {
 		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'confirmspam', $langs->trans('AuvoRechnungsimportConfirmSpam'), 'butAction', array(), $langs->trans('AuvoRechnungsimportConfirmSpamPrompt'));
 		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'releasespam', $langs->trans('AuvoRechnungsimportSpamRelease'), 'butAction', array(), $langs->trans('AuvoRechnungsimportSpamReleaseConfirm'));
@@ -940,8 +945,9 @@ if ($user->hasRight('auvorechnungsimport', 'imports', 'write')) {
 	if ($canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
 	if ($canDeleteImport) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 }
+if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;
-$nextId = (int) $object->status === ImportedInvoice::STATUS_REJECTED ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
+$nextId = ($isReceipt || (int) $object->status === ImportedInvoice::STATUS_REJECTED) ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
 if ($nextId) {
 	$morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportNextBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$nextId, '', 1);
 }
@@ -952,6 +958,18 @@ require __DIR__.'/tpl/card.banner.php';
 require __DIR__.'/tpl/card.viewer.php';
 print '<div class="div-table-responsive-no-min">';
 require __DIR__.'/tpl/card.status.php';
+if ($isReceipt) {
+	// The employee's fields of the receipt, above the (locked) review form; saved by auvorechnungsimport_receipt.php.
+	require_once __DIR__.'/class/service/expensereceipt.service.php';
+	$changedFields = AuvoRechnungsimportExpenseReceiptService::changedFields($extracted);
+	$canEdit = AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, auvorechnungsimport_import_expense_owner($db, $object->id), (int) $user->id, (int) $object->status);
+	$formProject = null;
+	if (isModEnabled('project')) {
+		require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
+		$formProject = new FormProjets($db);
+	}
+	require __DIR__.'/tpl/receipt.fields.php';
+}
 if (!empty($showReviewEditor)) {
 	print load_fiche_titre($langs->trans('AuvoRechnungsimportReviewTitle'), '', 'supplier_invoice');
 	if (!empty($extracted['is_credit_note'])) {
@@ -1017,7 +1035,7 @@ if (!empty($showReviewEditor)) {
 	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	// Own-company e-invoice: every field is shown read-only (disabled fieldset), nothing can be submitted.
-	if ($structuredSelfBlocked) print '<fieldset disabled class="auvorechnungsimport-frozen">';
+	if ($structuredSelfBlocked || $isReceipt) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 	$overrideFieldValue = (string) ($previewSupplierGuard['override_field_value'] ?? '');
 	print '<input type="hidden" id="supplier_self_guard_override_name" name="supplier_self_guard_override_name" value="'.dol_escape_htmltag($overrideFieldValue).'">';
 	$overridePendingStyle = $previewOverridePending ? '' : 'display:none';
@@ -1039,8 +1057,8 @@ if (!empty($showReviewEditor)) {
 	print '<div id="auvorechnungsimport-required-fields" class="warning small" style="display:none"></div>';
 	print '<div class="center marginbottomonly">';
 	// Incomplete e-invoice: no creation; saving only if the admin setting allows it (enforced server-side as well).
-	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked;
-	$structuredBlocksSave = $structuredSelfBlocked || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
+	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked || $isReceipt;
+	$structuredBlocksSave = $structuredSelfBlocked || $isReceipt || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
 	if (!$structuredBlocksSave) print '<button type="submit" name="action" value="savereview" class="button auvorechnungsimport-save-review">'.$langs->trans('AuvoRechnungsimportSaveReview').'</button>';
 	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) {
 		// Keep the dialog's translated labels together as one safely encoded payload (shared by the draft and the validate button).
@@ -1086,7 +1104,7 @@ if (!empty($showReviewEditor)) {
 			.$langs->trans('AuvoRechnungsimportCreateInvoiceAndValidateBtn').'</button>';
 	}
 	print '</div>';
-	if ($structuredSelfBlocked) print '</fieldset>';
+	if ($structuredSelfBlocked || $isReceipt) print '</fieldset>';
 	print '</form>';
 }
 print '</div></main></div></div>';
