@@ -47,6 +47,9 @@ jobs:
       - name: German tax ID rule tests
         run: php tests/tax-id-check-tests.php
 
+      - name: Settings tests (defaults, choices, status lists)
+        run: php tests/settings-tests.php
+
       - name: File hash duplicate helper tests
         run: php tests/hash-duplicate-tests.php
 

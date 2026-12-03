@@ -26,6 +26,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once __DIR__.'/../class/importedinvoice.class.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_filehash.php';
+require_once __DIR__.'/../core/lib/auvorechnungsimport_settings.php';
 require_once __DIR__.'/../class/service/reminderdigest.service.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_newproduct.php';
 require_once __DIR__.'/../core/lib/auvorechnungsimport_suppliercode.php';
@@ -69,15 +70,8 @@ if ($action == 'update') {
 	$einvoiceIncompleteMode = GETPOST('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', 'aZ09');
 	if (!in_array($einvoiceIncompleteMode, array('reject_only', 'allow_save'), true)) $einvoiceIncompleteMode = 'reject_only';
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', $einvoiceIncompleteMode, 'chaine', 0, '', $conf->entity);
-	$deleteStatuses = GETPOST('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', 'array');
-	$validDeleteStatuses = array(
-		ImportedInvoice::STATUS_PROCESSING, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_IMPORTED,
-		ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_SPAM_REVIEW,
-		ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED,
-		ImportedInvoice::STATUS_ERROR,
-	);
-	$deleteStatuses = is_array($deleteStatuses) ? array_unique(array_map('intval', $deleteStatuses)) : array();
-	$deleteStatuses = array_values(array_intersect($deleteStatuses, $validDeleteStatuses));
+	$validDeleteStatuses = auvorechnungsimport_all_statuses();
+	$deleteStatuses = auvorechnungsimport_parse_status_list(GETPOST('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', 'array'), $validDeleteStatuses);
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', implode(',', $deleteStatuses), 'chaine', 0, '', $conf->entity);
 	// Statuses that do not count as "file already there" in the duplicate check by file content (empty = all count).
 	$hashIgnored = auvorechnungsimport_parse_status_list(GETPOST('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', 'array'), $validDeleteStatuses);
@@ -141,7 +135,7 @@ $adminCssPath = __DIR__.'/../css/auvorechnungsimport_admin.css';
 $adminCssVersion = is_file($adminCssPath) ? filemtime($adminCssPath) : 1;
 print '<link rel="stylesheet" href="'.dol_buildpath('/auvorechnungsimport/css/auvorechnungsimport_admin.css', 1).'?v='.(int) $adminCssVersion.'">';
 
-$ocrLangs = getDolGlobalString('AUVORECHNUNGSIMPORT_OCR_LANGS', 'deu+fra+eng');
+$ocrLangs = auvorechnungsimport_ocr_langs();
 
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -151,18 +145,18 @@ print '<tr class="liste_titre"><td>'.$langs->trans('Parameter').'</td><td>'.$lan
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportOcrLangs').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportOcrLangsHelp').'</span></td><td><input type="text" name="AUVORECHNUNGSIMPORT_OCR_LANGS" class="minwidth200" value="'.dol_escape_htmltag($ocrLangs).'"></td></tr>';
 
-print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportOcrMaxPages').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportOcrMaxPagesHelp').'</span></td><td><input type="number" min="1" max="20" name="AUVORECHNUNGSIMPORT_OCR_MAXPAGES" class="width50" value="'.getDolGlobalInt('AUVORECHNUNGSIMPORT_OCR_MAXPAGES', 5).'"></td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportOcrMaxPages').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportOcrMaxPagesHelp').'</span></td><td><input type="number" min="1" max="20" name="AUVORECHNUNGSIMPORT_OCR_MAXPAGES" class="width50" value="'.auvorechnungsimport_ocr_max_pages().'"></td></tr>';
 
 foreach (array('AUVORECHNUNGSIMPORT_KEYWORDS_COST' => 'AuvoRechnungsimportKeywordsCost', 'AUVORECHNUNGSIMPORT_KEYWORDS_SKIP' => 'AuvoRechnungsimportKeywordsSkip') as $const => $label) {
 	print '<tr class="oddeven"><td>'.$langs->trans($label).'<br><span class="opacitymedium small">'.$langs->trans($label.'Help').'</span></td>';
-	print '<td><input type="text" name="'.$const.'" class="minwidth400" value="'.dol_escape_htmltag(getDolGlobalString($const)).'"></td></tr>';
+	print '<td><input type="text" name="'.$const.'" class="minwidth400" value="'.dol_escape_htmltag(auvorechnungsimport_setting_text($const)).'"></td></tr>';
 }
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAutocreateSupplier').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAutocreateSupplierHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER" value="1"'.(auvorechnungsimport_autocreate_supplier_enabled() ? ' checked' : '').'>';
 print '</td></tr>';
 
-$customerNoTarget = auvorechnungsimport_customer_no_target(getDolGlobalString('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'extrafield'));
+$customerNoTarget = auvorechnungsimport_customer_no_target(auvorechnungsimport_setting_text('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET'));
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportCustomerNoTarget').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportCustomerNoTargetHelp').'</span></td><td>';
 print Form::selectarray('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', array(
 	'extrafield' => $langs->trans('AuvoRechnungsimportCustomerNoTargetExtrafield'),
@@ -175,30 +169,28 @@ if ($customerNoTarget === 'extrafield' && !auvorechnungsimport_customer_no_field
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportCheckGermanTaxId').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportCheckGermanTaxIdHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID" value="1"'.(auvorechnungsimport_german_tax_id_checked() ? ' checked' : '').'>';
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportRequireGermanTaxId').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportRequireGermanTaxIdHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID" value="1"'.(auvorechnungsimport_german_tax_id_required() ? ' checked' : '').'>';
 print '</td></tr>';
 
 foreach (array('AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS' => 'AuvoRechnungsimportHashCheckImports', 'AUVORECHNUNGSIMPORT_HASHCHECK_ECM' => 'AuvoRechnungsimportHashCheckEcm') as $hashConst => $hashLabel) {
 	print '<tr class="oddeven"><td>'.$langs->trans($hashLabel).'<br><span class="opacitymedium small">'.$langs->trans($hashLabel.'Help').'</span></td><td>';
-	print '<input type="checkbox" name="'.$hashConst.'" value="1"'.(getDolGlobalInt($hashConst, 1) ? ' checked' : '').'>';
+	print '<input type="checkbox" name="'.$hashConst.'" value="1"'.(auvorechnungsimport_setting_flag($hashConst) ? ' checked' : '').'>';
 	print '</td></tr>';
 }
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportBankLookup').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportBankLookupHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_BANK_LOOKUP" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 0) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_BANK_LOOKUP" value="1"'.(auvorechnungsimport_bank_lookup_enabled() ? ' checked' : '').'>';
 print '</td></tr>';
 
 foreach (array(
 	'AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE' => 'AuvoRechnungsimportUpdateBuyprice',
 	'AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE' => 'AuvoRechnungsimportCreateOrder',
 ) as $modeConst => $label) {
-	$defaultMode = $modeConst === 'AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE' ? 'allow' : 'auto';
-	$mode = getDolGlobalString($modeConst, $defaultMode);
-	if (!in_array($mode, array('auto', 'allow', 'deny'), true)) $mode = $defaultMode;
+	$mode = $modeConst === 'AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE' ? auvorechnungsimport_create_order_mode() : auvorechnungsimport_update_buyprice_mode();
 	print '<tr class="oddeven"><td>'.$langs->trans($label).'<br><span class="opacitymedium small">'.$langs->trans($label.'ModeHelp').'</span></td><td>';
 	print '<div class="auvorechnungsimport-admin-radio-options">';
 	foreach (array('auto', 'allow', 'deny') as $choice) {
@@ -208,7 +200,7 @@ foreach (array(
 	print '</td></tr>';
 }
 
-$leftOutReasonSetting = AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'optional'));
+$leftOutReasonSetting = AuvoRechnungsimportLeftOutLinesService::reasonMode(auvorechnungsimport_setting_text('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON'));
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportLeftOutReason').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportLeftOutReasonHelp').'</span></td><td>';
 print '<div class="auvorechnungsimport-admin-radio-options">';
 foreach (array('required' => 'AuvoRechnungsimportLeftOutReasonRequired', 'optional' => 'AuvoRechnungsimportLeftOutReasonOptional', 'off' => 'AuvoRechnungsimportLeftOutReasonOff') as $reasonChoice => $reasonLabel) {
@@ -218,13 +210,13 @@ print '</div>';
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAllowInvoiceValidationButton').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAllowInvoiceValidationButtonHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON" value="1"'.(auvorechnungsimport_validate_button_shown() ? ' checked' : '').'>';
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportAllowDraftTotalMismatch').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportAllowDraftTotalMismatchHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_ALLOW_DRAFT_TOTAL_MISMATCH" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_DRAFT_TOTAL_MISMATCH', 0) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_ALLOW_DRAFT_TOTAL_MISMATCH" value="1"'.(auvorechnungsimport_draft_total_mismatch_allowed() ? ' checked' : '').'>';
 print '</td></tr>';
-$einvoiceIncompleteMode = getDolGlobalString('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', 'reject_only');
+$einvoiceIncompleteMode = auvorechnungsimport_einvoice_incomplete_mode();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportEinvoiceIncompleteMode').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportEinvoiceIncompleteModeHelp').'</span></td><td>';
 print Form::selectarray('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', array('reject_only' => $langs->trans('AuvoRechnungsimportEinvoiceIncompleteModeRejectOnly'), 'allow_save' => $langs->trans('AuvoRechnungsimportEinvoiceIncompleteModeAllowSave')), $einvoiceIncompleteMode, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300');
 print '</td></tr>';
@@ -241,19 +233,17 @@ $deleteStatusOptions = array(
 	ImportedInvoice::STATUS_REJECTED => 'AuvoRechnungsimportStatusRejected',
 	ImportedInvoice::STATUS_ERROR => 'AuvoRechnungsimportStatusError',
 );
-$blockedDeleteStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
+$blockedDeleteStatuses = auvorechnungsimport_delete_blocked_statuses();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportDeleteBlockedStatuses').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportDeleteBlockedStatusesHelp').'</span></td><td>';
 print Form::multiselectarray('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', $deleteStatusOptions, array_map('strval', $blockedDeleteStatuses), 0, 0, 'minwidth300', 1, 400);
 print '</td></tr>';
 
-$hashIgnoredStatuses = auvorechnungsimport_parse_status_list(getDolGlobalString('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', ImportedInvoice::STATUS_REJECTED.','.ImportedInvoice::STATUS_ERROR), array_keys($deleteStatusOptions));
+$hashIgnoredStatuses = auvorechnungsimport_hashcheck_ignored_statuses();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportHashCheckIgnoreStatuses').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportHashCheckIgnoreStatusesHelp').'</span></td><td>';
 print Form::multiselectarray('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', $deleteStatusOptions, array_map('strval', $hashIgnoredStatuses), 0, 0, 'minwidth300', 1, 400);
 print '</td></tr>';
 
-$ownCompanyAliases = getDolGlobalString('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES');
-$ownCompanyAliases = str_replace(array('\\r\\n', '\\n', '\\r', "\r\n", "\r", "\n"), ';', $ownCompanyAliases);
-$ownCompanyAliases = array_values(array_unique(array_filter(array_map('trim', preg_split('/[;\r\n]+/u', $ownCompanyAliases)))));
+$ownCompanyAliases = auvorechnungsimport_own_company_aliases();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportOwnCompanyAliases').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportOwnCompanyAliasesHelp').'</span></td><td>';
 print '<select id="AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES" name="AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES[]" class="flat minwidth400 centpercent" multiple data-placeholder="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportAddAlias')).'">';
 foreach ($ownCompanyAliases as $alias) print '<option value="'.dol_escape_htmltag($alias).'" selected>'.dol_escape_htmltag($alias).'</option>';
@@ -262,18 +252,18 @@ print '<div class="auvorechnungsimport-admin-alias-entry"><input type="text" id=
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportSpamHeader').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportSpamHeaderHelp').'</span></td><td>';
-print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_HEADER" class="minwidth200" value="'.dol_escape_htmltag(getDolGlobalString('AUVORECHNUNGSIMPORT_SPAM_HEADER')).'" placeholder="X-MS-Spam-Detected"> ';
-print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_VALUE" class="minwidth150" value="'.dol_escape_htmltag(getDolGlobalString('AUVORECHNUNGSIMPORT_SPAM_VALUE')).'" placeholder="true">';
+print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_HEADER" class="minwidth200" value="'.dol_escape_htmltag(auvorechnungsimport_spam_header()).'" placeholder="X-MS-Spam-Detected"> ';
+print '<input type="text" name="AUVORECHNUNGSIMPORT_SPAM_VALUE" class="minwidth150" value="'.dol_escape_htmltag(auvorechnungsimport_spam_value()).'" placeholder="true">';
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportReminderEmail').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderEmailHelp').'</span></td><td>';
-print '<input type="text" name="AUVORECHNUNGSIMPORT_REMINDER_EMAIL" class="minwidth300" value="'.dol_escape_htmltag(getDolGlobalString('AUVORECHNUNGSIMPORT_REMINDER_EMAIL')).'">';
+print '<input type="text" name="AUVORECHNUNGSIMPORT_REMINDER_EMAIL" class="minwidth300" value="'.dol_escape_htmltag(auvorechnungsimport_reminder_email()).'">';
 print '</td></tr>';
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportReminderPeriod').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReminderPeriodHelp').'</span></td><td>';
-print '<input type="number" min="1" max="365" name="AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS" class="width50" value="'.max(1, getDolGlobalInt('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 2)).'">';
+print '<input type="number" min="1" max="365" name="AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS" class="width50" value="'.auvorechnungsimport_reminder_period_days().'">';
 print '</td></tr>';
 
-$newProductTypeSetting = auvorechnungsimport_new_product_type_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'auto'));
+$newProductTypeSetting = auvorechnungsimport_new_product_type_setting();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductType').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductTypeHelp').'</span></td><td>';
 print '<select name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE" class="flat minwidth200">';
 foreach (array('auto' => 'AuvoRechnungsimportNewProductTypeAuto', 'product' => 'Product', 'service' => 'Service') as $typeValue => $typeLabel) {
@@ -283,10 +273,10 @@ print '</select>';
 print '</td></tr>';
 
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductRefRequired').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductRefRequiredHelp').'</span></td><td>';
-print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED" value="1"'.(getDolGlobalInt('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 0) ? ' checked' : '').'>';
+print '<input type="checkbox" name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED" value="1"'.(auvorechnungsimport_new_product_ref_required_setting() ? ' checked' : '').'>';
 print '</td></tr>';
 
-$buyAccountSetting = auvorechnungsimport_buy_account_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'hide'));
+$buyAccountSetting = auvorechnungsimport_buy_account_setting();
 print '<tr class="oddeven"><td>'.$langs->trans('AuvoRechnungsimportNewProductBuyAccount').'<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportNewProductBuyAccountHelp').'</span></td><td>';
 print '<select name="AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT" class="flat minwidth200">';
 foreach (array('hide' => 'AuvoRechnungsimportNewProductBuyAccountHide', 'show' => 'AuvoRechnungsimportNewProductBuyAccountShow', 'required' => 'AuvoRechnungsimportNewProductBuyAccountRequired') as $buyAccountValue => $buyAccountLabel) {

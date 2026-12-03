@@ -699,6 +699,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
+### 1.0.2 (in Arbeit)
+
+- Intern: Der Code liest alle Einstellungen `AUVORECHNUNGSIMPORT_*` über eine Datei (`core/lib/auvorechnungsimport_settings.php`). Die Standardwerte stehen nur noch dort, die Status- und Namenslisten werden dort bereinigt. Ein Test vergleicht die Standardwerte mit dem Modul-Deskriptor und schlägt fehl, wenn eine Einstellung des Deskriptors dort fehlt. Das Verhalten ändert sich nicht (#17).
+
 ### 1.0.1 (in Arbeit)
 
 - Neu: Das Objekt eines Imports hat die Eigenschaft `date` (Zeitpunkt des Eingangs, wie `date_creation`; nicht gespeichert, nicht das Rechnungsdatum), gesetzt vor dem Trigger `IMPORTEDINVOICE_CREATE` und nach dem Laden. So können andere Module, die auf die Trigger hören (zum Beispiel für ein Protokoll), den Eingangszeitpunkt lesen.
