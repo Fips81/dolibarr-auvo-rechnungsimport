@@ -416,7 +416,9 @@ $arrayfields = array(
 );
 $arrayfields = dol_sort_array($arrayfields, 'position');
 include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage); // also applies the user's choice to $arrayfields
+// Filter buttons and column menu sit left or right, as set in Dolibarr (MAIN_CHECKBOX_LEFT_COLUMN).
+$selectorLeft = !empty($conf->main_checkbox_left_column);
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $selectorLeft); // also applies the user's choice to $arrayfields
 $shown = function ($key) use (&$arrayfields) {
 	return !empty($arrayfields[$key]['checked']);
 };
@@ -434,7 +436,9 @@ print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sort
 print '<div class="div-table-responsive"><table class="noborder centpercent liste">';
 
 // Search row
+$filterButtonsCell = '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons($selectorLeft ? 'left' : '').'</td>';
 print '<tr class="liste_titre">';
+if ($selectorLeft) print $filterButtonsCell;
 if ($shown('t.rowid')) print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_id" value="'.($searchId ?: '').'"></td>';
 if ($shown('t.ref')) print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'"></td>';
 if ($shown('t.original_filename')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
@@ -469,17 +473,19 @@ foreach (array('t.reminder_count', 't.last_reminder') as $key) if ($shown($key))
 if ($shown('t.status')) {
 	print '<td class="liste_titre">'.Form::multiselectarray('filter_status', $statusOptions, array_map('strval', $filterStatuses), 0, 0, 'maxwidth150', 0, 0).'</td>';
 }
-print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
+if (!$selectorLeft) print $filterButtonsCell;
 print '</tr>';
 
 // Title row
+$selectorTitleCell = getTitleFieldOfList($selectedfields, 0, $_SERVER['PHP_SELF'], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 print '<tr class="liste_titre">';
+if ($selectorLeft) print $selectorTitleCell;
 foreach ($arrayfields as $key => $field) {
 	if (empty($field['checked'])) continue;
 	$cssClass = in_array($key, array('amount_ttc', 't.status'), true) ? 'right ' : (in_array($key, array('lines', 't.reminder_count'), true) ? 'center ' : '');
 	print_liste_field_titre($field['label'], $_SERVER['PHP_SELF'], isset($sortExpressions[$key]) ? $key : '', '', $param, '', $sortfield, $sortorder, $cssClass);
 }
-print getTitleFieldOfList($selectedfields, 0, $_SERVER['PHP_SELF'], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
+if (!$selectorLeft) print $selectorTitleCell;
 print '</tr>';
 
 // A supplier for the list from its columns in a query row (no fetch per row).
@@ -554,6 +560,7 @@ $listUser = function ($userId) use ($db, &$listUserCache) {
 if ($records) {
 	foreach ($records as $rec) {
 		print '<tr class="oddeven">';
+		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
 		if ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
@@ -601,7 +608,8 @@ if ($records) {
 		if ($shown('t.reminder_count')) print '<td class="center">'.((int) $rec->reminder_count ?: '').'</td>';
 		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($rec->last_reminder, 'dayhour').'</td>';
 		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
-		print '<td></td></tr>';
+		if (!$selectorLeft) print '<td></td>';
+		print '</tr>';
 	}
 } else {
 	print '<tr><td colspan="'.$nbColumns.'" class="opacitymedium">'.$langs->trans('NoRecordFound').'</td></tr>';
