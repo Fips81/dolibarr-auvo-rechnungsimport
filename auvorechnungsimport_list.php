@@ -345,19 +345,30 @@ $statusOptions = array(
 	(string) ImportedInvoice::STATUS_ERROR => $langs->trans('AuvoRechnungsimportStatusError'),
 );
 $sourceLabels = array('manual' => 'AuvoRechnungsimportSourceManual', 'emailcollector' => 'AuvoRechnungsimportSourceEmail', 'upload' => 'AuvoRechnungsimportSourceUpload', 'unknown' => 'AuvoRechnungsimportSourceUnknown');
-$sortLabels = array(
-	't.ref' => $langs->trans('Ref'),
-	't.original_filename' => $langs->trans('AuvoRechnungsimportOriginalFilename'),
-	't.date_creation' => $langs->trans('DateCreation'),
-	't.extraction_method' => $langs->trans('AuvoRechnungsimportExtractionMethod'),
-	't.source' => $langs->trans('AuvoRechnungsimportSource'),
-	's.nom' => $langs->trans('ThirdParty'),
-	'invoice_ref' => $langs->trans('RefSupplier'),
-	'amount_ttc' => $langs->trans('AmountTTC'),
-	't.status' => $langs->trans('Status'),
+// Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
+$contextpage = 'auvorechnungsimportlist';
+$arrayfields = array(
+	't.ref' => array('label' => 'Ref', 'checked' => 1, 'position' => 10),
+	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 1, 'position' => 20),
+	't.date_creation' => array('label' => 'DateCreation', 'checked' => 1, 'position' => 30),
+	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 1, 'position' => 40),
+	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 1, 'position' => 50),
+	's.nom' => array('label' => 'Supplier', 'checked' => 1, 'position' => 60),
+	'invoice_ref' => array('label' => 'RefSupplier', 'checked' => 1, 'position' => 70),
+	'amount_ttc' => array('label' => 'AmountTTC', 'checked' => 1, 'position' => 80),
+	'lines' => array('label' => 'AuvoRechnungsimportLinesCol', 'checked' => 1, 'position' => 90),
+	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 100),
 );
+include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage); // also applies the user's choice to $arrayfields
+$shown = function ($key) use (&$arrayfields) {
+	return !empty($arrayfields[$key]['checked']);
+};
+$nbColumns = 1;
+foreach ($arrayfields as $field) if (!empty($field['checked'])) $nbColumns++;
 
 print '<form method="GET" action="'.dol_escape_htmltag($_SERVER['PHP_SELF']).'" id="searchFormList">';
+print '<input type="hidden" name="formfilteraction" id="formfilteraction" value="list">';
 print '<input type="hidden" name="mode" value="'.dol_escape_htmltag($mode).'">';
 print '<input type="hidden" name="search_status" value="'.dol_escape_htmltag($searchStatus).'">';
 print '<input type="hidden" name="sortfield" value="'.dol_escape_htmltag($sortfield).'">';
@@ -365,34 +376,41 @@ print '<input type="hidden" name="sortorder" value="'.dol_escape_htmltag($sortor
 print '<input type="hidden" name="page" value="0">';
 print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, '', '', $limit);
 print '<div class="div-table-responsive"><table class="noborder centpercent liste">';
+
+// Search row
 print '<tr class="liste_titre">';
-print '<td class="liste_titre"><span class="inline-block">'.$form->showFilterButtons().'</span> <input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'" placeholder="'.dol_escape_htmltag($langs->trans('Ref')).'"></td>';
-print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
-print '<td class="liste_titre"><input class="flat maxwidth100" type="date" name="search_date_from" value="'.dol_escape_htmltag($searchDateFrom).'"><br><input class="flat maxwidth100" type="date" name="search_date_to" value="'.dol_escape_htmltag($searchDateTo).'"></td>';
-print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_method" value="'.dol_escape_htmltag($searchMethod).'"></td>';
-print '<td class="liste_titre"><select class="flat maxwidth100" name="search_source">';
-print '<option value="">&nbsp;</option>';
-foreach (array('manual' => 'AuvoRechnungsimportSourceManual', 'emailcollector' => 'AuvoRechnungsimportSourceEmail', 'upload' => 'AuvoRechnungsimportSourceUpload', 'unknown' => 'AuvoRechnungsimportSourceUnknown') as $sourceCode => $sourceLabel) {
-	print '<option value="'.$sourceCode.'"'.($searchSource === $sourceCode ? ' selected' : '').'>'.$langs->trans($sourceLabel).'</option>';
-}
-print '</select></td>';
-print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_supplier" value="'.dol_escape_htmltag($searchSupplier).'"></td>';
-print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_invoice_ref" value="'.dol_escape_htmltag($searchInvoiceRef).'"></td>';
-print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
-print '<td class="liste_titre"></td>';
-print '<td class="liste_titre"><select class="flat maxwidth150" name="filter_status">';
-foreach ($statusOptions as $value => $label) print '<option value="'.dol_escape_htmltag($value).'"'.((string) $filterStatus === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
-print '</select></td>';
-print '</tr><tr class="liste_titre">';
-foreach (array('t.ref' => 't.ref', 't.original_filename' => 't.original_filename', 't.date_creation' => 't.date_creation', 't.extraction_method' => 't.extraction_method', 't.source' => 't.source', 's.nom' => 's.nom', 'invoice_ref' => 'invoice_ref', 'amount_ttc' => 'amount_ttc') as $labelKey => $field) {
-	if (!isset($sortExpressions[$field])) {
-		print '<th'.($labelKey === 'amount_ttc' ? ' class="right"' : '').'>'.$sortLabels[$labelKey].'</th>';
-		continue;
+if ($shown('t.ref')) print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'"></td>';
+if ($shown('t.original_filename')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
+if ($shown('t.date_creation')) print '<td class="liste_titre"><input class="flat maxwidth100" type="date" name="search_date_from" value="'.dol_escape_htmltag($searchDateFrom).'"><br><input class="flat maxwidth100" type="date" name="search_date_to" value="'.dol_escape_htmltag($searchDateTo).'"></td>';
+if ($shown('t.extraction_method')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_method" value="'.dol_escape_htmltag($searchMethod).'"></td>';
+if ($shown('t.source')) {
+	print '<td class="liste_titre"><select class="flat maxwidth100" name="search_source">';
+	print '<option value="">&nbsp;</option>';
+	foreach ($sourceLabels as $sourceCode => $sourceLabel) {
+		print '<option value="'.$sourceCode.'"'.($searchSource === $sourceCode ? ' selected' : '').'>'.$langs->trans($sourceLabel).'</option>';
 	}
-	print_liste_field_titre($sortLabels[$labelKey], $_SERVER['PHP_SELF'], $field, '', $param, '', $sortfield, $sortorder);
+	print '</select></td>';
 }
-print '<th class="center">'.$langs->trans('AuvoRechnungsimportLinesCol').'</th>';
-print_liste_field_titre($sortLabels['t.status'], $_SERVER['PHP_SELF'], 't.status', '', $param, '', $sortfield, $sortorder);
+if ($shown('s.nom')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_supplier" value="'.dol_escape_htmltag($searchSupplier).'"></td>';
+if ($shown('invoice_ref')) print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_invoice_ref" value="'.dol_escape_htmltag($searchInvoiceRef).'"></td>';
+if ($shown('amount_ttc')) print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
+if ($shown('lines')) print '<td class="liste_titre"></td>';
+if ($shown('t.status')) {
+	print '<td class="liste_titre"><select class="flat maxwidth150" name="filter_status">';
+	foreach ($statusOptions as $value => $label) print '<option value="'.dol_escape_htmltag($value).'"'.((string) $filterStatus === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+	print '</select></td>';
+}
+print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
+print '</tr>';
+
+// Title row
+print '<tr class="liste_titre">';
+foreach ($arrayfields as $key => $field) {
+	if (empty($field['checked'])) continue;
+	$cssClass = ($key === 'amount_ttc' || $key === 't.status') ? 'right ' : ($key === 'lines' ? 'center ' : '');
+	print_liste_field_titre($field['label'], $_SERVER['PHP_SELF'], isset($sortExpressions[$key]) ? $key : '', '', $param, '', $sortfield, $sortorder, $cssClass);
+}
+print getTitleFieldOfList($selectedfields, 0, $_SERVER['PHP_SELF'], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 print '</tr>';
 
 // The supplier comes with the query (one join instead of loading each supplier on its own).
@@ -426,30 +444,36 @@ if ($resql) {
 if ($records) {
 	foreach ($records as $rec) {
 		print '<tr class="oddeven">';
-		print '<td>'.$rec->getNomUrl(1).'</td>';
-		print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
-		print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
-		print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';
-		print '<td>'.(isset($sourceLabels[$rec->source]) ? $langs->trans($sourceLabels[$rec->source]) : dol_escape_htmltag($rec->source)).'</td>';
-		print '<td>';
 		$data = $rec->getExtractedData();
-		// Assigned supplier with link; else the name recognized on the invoice as plain text, so the issuer is visible.
-		$recognizedSupplier = trim((string) ($data['supplier_name'] ?? ''));
-		if (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
-		elseif ($recognizedSupplier !== '') print '<span title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportSupplierRecognizedOnly')).'">'.dol_escape_htmltag($recognizedSupplier).'</span>';
-		else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
-		print '</td>';
-		print '<td>'.dol_escape_htmltag($data['invoice_ref'] ?? '').'</td>';
-		print '<td class="right nowraponall">'.(isset($data['amount_ttc']) && $data['amount_ttc'] !== null ? price($data['amount_ttc']) : '').'</td>';
-		print '<td class="center">';
-		if (!empty($data['lines'])) {
-			print count($data['lines']);
-			if (($data['lines_check'] ?? '') === 'mismatch') print ' '.img_warning($langs->trans('AuvoRechnungsimportLinesSumMismatchShort'));
+		if ($shown('t.ref')) print '<td>'.$rec->getNomUrl(1).'</td>';
+		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
+		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
+		if ($shown('t.extraction_method')) print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';
+		if ($shown('t.source')) print '<td>'.(isset($sourceLabels[$rec->source]) ? $langs->trans($sourceLabels[$rec->source]) : dol_escape_htmltag($rec->source)).'</td>';
+		if ($shown('s.nom')) {
+			print '<td>';
+			// Assigned supplier with link; else the name recognized on the invoice as plain text, so the issuer is visible.
+			$recognizedSupplier = trim((string) ($data['supplier_name'] ?? ''));
+			if (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
+			elseif ($recognizedSupplier !== '') print '<span title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportSupplierRecognizedOnly')).'">'.dol_escape_htmltag($recognizedSupplier).'</span>';
+			else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
+			print '</td>';
 		}
-		print '</td><td class="right">'.$rec->getLibStatut(1).'</td></tr>';
+		if ($shown('invoice_ref')) print '<td>'.dol_escape_htmltag($data['invoice_ref'] ?? '').'</td>';
+		if ($shown('amount_ttc')) print '<td class="right nowraponall">'.(isset($data['amount_ttc']) && $data['amount_ttc'] !== null ? price($data['amount_ttc']) : '').'</td>';
+		if ($shown('lines')) {
+			print '<td class="center">';
+			if (!empty($data['lines'])) {
+				print count($data['lines']);
+				if (($data['lines_check'] ?? '') === 'mismatch') print ' '.img_warning($langs->trans('AuvoRechnungsimportLinesSumMismatchShort'));
+			}
+			print '</td>';
+		}
+		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
+		print '<td></td></tr>';
 	}
 } else {
-	print '<tr><td colspan="10" class="opacitymedium">'.$langs->trans('NoRecordFound').'</td></tr>';
+	print '<tr><td colspan="'.$nbColumns.'" class="opacitymedium">'.$langs->trans('NoRecordFound').'</td></tr>';
 }
 print '</table></div></form>';
 
