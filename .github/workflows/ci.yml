@@ -47,6 +47,9 @@ jobs:
       - name: German tax ID rule tests
         run: php tests/tax-id-check-tests.php
 
+      - name: Expense forward tests (#29)
+        run: php tests/expense-forward-tests.php
+
       - name: Settings tests (defaults, choices, status lists)
         run: php tests/settings-tests.php
 

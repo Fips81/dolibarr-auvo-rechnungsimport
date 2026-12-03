@@ -23,6 +23,7 @@ require_once dirname(__DIR__, 2).'/class/service/fieldcomparison.service.php';
 require_once dirname(__DIR__, 2).'/class/service/fieldlimits.service.php';
 require_once dirname(__DIR__, 2).'/class/service/supplierorder.service.php';
 require_once dirname(__DIR__, 2).'/class/service/fileduplicate.service.php';
+require_once dirname(__DIR__, 2).'/class/service/expenseforward.service.php';
 require_once __DIR__.'/auvorechnungsimport_structured.php';
 require_once __DIR__.'/auvorechnungsimport.lib.php';
 require_once __DIR__.'/auvorechnungsimport_suppliercode.php';
