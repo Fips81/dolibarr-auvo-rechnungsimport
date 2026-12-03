@@ -144,6 +144,12 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->rights[$r][4] = 'api';
 		$this->rights[$r][5] = 'own';
 		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1);
+		$this->rights[$r][1] = 'Eigene Spesenbelege sehen und hochladen (Meine Belege)';
+		// Own group, so this right does not grant reading the invoice imports (#29).
+		$this->rights[$r][4] = 'expense';
+		$this->rights[$r][5] = 'own';
+		$r++;
 
 		$this->menu = array();
 		$this->menu[] = array(
