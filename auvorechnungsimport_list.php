@@ -457,8 +457,13 @@ if ($shown('due_date')) print '<td class="liste_titre center"><div class="nowrap
 if ($shown('amount_ttc')) print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
 if ($shown('lines')) print '<td class="liste_titre"></td>';
 if ($shown('f.ref')) print '<td class="liste_titre"></td>';
-foreach (array('t.fk_user_creat' => array('search_user_creat', $searchUserCreat), 't.fk_user_modif' => array('search_user_modif', $searchUserModif)) as $key => $userFilter) {
-	if ($shown($key)) print '<td class="liste_titre">'.$form->select_dolusers($userFilter[1] ?: '', $userFilter[0], 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'maxwidth150').'</td>';
+foreach (array('t.fk_user_creat' => array('search_user_creat', $searchUserCreat, 'fk_user_creat'), 't.fk_user_modif' => array('search_user_modif', $searchUserModif, 'fk_user_modif')) as $key => $userFilter) {
+	if (!$shown($key)) continue;
+	// Only users who created or changed an import (array(0) when none: an empty list would mean all users).
+	$userIds = array();
+	$resql = $db->query("SELECT DISTINCT ".$userFilter[2]." as uid FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE entity IN (".getEntity('importedinvoice').") AND ".$userFilter[2]." > 0");
+	while ($resql && ($obj = $db->fetch_object($resql))) $userIds[] = (int) $obj->uid;
+	print '<td class="liste_titre">'.$form->select_dolusers($userFilter[1] ?: '', $userFilter[0], 1, null, 0, $userIds ?: array(0), '', '0', 0, 0, '', 0, '', 'maxwidth150').'</td>';
 }
 foreach (array('t.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
 if ($shown('t.status')) {
