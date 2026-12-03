@@ -113,5 +113,8 @@ check(auvorechnungsimport_import_doc_type($db, 99) === 'invoice', 'missing row i
 $update = (string) file_get_contents(__DIR__.'/../sql/update_003.sql');
 check(strpos($update, "ADD COLUMN doc_type varchar(16) DEFAULT 'invoice' NOT NULL") !== false, 'update adds doc_type with default invoice');
 check(strpos($update, 'ADD COLUMN fk_user_expense integer NULL') !== false, 'update adds fk_user_expense');
+check(auvorechnungsimport_own_expense_condition(true, 7, 't.') === "(t.doc_type = 'expense' AND t.fk_user_expense = 7)", 'my receipts: expense receipts of this employee only');
+check(auvorechnungsimport_own_expense_condition(false, 7) === '1 = 0', 'my receipts: nothing while the column is missing');
+check(auvorechnungsimport_own_expense_condition(true, 0) === '1 = 0', 'my receipts: nothing without a user');
 
 echo "OK: ".$checks." document type checks passed.\n";

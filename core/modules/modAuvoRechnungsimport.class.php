@@ -163,7 +163,8 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'langs' => 'auvorechnungsimport@auvorechnungsimport',
 			'position' => 1100,
 			'enabled' => "isModEnabled('auvorechnungsimport')",
-			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read")',
+			// Invoice import readers, and employees for "My receipts" (#29).
+			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read") || (getDolGlobalInt("AUVORECHNUNGSIMPORT_EXPENSE_ENABLED") && $user->hasRight("auvorechnungsimport", "expense", "own"))',
 			'target' => '',
 			'user' => 2,
 		);
@@ -200,6 +201,22 @@ class modAuvoRechnungsimport extends DolibarrModules
 				'user' => 2,
 			);
 		}
+		// "My receipts" (#29): own entry, also for employees without access to the invoice import.
+		$this->menu[] = array(
+			'fk_menu' => 'fk_mainmenu=auvorechnungsimport',
+			'type' => 'left',
+			'titre' => 'AuvoRechnungsimportMenuMyReceipts',
+			'prefix' => img_picto('', 'fa-receipt', 'class="pictofixedwidth valignmiddle"'),
+			'mainmenu' => 'auvorechnungsimport',
+			'leftmenu' => 'auvorechnungsimport_myreceipts',
+			'url' => $list.'?mode=expense',
+			'langs' => 'auvorechnungsimport@auvorechnungsimport',
+			'position' => 1120,
+			'enabled' => "isModEnabled('auvorechnungsimport') && getDolGlobalInt('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED')",
+			'perms' => '$user->hasRight("auvorechnungsimport", "expense", "own")',
+			'target' => '',
+			'user' => 2,
+		);
 		$this->menu[] = array(
 			'fk_menu' => 'fk_mainmenu=auvorechnungsimport,fk_leftmenu=auvorechnungsimport',
 			'type' => 'left',

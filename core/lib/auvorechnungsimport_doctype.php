@@ -72,6 +72,34 @@ function auvorechnungsimport_invoice_doc_type_sql($db, $alias = '')
 }
 
 /**
+ * SQL condition (without leading AND) for the expense receipts of one employee ("My receipts"). Matches nothing while
+ * the column does not exist yet.
+ *
+ * @param DoliDB $db
+ * @param int    $userId Employee (Dolibarr user)
+ * @param string $alias  Table alias with dot, e.g. "t.", or empty
+ * @return string
+ */
+function auvorechnungsimport_own_expense_sql($db, $userId, $alias = '')
+{
+	return auvorechnungsimport_own_expense_condition(auvorechnungsimport_has_doc_type_column($db), $userId, $alias);
+}
+
+/**
+ * The condition of auvorechnungsimport_own_expense_sql() without the database (testable).
+ *
+ * @param bool   $hasColumn Whether the doc_type column exists
+ * @param int    $userId    Employee
+ * @param string $alias     Table alias with dot, or empty
+ * @return string
+ */
+function auvorechnungsimport_own_expense_condition($hasColumn, $userId, $alias = '')
+{
+	if (!$hasColumn || (int) $userId <= 0) return '1 = 0';
+	return '('.$alias."doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND ".$alias.'fk_user_expense = '.((int) $userId).')';
+}
+
+/**
  * Document type of a stored import: invoice or expense (invoice when the column does not exist yet).
  *
  * @param DoliDB $db

@@ -39,9 +39,14 @@ if (!($db instanceof DoliDB)) {
 if (!isModEnabled('auvorechnungsimport')) {
 	accessforbidden('Module not enabled');
 }
+// "My receipts" (#29): an employee's own expense receipts, with the setting on and the right for own receipts.
+$expenseMode = GETPOST('mode', 'aZ09') === 'expense';
+$canOwnExpenses = auvorechnungsimport_expense_enabled() && $user->hasRight('auvorechnungsimport', 'expense', 'own');
 if (!$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
-	accessforbidden();
+	if (!$canOwnExpenses) accessforbidden();
+	$expenseMode = true; // employees without access to the invoice import only see their receipts
 }
+if ($expenseMode && !$canOwnExpenses) accessforbidden();
 
 $action = GETPOST('action', 'aZ09');
 // Uploads and queue starts change import state, so reject link-triggered GET requests.
@@ -155,7 +160,7 @@ if ($action == 'startqueue' && $user->hasRight('auvorechnungsimport', 'imports',
 }
 
 // Views of the left menu: all, upload, or one status group.
-$mode = GETPOST('mode', 'aZ09');
+$mode = $expenseMode ? 'expense' : GETPOST('mode', 'aZ09');
 $searchStatus = GETPOST('search_status', 'intcomma');
 $views = array(
 	ImportedInvoice::STATUS_NEEDS_REVIEW.','.ImportedInvoice::STATUS_MATCHED => 'AuvoRechnungsimportFilterToReview',
@@ -185,7 +190,9 @@ $countOf = function ($statusList) use ($counts) {
 	return $n;
 };
 
-if ($mode === 'upload') {
+if ($expenseMode) {
+	$title = $langs->trans('AuvoRechnungsimportMenuMyReceipts');
+} elseif ($mode === 'upload') {
 	$title = $langs->trans('AuvoRechnungsimportMenuUpload');
 } elseif ($searchStatus !== '') {
 	$title = $langs->trans($views[$searchStatus]).' ('.$countOf($searchStatus).')';
@@ -198,7 +205,7 @@ llxHeader('', $title);
 print load_fiche_titre($title, '', 'fa-file-invoice');
 
 // Upload form on the upload view and the overview - not in the status lists
-if (($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+if (!$expenseMode && ($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
 	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data" class="marginbottomonly">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="upload">';
@@ -215,7 +222,7 @@ if (($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnun
 
 // Queue state: refresh the list by itself while invoices are being analysed.
 $pending = ($counts[ImportedInvoice::STATUS_QUEUED] ?? 0) + ($counts[ImportedInvoice::STATUS_PROCESSING] ?? 0);
-if ($pending > 0) {
+if ($pending > 0 && !$expenseMode) {
 	$running = auvorechnungsimport_queue_is_running();
 	$cronActive = !$running && auvorechnungsimport_queue_cron_active($db);
 	print '<div class="'.($running || $cronActive ? 'info' : 'warning').'">';
@@ -233,11 +240,11 @@ if ($pending > 0) {
 }
 
 $toReview = $countOf(ImportedInvoice::STATUS_NEEDS_REVIEW.','.ImportedInvoice::STATUS_MATCHED);
-if ($toReview > 0) {
+if ($toReview > 0 && !$expenseMode) {
 	print '<div class="marginbottomonly"><a class="button" href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.auvorechnungsimport_next_to_review($db, 0).'">'.$langs->trans('AuvoRechnungsimportReviewNextBtn', $toReview).'</a></div>';
 }
 $spamToReview = $counts[ImportedInvoice::STATUS_SPAM_REVIEW] ?? 0;
-if ($spamToReview > 0) {
+if ($spamToReview > 0 && !$expenseMode) {
 	print '<div class="marginbottomonly"><a class="button buttonDelete" href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.auvorechnungsimport_next_to_review($db, 0, true).'">'.$langs->trans('AuvoRechnungsimportReviewSpamBtn', $spamToReview).'</a></div>';
 }
 
@@ -278,7 +285,7 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 }
 
 // Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
-$contextpage = 'auvorechnungsimportlist';
+$contextpage = $expenseMode ? 'auvorechnungsimportexpenselist' : 'auvorechnungsimportlist';
 $arrayfields = array(
 	't.rowid' => array('label' => 'ID', 'checked' => 1, 'position' => 5),
 	't.ref' => array('label' => 'Ref', 'checked' => 0, 'position' => 10),
@@ -301,6 +308,14 @@ $arrayfields = array(
 	't.last_reminder' => array('label' => 'AuvoRechnungsimportLastReminderCol', 'checked' => 0, 'position' => 125),
 	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 200),
 );
+if ($expenseMode) {
+	// An employee sees issuer, date, amount and status; invoice-import details stay hidden by default.
+	foreach ($arrayfields as $key => $field) {
+		$arrayfields[$key]['checked'] = in_array($key, array('t.rowid', 't.tms', 's.nom', 'invoice_date', 'amount_ttc', 't.original_filename', 't.status'), true) ? 1 : 0;
+	}
+	unset($arrayfields['f.ref'], $arrayfields['t.reminder_count'], $arrayfields['t.last_reminder'], $arrayfields['t.supplier_match_confidence']);
+	$arrayfields['s.nom']['label'] = 'AuvoRechnungsimportIssuer';
+}
 $arrayfields = dol_sort_array($arrayfields, 'position');
 // Saving the column choice changes a user setting: only from the list form (POST, token checked by Dolibarr).
 if ($_SERVER['REQUEST_METHOD'] === 'POST') include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
@@ -384,7 +399,8 @@ if ($recognizedSupplierSql !== '') $sortExpressions['s.nom'] = 'COALESCE(s.nom, 
 if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change first (DESC by default)
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
-if (auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
+if ($expenseMode) $where[] = auvorechnungsimport_own_expense_sql($db, (int) $user->id, 't.');
+elseif (auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
@@ -610,7 +626,8 @@ if ($records) {
 		print '<tr class="oddeven">';
 		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
-		if ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
+		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</td>';
+		elseif ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
 		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
 		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
@@ -621,7 +638,8 @@ if ($records) {
 			print '<td>';
 			// Assigned supplier with link; else the name recognized on the invoice as plain text, so the issuer is visible.
 			$recognizedSupplier = trim((string) ($data['supplier_name'] ?? ''));
-			if (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
+			if (isset($listSuppliers[$rec->id]) && $expenseMode) print dol_escape_htmltag($listSuppliers[$rec->id]->name);
+			elseif (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
 			elseif ($recognizedSupplier !== '') print '<span title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportSupplierRecognizedOnly')).'">'.dol_escape_htmltag($recognizedSupplier).'</span>';
 			else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
 			print '</td>';
