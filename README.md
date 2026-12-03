@@ -699,6 +699,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
+### 1.0.2 (in Arbeit)
+
+- Intern: Importe haben einen Dokumenttyp (Rechnung oder Spesenbeleg), Vorbereitung für Spesenbelege (#29). Sichtbar ändert sich nichts; die Listen, die Prüfseite, die Erinnerungen und die REST-API sehen nur Rechnungen. Nach dem Update das Modul einmal deaktivieren und wieder aktivieren, damit die neuen Spalten angelegt werden.
+
 ### 1.0.1 — Kundennummer beim Lieferanten, Notiz zu weggelassenen Positionen, Korrekturen (Dezember 2026)
 
 - Neu: Das Objekt eines Imports hat die Eigenschaft `date` (Zeitpunkt des Eingangs, wie `date_creation`; nicht gespeichert, nicht das Rechnungsdatum), gesetzt vor dem Trigger `IMPORTEDINVOICE_CREATE` und nach dem Laden. So können andere Module, die auf die Trigger hören (zum Beispiel für ein Protokoll), den Eingangszeitpunkt lesen.
