@@ -244,6 +244,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$result = $this->_init(array(), $options);
 		$this->migrateRightsFromInvoiceImport();
 		if ($result > 0) $this->createCustomerNoExtraField();
+		if ($result > 0) $this->createExpenseReportExtraFields();
 		return $result;
 	}
 
@@ -268,6 +269,35 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'auvorechnungsimport@auvorechnungsimport', 'isModEnabled("auvorechnungsimport")'
 		);
 		if ($result <= 0) dol_syslog('AuVo Rechnungsimport: creating the customer number extrafield failed: '.$extrafields->error, LOG_WARNING);
+	}
+
+	/**
+	 * Expense report extrafields (#29): kind (business trip or reimbursement), title, business partner and project of a
+	 * report. Dolibarr has a project only per line; one report per trip has them on the header, and the module copies the
+	 * project into the lines it adds. Shown in Dolibarr's expense report list. Idempotent; kept when the module is disabled.
+	 *
+	 * @return void
+	 */
+	private function createExpenseReportExtraFields()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+		$extrafields = new ExtraFields($this->db);
+		$extrafields->fetch_name_optionals_label('expensereport');
+		$fields = array(
+			// name => (label, type, position, size, param)
+			'auvori_kind' => array('AuvoRechnungsimportEfReportKind', 'select', 100, '', array('options' => array('trip' => 'AuvoRechnungsimportReportKindTrip', 'reimbursement' => 'AuvoRechnungsimportReportKindReimbursement'))),
+			'auvori_title' => array('AuvoRechnungsimportEfReportTitle', 'varchar', 101, '255', ''),
+			'auvori_soc' => array('AuvoRechnungsimportEfReportSoc', 'link', 102, '', array('options' => array('Societe:societe/class/societe.class.php' => null))),
+			'auvori_project' => array('AuvoRechnungsimportEfReportProject', 'link', 103, '', array('options' => array('Project:projet/class/project.class.php:1' => null))),
+		);
+		foreach ($fields as $name => $field) {
+			if (!empty($extrafields->attributes['expensereport']['label'][$name])) continue;
+			// (attrname, label, type, pos, size, elementtype, unique, required, default, param, alwayseditable, perms, list,
+			// help, computed, entity, langfile, enabled)
+			$result = $extrafields->addExtraField($name, $field[0], $field[1], $field[2], $field[3], 'expensereport', 0, 0, '', $field[4], 1, '', '1', '', '', '',
+				'auvorechnungsimport@auvorechnungsimport', 'isModEnabled("auvorechnungsimport") && isModEnabled("expensereport")');
+			if ($result <= 0) dol_syslog('AuVo Rechnungsimport: creating the expense report extrafield '.$name.' failed: '.$extrafields->error, LOG_WARNING);
+		}
 	}
 
 	/**

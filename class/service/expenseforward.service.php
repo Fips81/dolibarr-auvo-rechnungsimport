@@ -147,7 +147,7 @@ class AuvoRechnungsimportExpenseForwardService
 	 * @param string          $guard Condition on the state that was read (constants and integers only)
 	 * @return string '' on success, else the translation key of the reason
 	 */
-	private static function guardedUpdate($db, $import, $user, $set, $guard)
+	public static function guardedUpdate($db, $import, $user, $set, $guard)
 	{
 		$sql = "UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice SET ".$set.", fk_user_modif = ".((int) $user->id);
 		$sql .= " WHERE rowid = ".((int) $import->id)." AND entity IN (".getEntity('importedinvoice').") AND ".$guard;

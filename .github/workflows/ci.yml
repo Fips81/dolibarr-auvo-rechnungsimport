@@ -53,6 +53,9 @@ jobs:
       - name: Expense receipt tests (#29)
         run: php tests/expense-receipt-tests.php
 
+      - name: Expense report tests (#29)
+        run: php tests/expense-report-tests.php
+
       - name: Settings tests (defaults, choices, status lists)
         run: php tests/settings-tests.php
 

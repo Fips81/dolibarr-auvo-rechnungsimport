@@ -7,7 +7,16 @@
 /** @var ImportedInvoice $object */
 /** @var AuvoRechnungsimportInvoiceStatusViewModel $statusView */
 /** @var User $user */
-if ($object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_fourn > 0) {
+/** @var DoliDB $db */
+/** @var int $receiptReportId */
+if ($object->status == ImportedInvoice::STATUS_IMPORTED && !empty($receiptReportId)) {
+	// A receipt taken into an expense report (#29).
+	require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+	$receiptReport = new ExpenseReport($db);
+	print '<div class="info">'.$langs->trans('AuvoRechnungsimportReportTaken').' ';
+	if ($receiptReport->fetch((int) $receiptReportId) > 0) print $receiptReport->getNomUrl(1).' '.$receiptReport->getLibStatut(5);
+	print '</div>';
+} elseif ($object->status == ImportedInvoice::STATUS_IMPORTED && $object->fk_facture_fourn > 0) {
 	$invoice = $statusView->invoice;
 	print '<div class="info">'.$langs->trans('AuvoRechnungsimportAlreadyImported').' ';
 	if ($invoice) print $invoice->getNomUrl(1);

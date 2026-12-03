@@ -12,7 +12,7 @@ require_once __DIR__.'/leftoutlines.service.php';
 require_once __DIR__.'/expenseforward.service.php';
 
 /**
- * What an employee fills in on their expense receipt (#29): date, purpose, hospitality with participants, project, and
+ * What an employee fills in on their expense receipt (#29): date, purpose, hospitality with participants, and
  * corrections of the recognized lines (the amount follows from them). Stored in the recognized data of the import; the
  * recognized date and lines are kept once ("expense_recognized"): the reviewer sees what the employee changed, and a
  * receipt given back to the invoice review goes back as recognized.
@@ -67,7 +67,7 @@ class AuvoRechnungsimportExpenseReceiptService
 	 * The recognized data with the employee's input applied. Pure, testable.
 	 *
 	 * @param array<string,mixed> $extracted Recognized data as stored
-	 * @param array<string,mixed> $input     date (YYYY-MM-DD or ''), purpose, hospitality (bool), participants, project_id (int)
+	 * @param array<string,mixed> $input     date (YYYY-MM-DD or ''), purpose, hospitality (bool), participants, report (report_id, kind, title, soc_id, project_id)
 	 * @param bool $keepFourByteChars        Whether the database keeps emojis (utf8mb4)
 	 * @return array{data:array<string,mixed>,error:string} error is a translation key, '' when fine
 	 */
@@ -87,7 +87,15 @@ class AuvoRechnungsimportExpenseReceiptService
 		$extracted['expense_purpose'] = $clean($input['purpose'] ?? '', self::PURPOSE_MAX_LENGTH);
 		$extracted['expense_hospitality'] = !empty($input['hospitality']);
 		$extracted['expense_participants'] = $extracted['expense_hospitality'] ? $clean($input['participants'] ?? '', self::PARTICIPANTS_MAX_LENGTH) : '';
-		$extracted['expense_project_id'] = max(0, (int) ($input['project_id'] ?? 0));
+		// The choice of expense report on top of the page, kept until the receipt is taken into it.
+		$report = is_array($input['report'] ?? null) ? $input['report'] : array();
+		$extracted['expense_report_choice'] = array(
+			'report_id' => max(0, (int) ($report['report_id'] ?? 0)),
+			'kind' => in_array($report['kind'] ?? '', array('trip', 'reimbursement'), true) ? $report['kind'] : '',
+			'title' => $clean($report['title'] ?? '', 255),
+			'soc_id' => max(0, (int) ($report['soc_id'] ?? 0)),
+			'project_id' => max(0, (int) ($report['project_id'] ?? 0)),
+		);
 		return array('data' => $extracted, 'error' => '');
 	}
 
@@ -149,7 +157,7 @@ class AuvoRechnungsimportExpenseReceiptService
 		foreach (array('invoice_date', 'lines') as $key) {
 			if (array_key_exists($key, $recognized)) $extracted[$key] = $recognized[$key];
 		}
-		foreach (array('expense_recognized', 'expense_purpose', 'expense_hospitality', 'expense_participants', 'expense_project_id') as $key) unset($extracted[$key]);
+		foreach (array('expense_recognized', 'expense_purpose', 'expense_hospitality', 'expense_participants', 'expense_project_id', 'expense_report_choice') as $key) unset($extracted[$key]);
 		return $extracted;
 	}
 

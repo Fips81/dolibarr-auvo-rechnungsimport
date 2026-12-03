@@ -135,22 +135,18 @@ function auvorechnungsimport_user_can_view_import($db, $user, $importId)
 }
 
 /**
- * Whether the user may put this project on their receipt: one Dolibarr's project select offers them.
+ * Expense report a receipt was taken into (fk_expensereport, #29), 0 when none or the column does not exist yet.
  *
  * @param DoliDB $db
- * @param User   $user
- * @param int    $projectId
- * @return bool
+ * @param int    $importId
+ * @return int
  */
-function auvorechnungsimport_receipt_project_allowed($db, $user, $projectId)
+function auvorechnungsimport_import_expense_report($db, $importId)
 {
-	if ((int) $projectId <= 0 || !isModEnabled('project')) return false;
-	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
-	$project = new Project($db);
-	// The same projects as Dolibarr's project select (FormProjets::select_projects()): all with "read all projects",
-	// else the public ones and those the user is a contact of.
-	if ($user->hasRight('projet', 'all', 'lire')) return $project->fetch((int) $projectId) > 0 && in_array((int) $project->entity, array_map('intval', explode(',', getEntity('project'))), true);
-	return in_array((int) $projectId, array_map('intval', explode(',', (string) $project->getProjectsAuthorizedForUser($user, 0, 1))), true);
+	// Before update_004.sql the column is missing and the query fails: no report.
+	$resql = $db->query("SELECT fk_expensereport FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId));
+	$obj = $resql ? $db->fetch_object($resql) : null;
+	return $obj ? (int) $obj->fk_expensereport : 0;
 }
 
 /**
@@ -163,8 +159,7 @@ function auvorechnungsimport_receipt_project_allowed($db, $user, $projectId)
 function auvorechnungsimport_import_expense_owner($db, $importId)
 {
 	if (!auvorechnungsimport_has_doc_type_column($db)) return 0;
-	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId)
-		." AND entity IN (".getEntity('importedinvoice').")");
+	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId));
 	$obj = $resql ? $db->fetch_object($resql) : null;
 	return $obj ? (int) $obj->fk_user_expense : 0;
 }

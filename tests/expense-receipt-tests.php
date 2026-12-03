@@ -37,9 +37,14 @@ check($data['supplier_name'] === 'Hotel Adler' && $data['amount_ttc'] === 119.0,
 check($data['invoice_date'] === '2026-11-25', 'date stored as YYYY-MM-DD');
 check($data['expense_purpose'] === 'Kundentermin Köln 🙂', 'purpose keeps umlauts and emoji on utf8mb4');
 check($data['expense_hospitality'] === true && $data['expense_participants'] === 'Frau A, Herr B', 'hospitality with participants');
-check($data['expense_project_id'] === 12, 'project id');
+check(!array_key_exists('expense_project_id', $data), 'no project on the receipt (it is on the expense report)');
 check($data['lines'] === $recognized['lines'], 'apply() leaves the lines alone');
 check($data['expense_recognized'] === array('invoice_date' => '2026-11-26', 'lines' => $recognized['lines']), 'the recognized date and lines are kept');
+check($data['expense_report_choice'] === array('report_id' => 0, 'kind' => '', 'title' => '', 'soc_id' => 0, 'project_id' => 0), 'no expense report chosen');
+$choice = $S::apply($recognized, array('report' => array('report_id' => '5', 'kind' => 'trip', 'title' => ' Messe ', 'soc_id' => '-3', 'project_id' => '9')))['data']['expense_report_choice'];
+check($choice === array('report_id' => 5, 'kind' => 'trip', 'title' => 'Messe', 'soc_id' => 0, 'project_id' => 9), 'the expense report choice is kept, cleaned');
+check($S::apply($recognized, array('report' => array('kind' => 'holiday')))['data']['expense_report_choice']['kind'] === '', 'an unknown kind is dropped');
+check(!array_key_exists('expense_report_choice', $S::restoreRecognized($data)), 'the choice is removed when the receipt is given back');
 $again = $S::apply($data, array('date' => '', 'purpose' => '', 'project_id' => ''))['data'];
 check($again['expense_recognized']['invoice_date'] === '2026-11-26', 'kept only once, not overwritten by a later save');
 check($again['invoice_date'] === null, 'an empty date is stored as empty');
