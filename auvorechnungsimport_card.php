@@ -130,6 +130,9 @@ if ($isReceipt) {
 	// an amount needs a reason (the same rule savereceipt enforces).
 	$canCreateNewProduct = $canCreateProduct = $canUpdateBuyprice = $allowCreateOrder = false;
 	$leftOutReasonMode = 'required';
+	// Each line gets an expense type (Dolibarr dictionary) for the expense report; the product stays for master data.
+	$langs->load('trips');
+	$receiptFeeTypes = AuvoRechnungsimportExpenseReceiptService::feeTypes($db, $langs);
 }
 
 /**
@@ -856,7 +859,11 @@ if ($action === 'savereceipt' && $isReceipt) {
 		'participants' => GETPOST('participants', 'restricthtml'),
 		'project_id' => GETPOSTINT('project_id'),
 	), auvorechnungsimport_db_keeps_four_byte_chars());
-	$receiptLines = $receiptResult['error'] === '' ? AuvoRechnungsimportExpenseReceiptService::applyLines($extracted, AuvoRechnungsimportReviewRequest::fromPost($extracted)->lines) : array('error' => $receiptResult['error']);
+	$receiptRequestLines = AuvoRechnungsimportReviewRequest::fromPost($extracted)->lines;
+	foreach (array_keys($receiptRequestLines) as $i) {
+		if (GETPOSTISSET('line_fee_type_'.$i)) $receiptRequestLines[$i]['fk_c_type_fees'] = GETPOSTINT('line_fee_type_'.$i);
+	}
+	$receiptLines = $receiptResult['error'] === '' ? AuvoRechnungsimportExpenseReceiptService::applyLines($extracted, $receiptRequestLines, array_keys($receiptFeeTypes['types']), $receiptFeeTypes['default']) : array('error' => $receiptResult['error']);
 	if ($receiptLines['error'] === '') {
 		$receiptResult['data']['lines'] = $receiptLines['lines'];
 		$object->extracted_data = auvorechnungsimport_encode_extracted($receiptResult['data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

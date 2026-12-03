@@ -22,7 +22,29 @@ class AuvoRechnungsimportExpenseReceiptService
 	const PURPOSE_MAX_LENGTH = 255;
 	const PARTICIPANTS_MAX_LENGTH = 500;
 	/** What an employee may change on a line; product, account and the rest stay as stored. */
-	const LINE_FIELDS = array('mode', 'label', 'ref_supplier', 'qty', 'price', 'vat_rate', 'price_base', 'left_out_reason', 'total');
+	const LINE_FIELDS = array('mode', 'label', 'ref_supplier', 'qty', 'price', 'vat_rate', 'price_base', 'left_out_reason', 'total', 'fk_c_type_fees');
+
+	/**
+	 * Active expense types of Dolibarr (dictionary c_type_fees), for the expense type of a receipt line, and the default
+	 * (TF_OTHER when active, else the first).
+	 *
+	 * @param DoliDB    $db
+	 * @param Translate $langs With "trips" loaded
+	 * @return array{types:array<int,string>,default:int}
+	 */
+	public static function feeTypes($db, $langs)
+	{
+		$types = array();
+		$default = 0;
+		$resql = $db->query("SELECT id, code, label FROM ".MAIN_DB_PREFIX."c_type_fees WHERE active = 1 ORDER BY id");
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			// Dolibarr translates the code where it can, else the label (as on its own expense report card).
+			$types[(int) $obj->id] = $langs->trans($obj->code) !== $obj->code ? $langs->trans($obj->code) : $langs->trans($obj->label);
+			if ($obj->code === 'TF_OTHER') $default = (int) $obj->id;
+		}
+		if ($default === 0 && $types) $default = (int) array_key_first($types);
+		return array('types' => $types, 'default' => $default);
+	}
 
 	/**
 	 * May this user edit this receipt? Only the employee it belongs to, while it is still open.
@@ -71,16 +93,18 @@ class AuvoRechnungsimportExpenseReceiptService
 	/**
 	 * The stored lines with the employee's corrections. Pure, testable.
 	 *
-	 * Taken from the form: book/cost/skip, label, supplier ref, quantity, price, VAT rate, price base, reason. Product,
+	 * Taken from the form: book/cost/skip, label, supplier ref, quantity, price, VAT rate, price base, reason, expense type. Product,
 	 * learned mapping and everything else come from the stored line, whatever was posted; a line cannot be deleted
 	 * (a posted deletion becomes a left-out line). A left-out line with an amount needs a reason. Lines deleted on an
 	 * earlier review stay as they are (deleted_lines is not touched).
 	 *
 	 * @param array<string,mixed>            $extracted    Recognized data as stored
 	 * @param array<int,array<string,mixed>> $requestLines Lines of AuvoRechnungsimportReviewRequest (posted, parsed)
+	 * @param array<int,int>                 $feeTypeIds   Active expense types; a posted type not among them becomes the default
+	 * @param int                            $defaultFeeType Expense type of a line without (valid) type
 	 * @return array{lines:array<int,array<string,mixed>>,error:string} error is a translation key, '' when fine
 	 */
-	public static function applyLines(array $extracted, array $requestLines)
+	public static function applyLines(array $extracted, array $requestLines, array $feeTypeIds = array(), $defaultFeeType = 0)
 	{
 		$stored = is_array($extracted['lines'] ?? null) ? array_values($extracted['lines']) : array();
 		// The request appends the stored deleted lines after the posted ones; they are not the employee's to change.
@@ -98,6 +122,8 @@ class AuvoRechnungsimportExpenseReceiptService
 			}
 			if (!empty($posted['deleted'])) $line['mode'] = 'skip';
 			elseif (!in_array($line['mode'] ?? '', array('book', 'cost', 'skip'), true)) $line['mode'] = 'book';
+			if ($feeTypeIds && !in_array((int) ($line['fk_c_type_fees'] ?? 0), $feeTypeIds, true)) $line['fk_c_type_fees'] = (int) $defaultFeeType;
+			elseif (isset($line['fk_c_type_fees'])) $line['fk_c_type_fees'] = (int) $line['fk_c_type_fees'];
 			$line['mode_user_selected'] = 1;
 			// An added line left empty is not kept.
 			if (!isset($stored[$i]) && trim((string) ($line['label'] ?? '')) === '' && ($line['qty'] ?? null) === null && ($line['price'] ?? null) === null) continue;

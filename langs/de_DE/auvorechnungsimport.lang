@@ -456,6 +456,7 @@ AuvoRechnungsimportReceiptParticipants=Teilnehmer (Namen, Firma)
 AuvoRechnungsimportReceiptRecognized=Erkannt: %s
 AuvoRechnungsimportReceiptRecognizedEmpty=Erkannt: nichts
 AuvoRechnungsimportReceiptReadOnly=Dieser Beleg kann hier nicht mehr geändert werden.
+AuvoRechnungsimportReceiptFeeType=Spesenart
 AuvoRechnungsimportReceiptReasonRequired=Eine weggelassene Position mit Betrag braucht einen Grund.
 AuvoRechnungsimportExpenseDisabled=Spesenbelege sind in der Einrichtung ausgeschaltet.
 AuvoRechnungsimportForwardSameEmployee=Der Beleg gehört schon diesem Mitarbeiter.

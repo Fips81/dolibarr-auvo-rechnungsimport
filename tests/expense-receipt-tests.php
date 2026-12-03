@@ -103,6 +103,15 @@ check(count($out['lines']) === 4 && $out['lines'][0]['mode'] === 'skip', 'a post
 $short = $S::applyLines($stored, array($request[0], $request[5]));
 check(count($short['lines']) === 3 && $short['lines'][2]['label'] === 'Info', 'stored lines missing from the form are kept');
 
+// Expense type: posted, if active; else the default.
+$typed = $request;
+$typed[0]['fk_c_type_fees'] = '3';
+$typed[1]['fk_c_type_fees'] = 99;
+$out = $S::applyLines($stored, $typed, array(1, 2, 3), 1)['lines'];
+check($out[0]['fk_c_type_fees'] === 3, 'an active expense type is taken, as a number');
+check($out[1]['fk_c_type_fees'] === 1 && $out[2]['fk_c_type_fees'] === 1, 'an inactive or missing expense type becomes the default');
+check(!isset($S::applyLines($stored, $request)['lines'][0]['fk_c_type_fees']), 'without the list of types, nothing is set');
+
 if ($failures) {
 	echo "expense-receipt-tests: $failures of $checks checks failed\n";
 	exit(1);
