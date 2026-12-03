@@ -28,7 +28,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->name = preg_replace('/^mod/i', '', get_class($this));
 		$this->description = "Eingangsrechnungen per Upload erfassen: liest XRechnung (CII/UBL), Factur-X/ZUGFeRD oder Text/OCR aus dem PDF und ordnet den Lieferanten automatisch zu";
 		$this->descriptionlong = "Eingangsrechnungen als PDF oder XML hochladen. Das Modul liest XRechnung und andere E-Rechnungen (CII und UBL), eingebettetes Factur-X/ZUGFeRD-XML, sonst den Textlayer des PDFs oder per Tesseract-OCR. Lieferant, Rechnungsnummer, Datum, Betrag und Positionen werden vorgeschlagen; nach Prüfung wird daraus eine Lieferantenrechnung angelegt.";
-		$this->version = '1.0.0';
+		$this->version = '1.0.1';
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
 		$this->picto = 'fa-file-invoice';
 		$this->editor_name = 'auvo-design';
