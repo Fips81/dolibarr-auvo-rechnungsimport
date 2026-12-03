@@ -247,6 +247,8 @@ if ($mode === 'upload') {
 }
 
 $searchId = GETPOSTINT('search_id');
+$searchUserCreat = GETPOSTINT('search_user_creat');
+$searchUserModif = GETPOSTINT('search_user_modif');
 $searchRef = trim((string) GETPOST('search_ref', 'alphanohtml'));
 $searchFilename = trim((string) GETPOST('search_filename', 'restricthtml'));
 // Date ranges from Dolibarr's date pickers: <name>day, <name>month, <name>year.
@@ -267,7 +269,7 @@ $filterStatuses = array_values(array_filter(array_map('intval', (array) GETPOST(
 $searchSource = GETPOST('search_source', 'alpha');
 // "Remove filters" button of the search row.
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
-	$searchId = 0;
+	$searchId = $searchUserCreat = $searchUserModif = 0;
 	$searchRef = $searchFilename = $searchMethod = $searchSupplier = $searchInvoiceRef = $searchAmount = $searchSource = '';
 	$filterStatuses = array();
 	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
@@ -319,6 +321,8 @@ $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
+if ($searchUserCreat > 0) $where[] = 't.fk_user_creat = '.((int) $searchUserCreat);
+if ($searchUserModif > 0) $where[] = 't.fk_user_modif = '.((int) $searchUserModif);
 if ($searchRef !== '') $where[] = "t.ref LIKE '%".$db->escape($db->escapeforlike($searchRef))."%'";
 if ($searchFilename !== '') $where[] = "t.original_filename LIKE '%".$db->escape($db->escapeforlike($searchFilename))."%'";
 if ($searchDates['date_creation']['start']) $where[] = "t.date_creation >= '".$db->idate($searchDates['date_creation']['start'])."'";
@@ -362,7 +366,7 @@ if ($resql && ($count = $db->fetch_object($resql))) $total = (int) $count->nb;
 $num = min($limit, max(0, $total - $offset));
 
 $param = '';
-foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_id' => $searchId ?: '', 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'search_source' => $searchSource) as $key => $value) {
+foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_id' => $searchId ?: '', 'search_user_creat' => $searchUserCreat ?: '', 'search_user_modif' => $searchUserModif ?: '', 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'search_source' => $searchSource) as $key => $value) {
 	if ($value !== '' && $value !== null) $param .= '&'.$key.'='.urlencode((string) $value);
 }
 foreach ($filterStatuses as $status) $param .= '&filter_status[]='.((int) $status);
@@ -452,7 +456,11 @@ if ($shown('invoice_date')) print '<td class="liste_titre center"><div class="no
 if ($shown('due_date')) print '<td class="liste_titre center"><div class="nowrapfordate">'.$form->selectDate($searchDates['due_date']['start'] ?: -1, 'search_due_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div><div class="nowrapfordate">'.$form->selectDate($searchDates['due_date']['end'] ?: -1, 'search_due_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div></td>';
 if ($shown('amount_ttc')) print '<td class="liste_titre right"><input class="flat maxwidth100" type="text" name="search_amount" value="'.dol_escape_htmltag($searchAmount).'"></td>';
 if ($shown('lines')) print '<td class="liste_titre"></td>';
-foreach (array('f.ref', 't.fk_user_creat', 't.fk_user_modif', 't.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
+if ($shown('f.ref')) print '<td class="liste_titre"></td>';
+foreach (array('t.fk_user_creat' => array('search_user_creat', $searchUserCreat), 't.fk_user_modif' => array('search_user_modif', $searchUserModif)) as $key => $userFilter) {
+	if ($shown($key)) print '<td class="liste_titre">'.$form->select_dolusers($userFilter[1] ?: '', $userFilter[0], 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'maxwidth150').'</td>';
+}
+foreach (array('t.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
 if ($shown('t.status')) {
 	print '<td class="liste_titre">'.Form::multiselectarray('filter_status', $statusOptions, array_map('strval', $filterStatuses), 0, 0, 'maxwidth150', 0, 0).'</td>';
 }
