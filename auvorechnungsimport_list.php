@@ -626,10 +626,13 @@ if ($records) {
 		print '<tr class="oddeven">';
 		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
-		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</td>';
+		// An employee opens the receipt itself (the invoice review page is not theirs).
+		$receiptUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_file.php', 1).'?id='.((int) $rec->id);
+		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		elseif ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
-		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
+		if ($shown('t.original_filename') && $expenseMode) print '<td class="tdoverflowmax200"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_mime($rec->original_filename, '', 'paddingright').dol_escape_htmltag($rec->original_filename).'</a></td>';
+		elseif ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
 		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
 		if ($shown('t.tms')) print '<td>'.dol_print_date($rec->tms, 'dayhour').'</td>';
 		if ($shown('t.extraction_method')) print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';

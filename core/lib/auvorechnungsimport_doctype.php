@@ -113,3 +113,23 @@ function auvorechnungsimport_import_doc_type($db, $id)
 	$obj = $resql ? $db->fetch_object($resql) : null;
 	return auvorechnungsimport_normalize_doc_type($obj ? $obj->doc_type : '');
 }
+
+/**
+ * May the user see this import and its file? Readers of the invoice import may; an employee only their own expense
+ * receipt, with expense receipts on and the right for own receipts (#29).
+ *
+ * @param DoliDB $db
+ * @param User   $user
+ * @param int    $importId
+ * @return bool
+ */
+function auvorechnungsimport_user_can_view_import($db, $user, $importId)
+{
+	if ($user->hasRight('auvorechnungsimport', 'imports', 'read')) return true;
+	if (!function_exists('auvorechnungsimport_expense_enabled') || !auvorechnungsimport_expense_enabled()) return false;
+	if (!$user->hasRight('auvorechnungsimport', 'expense', 'own') || !auvorechnungsimport_has_doc_type_column($db)) return false;
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId);
+	$sql .= " AND entity IN (".getEntity('importedinvoice').") AND ".auvorechnungsimport_own_expense_condition(true, (int) $user->id);
+	$resql = $db->query($sql);
+	return $resql && $db->num_rows($resql) > 0;
+}

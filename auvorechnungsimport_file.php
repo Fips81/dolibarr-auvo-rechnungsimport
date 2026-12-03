@@ -27,14 +27,20 @@ if (!$res) {
 }
 
 require_once __DIR__.'/class/importedinvoice.class.php';
+require_once __DIR__.'/core/lib/auvorechnungsimport_settings.php';
+require_once __DIR__.'/core/lib/auvorechnungsimport_doctype.php';
 
-if (!isModEnabled('auvorechnungsimport') || !$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
+if (!isModEnabled('auvorechnungsimport')) {
 	accessforbidden();
 }
 
 $id = GETPOSTINT('id');
+// Readers of the invoice import, or the employee whose expense receipt it is (#29).
+if ($id <= 0 || !auvorechnungsimport_user_can_view_import($db, $user, $id)) {
+	accessforbidden();
+}
 $object = new ImportedInvoice($db);
-if ($id <= 0 || $object->fetch($id) <= 0 || empty($object->filepath)) {
+if ($object->fetch($id) <= 0 || empty($object->filepath)) {
 	accessforbidden('Not found');
 }
 
