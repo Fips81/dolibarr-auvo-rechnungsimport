@@ -699,6 +699,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
+### 1.0.2 (in Arbeit)
+
+- Neu: Liste der Importe überarbeitet. Spalten lassen sich je Benutzer ein- und ausblenden (Dolibarr-Spaltenmenü). Neue Spalten: ID, letzte Änderung (Standardsortierung, neueste oben), Rechnungsdatum, Fälligkeit, Lieferantenrechnung mit Link; ausgeblendet ab Werk: Erstellt durch, Geändert von, Treffergenauigkeit, Erinnerungen, Referenz, Dateiname, Erkennungsmethode, Quelle. Ohne zugeordneten Lieferanten steht der auf der Rechnung erkannte Name da, bei einem nicht ausgewerteten Duplikat der Lieferant des Originals. Filter mit Dolibarr-Datumsauswahl, Status-Mehrfachauswahl und Benutzerauswahl; „Filter zurücksetzen“ funktioniert jetzt. Die Filter-Buttons stehen links oder rechts, wie in Dolibarr eingestellt.
+
 ### 1.0.1 (in Arbeit)
 
 - Neu: Das Objekt eines Imports hat die Eigenschaft `date` (Zeitpunkt des Eingangs, wie `date_creation`; nicht gespeichert, nicht das Rechnungsdatum), gesetzt vor dem Trigger `IMPORTEDINVOICE_CREATE` und nach dem Laden. So können andere Module, die auf die Trigger hören (zum Beispiel für ein Protokoll), den Eingangszeitpunkt lesen.

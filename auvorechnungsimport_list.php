@@ -274,6 +274,62 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$filterStatuses = array();
 	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
 }
+
+// Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
+$contextpage = 'auvorechnungsimportlist';
+$arrayfields = array(
+	't.rowid' => array('label' => 'ID', 'checked' => 1, 'position' => 5),
+	't.ref' => array('label' => 'Ref', 'checked' => 0, 'position' => 10),
+	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 0, 'position' => 20),
+	't.date_creation' => array('label' => 'DateCreation', 'checked' => 0, 'position' => 30),
+	't.tms' => array('label' => 'DateModificationShort', 'checked' => 1, 'position' => 35),
+	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 0, 'position' => 40),
+	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 0, 'position' => 50),
+	's.nom' => array('label' => 'Supplier', 'checked' => 1, 'position' => 60),
+	't.supplier_match_confidence' => array('label' => 'AuvoRechnungsimportMatchConfidence', 'checked' => 0, 'position' => 65),
+	'invoice_ref' => array('label' => 'RefSupplier', 'checked' => 1, 'position' => 70),
+	'invoice_date' => array('label' => 'DateInvoice', 'checked' => 1, 'position' => 72),
+	'due_date' => array('label' => 'DateDue', 'checked' => 1, 'position' => 74),
+	'amount_ttc' => array('label' => 'AmountTTC', 'checked' => 1, 'position' => 80),
+	'lines' => array('label' => 'AuvoRechnungsimportLinesCol', 'checked' => 1, 'position' => 90),
+	'f.ref' => array('label' => 'AuvoRechnungsimportSupplierInvoiceCol', 'checked' => 1, 'position' => 95),
+	't.fk_user_creat' => array('label' => 'UserAuthor', 'checked' => 0, 'position' => 110),
+	't.fk_user_modif' => array('label' => 'UserModif', 'checked' => 0, 'position' => 115),
+	't.reminder_count' => array('label' => 'AuvoRechnungsimportReminderCountCol', 'checked' => 0, 'position' => 120),
+	't.last_reminder' => array('label' => 'AuvoRechnungsimportLastReminderCol', 'checked' => 0, 'position' => 125),
+	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 200),
+);
+$arrayfields = dol_sort_array($arrayfields, 'position');
+// Saving the column choice changes a user setting: only from the list form (POST, token checked by Dolibarr).
+if ($_SERVER['REQUEST_METHOD'] === 'POST') include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
+// Filter buttons and column menu sit left or right, as set in Dolibarr (MAIN_CHECKBOX_LEFT_COLUMN).
+$selectorLeft = !empty($conf->main_checkbox_left_column);
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $selectorLeft); // also applies the user's choice to $arrayfields
+$shown = function ($key) use (&$arrayfields) {
+	return !empty($arrayfields[$key]['checked']);
+};
+$nbColumns = 1;
+foreach ($arrayfields as $field) if (!empty($field['checked'])) $nbColumns++;
+
+// A filter of a hidden column is not shown, so it does not apply either.
+$hiddenFilters = array(
+	't.rowid' => function () use (&$searchId) { $searchId = 0; },
+	't.ref' => function () use (&$searchRef) { $searchRef = ''; },
+	't.original_filename' => function () use (&$searchFilename) { $searchFilename = ''; },
+	't.date_creation' => function () use (&$searchDates) { $searchDates['date_creation'] = array('start' => '', 'end' => ''); },
+	't.extraction_method' => function () use (&$searchMethod) { $searchMethod = ''; },
+	't.source' => function () use (&$searchSource) { $searchSource = ''; },
+	's.nom' => function () use (&$searchSupplier) { $searchSupplier = ''; },
+	'invoice_ref' => function () use (&$searchInvoiceRef) { $searchInvoiceRef = ''; },
+	'invoice_date' => function () use (&$searchDates) { $searchDates['invoice_date'] = array('start' => '', 'end' => ''); },
+	'due_date' => function () use (&$searchDates) { $searchDates['due_date'] = array('start' => '', 'end' => ''); },
+	'amount_ttc' => function () use (&$searchAmount) { $searchAmount = ''; },
+	't.fk_user_creat' => function () use (&$searchUserCreat) { $searchUserCreat = 0; },
+	't.fk_user_modif' => function () use (&$searchUserModif) { $searchUserModif = 0; },
+	't.status' => function () use (&$filterStatuses) { $filterStatuses = array(); },
+);
+foreach ($hiddenFilters as $key => $clear) if (!$shown($key)) $clear();
+
 $limit = GETPOSTINT('limit') ?: (int) $conf->liste_limit;
 $page = max(0, GETPOSTINT('page'));
 $offset = $page * $limit;
@@ -291,8 +347,6 @@ $sortExpressions = array(
 	't.fk_soc' => 't.fk_soc',
 	't.status' => 't.status',
 	't.tms' => 't.tms',
-	't.fk_user_creat' => 't.fk_user_creat',
-	't.fk_user_modif' => 't.fk_user_modif',
 	'f.ref' => 'f.ref',
 	't.supplier_match_confidence' => 't.supplier_match_confidence',
 	't.reminder_count' => 't.reminder_count',
@@ -303,8 +357,9 @@ if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 	$jsonSortExpressions = array(
 		'invoice_ref' => "CASE WHEN JSON_VALID(t.extracted_data) THEN JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_ref')) ELSE '' END",
 		'amount_ttc' => "CASE WHEN JSON_VALID(t.extracted_data) THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.amount_ttc')) AS DECIMAL(24,8)) ELSE NULL END",
-		'invoice_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_date')), 'null') ELSE NULL END",
-		'due_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.due_date')), '') ELSE NULL END",
+		'invoice_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_date')), 'null'), '') ELSE NULL END",
+		'due_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.due_date')), 'null'), '') ELSE NULL END",
+		'supplier_name' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.supplier_name')), 'null'), '') ELSE NULL END",
 	);
 } elseif (in_array(strtolower((string) $db->type), array('pgsql', 'postgresql'), true)) {
 	$jsonSortExpressions = array(
@@ -312,9 +367,14 @@ if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 		'amount_ttc' => "NULLIF(t.extracted_data::jsonb ->> 'amount_ttc', '')::numeric",
 		'invoice_date' => "NULLIF(t.extracted_data::jsonb ->> 'invoice_date', '')",
 		'due_date' => "NULLIF(t.extracted_data::jsonb ->> 'due_date', '')",
+		'supplier_name' => "NULLIF(t.extracted_data::jsonb ->> 'supplier_name', '')",
 	);
 }
 $sortExpressions += $jsonSortExpressions;
+// The supplier column shows the recognized name while no supplier is assigned: sort and search by it too.
+$recognizedSupplierSql = $jsonSortExpressions['supplier_name'] ?? '';
+unset($sortExpressions['supplier_name']);
+if ($recognizedSupplierSql !== '') $sortExpressions['s.nom'] = 'COALESCE(s.nom, '.$recognizedSupplierSql.')';
 if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change first (DESC by default)
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
@@ -337,7 +397,13 @@ if ($searchMethod !== '') $where[] = "t.extraction_method LIKE '%".$db->escape($
 if ($searchSupplier !== '') {
 	// The supplier of the import, or the recognized name while no supplier is assigned (shown as text in the list).
 	$supplierFilter = "s.nom LIKE '%".$db->escape($db->escapeforlike($searchSupplier))."%'";
-	$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND t.extracted_data LIKE '%\"supplier_name\":\"%".$db->escape($db->escapeforlike($searchSupplier))."%')";
+	$needle = $db->escape($db->escapeforlike($searchSupplier));
+	if ($recognizedSupplierSql !== '') {
+		$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND ".$recognizedSupplierSql." LIKE '%".$needle."%')";
+	} else {
+		// Without JSON functions: the name right after its key, in both slash spellings (\/ until the review is saved).
+		$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND (t.extracted_data LIKE '%\"supplier_name\":\"".$needle."%' OR t.extracted_data LIKE '%\"supplier_name\":\"".$db->escape($db->escapeforlike(str_replace('/', '\\/', $searchSupplier)))."%'))";
+	}
 	if (ctype_digit($searchSupplier)) $supplierFilter .= ' OR t.fk_soc = '.((int) $searchSupplier);
 	$where[] = '('.$supplierFilter.')';
 }
@@ -390,42 +456,8 @@ $statusOptions = array(
 	(string) ImportedInvoice::STATUS_ERROR => $langs->trans('AuvoRechnungsimportStatusError'),
 );
 $sourceLabels = array('manual' => 'AuvoRechnungsimportSourceManual', 'emailcollector' => 'AuvoRechnungsimportSourceEmail', 'upload' => 'AuvoRechnungsimportSourceUpload', 'unknown' => 'AuvoRechnungsimportSourceUnknown');
-// Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
-$contextpage = 'auvorechnungsimportlist';
-$arrayfields = array(
-	't.rowid' => array('label' => 'ID', 'checked' => 1, 'position' => 5),
-	't.ref' => array('label' => 'Ref', 'checked' => 0, 'position' => 10),
-	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 0, 'position' => 20),
-	't.date_creation' => array('label' => 'DateCreation', 'checked' => 0, 'position' => 30),
-	't.tms' => array('label' => 'DateModificationShort', 'checked' => 1, 'position' => 35),
-	't.extraction_method' => array('label' => 'AuvoRechnungsimportExtractionMethod', 'checked' => 0, 'position' => 40),
-	't.source' => array('label' => 'AuvoRechnungsimportSource', 'checked' => 0, 'position' => 50),
-	's.nom' => array('label' => 'Supplier', 'checked' => 1, 'position' => 60),
-	't.supplier_match_confidence' => array('label' => 'AuvoRechnungsimportMatchConfidence', 'checked' => 0, 'position' => 65),
-	'invoice_ref' => array('label' => 'RefSupplier', 'checked' => 1, 'position' => 70),
-	'invoice_date' => array('label' => 'DateInvoice', 'checked' => 1, 'position' => 72),
-	'due_date' => array('label' => 'DateDue', 'checked' => 1, 'position' => 74),
-	'amount_ttc' => array('label' => 'AmountTTC', 'checked' => 1, 'position' => 80),
-	'lines' => array('label' => 'AuvoRechnungsimportLinesCol', 'checked' => 1, 'position' => 90),
-	'f.ref' => array('label' => 'AuvoRechnungsimportSupplierInvoiceCol', 'checked' => 1, 'position' => 95),
-	't.fk_user_creat' => array('label' => 'UserAuthor', 'checked' => 0, 'position' => 110),
-	't.fk_user_modif' => array('label' => 'UserModif', 'checked' => 0, 'position' => 115),
-	't.reminder_count' => array('label' => 'AuvoRechnungsimportReminderCountCol', 'checked' => 0, 'position' => 120),
-	't.last_reminder' => array('label' => 'AuvoRechnungsimportLastReminderCol', 'checked' => 0, 'position' => 125),
-	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 200),
-);
-$arrayfields = dol_sort_array($arrayfields, 'position');
-include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
-// Filter buttons and column menu sit left or right, as set in Dolibarr (MAIN_CHECKBOX_LEFT_COLUMN).
-$selectorLeft = !empty($conf->main_checkbox_left_column);
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $selectorLeft); // also applies the user's choice to $arrayfields
-$shown = function ($key) use (&$arrayfields) {
-	return !empty($arrayfields[$key]['checked']);
-};
-$nbColumns = 1;
-foreach ($arrayfields as $field) if (!empty($field['checked'])) $nbColumns++;
-
-print '<form method="GET" action="'.dol_escape_htmltag($_SERVER['PHP_SELF']).'" id="searchFormList">';
+print '<form method="POST" action="'.dol_escape_htmltag($_SERVER['PHP_SELF']).'" id="searchFormList">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="formfilteraction" id="formfilteraction" value="list">';
 print '<input type="hidden" name="mode" value="'.dol_escape_htmltag($mode).'">';
 print '<input type="hidden" name="search_status" value="'.dol_escape_htmltag($searchStatus).'">';
@@ -463,11 +495,11 @@ if ($shown('lines')) print '<td class="liste_titre"></td>';
 if ($shown('f.ref')) print '<td class="liste_titre"></td>';
 foreach (array('t.fk_user_creat' => array('search_user_creat', $searchUserCreat, 'fk_user_creat'), 't.fk_user_modif' => array('search_user_modif', $searchUserModif, 'fk_user_modif')) as $key => $userFilter) {
 	if (!$shown($key)) continue;
-	// Only users who created or changed an import (array(0) when none: an empty list would mean all users).
+	// Only users who created or changed an import (array(-1) when none: an empty or falsy list means all users).
 	$userIds = array();
 	$resql = $db->query("SELECT DISTINCT ".$userFilter[2]." as uid FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE entity IN (".getEntity('importedinvoice').") AND ".$userFilter[2]." > 0");
 	while ($resql && ($obj = $db->fetch_object($resql))) $userIds[] = (int) $obj->uid;
-	print '<td class="liste_titre">'.$form->select_dolusers($userFilter[1] ?: '', $userFilter[0], 1, null, 0, $userIds ?: array(0), '', '0', 0, 0, '', 0, '', 'maxwidth150').'</td>';
+	print '<td class="liste_titre">'.$form->select_dolusers($userFilter[1] ?: '', $userFilter[0], 1, null, 0, $userIds ?: array(-1), '', '0', 0, 0, '', 0, '', 'maxwidth150').'</td>';
 }
 foreach (array('t.reminder_count', 't.last_reminder') as $key) if ($shown($key)) print '<td class="liste_titre"></td>';
 if ($shown('t.status')) {
@@ -505,13 +537,14 @@ $sql = "SELECT t.*, s.nom as soc_name, s.name_alias as soc_name_alias, s.status 
 $sql .= ", f.ref as fac_ref";
 $sql .= " FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice as t";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = t.fk_soc AND s.entity IN (".getEntity('societe').")";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."facture_fourn as f ON f.rowid = t.fk_facture_fourn";
+$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."facture_fourn as f ON f.rowid = t.fk_facture_fourn AND f.entity IN (".getEntity('supplier_invoice').")";
 $sql .= " WHERE ".$whereSql." ORDER BY ".$sortExpressions[$sortfield]." ".$sortorder;
 $sql .= $db->plimit($limit, $offset);
 $resql = $db->query($sql);
 $records = array();
 $listSuppliers = array();
 $listInvoiceRefs = array();
+$listReminders = array();
 if ($resql) {
 	while ($row = $db->fetch_object($resql)) {
 		$rec = new ImportedInvoice($db);
@@ -521,6 +554,7 @@ if ($resql) {
 			$listSuppliers[$rec->id] = $soc;
 		}
 		$listInvoiceRefs[$rec->id] = (string) $row->fac_ref;
+		$listReminders[$rec->id] = array('count' => (int) $row->reminder_count, 'last' => $row->last_reminder ? $db->jdate($row->last_reminder) : '');
 		$records[] = $rec;
 	}
 }
@@ -533,11 +567,12 @@ foreach ($records as $rec) {
 	if (!empty($duplicate['duplicate_of_supplier_invoice_id'])) $duplicateOf['invoice'][(int) $duplicate['duplicate_of_supplier_invoice_id']][] = $rec->id;
 	elseif (!empty($duplicate['duplicate_of_import_id'])) $duplicateOf['import'][(int) $duplicate['duplicate_of_import_id']][] = $rec->id;
 }
-foreach (array('invoice' => 'facture_fourn', 'import' => 'auvorechnungsimport_importedinvoice') as $kind => $table) {
+foreach (array('invoice' => array('facture_fourn', 'supplier_invoice'), 'import' => array('auvorechnungsimport_importedinvoice', 'importedinvoice')) as $kind => $origin) {
+	list($table, $entityElement) = $origin;
 	if (!$duplicateOf[$kind]) continue;
 	$sql = "SELECT o.rowid as origin_id, s.rowid as soc_id, s.nom as soc_name, s.name_alias as soc_name_alias, s.status as soc_status, s.client as soc_client, s.fournisseur as soc_fournisseur, s.code_fournisseur as soc_code_fournisseur";
 	$sql .= " FROM ".MAIN_DB_PREFIX.$table." as o INNER JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = o.fk_soc AND s.entity IN (".getEntity('societe').")";
-	$sql .= " WHERE o.rowid IN (".$db->sanitize(implode(',', array_keys($duplicateOf[$kind]))).")";
+	$sql .= " WHERE o.rowid IN (".$db->sanitize(implode(',', array_keys($duplicateOf[$kind]))).") AND o.entity IN (".getEntity($entityElement).")";
 	$resql = $db->query($sql);
 	while ($resql && ($row = $db->fetch_object($resql))) {
 		$soc = $listSupplier($row, 'soc_id');
@@ -583,7 +618,7 @@ if ($records) {
 		foreach (array('invoice_date', 'due_date') as $dateKey) {
 			if (!$shown($dateKey)) continue;
 			$dateValue = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($data[$dateKey] ?? '')) ? dol_stringtotime($data[$dateKey]) : '';
-			print '<td class="nowraponall">'.($dateValue ? dol_print_date($dateValue, 'day') : '').'</td>';
+			print '<td class="nowraponall">'.($dateValue ? dol_print_date($dateValue, 'day', 'gmt') : '').'</td>';
 		}
 		if ($shown('amount_ttc')) print '<td class="right nowraponall">'.(isset($data['amount_ttc']) && $data['amount_ttc'] !== null ? price($data['amount_ttc']) : '').'</td>';
 		if ($shown('lines')) {
@@ -605,8 +640,8 @@ if ($records) {
 			if (!$shown($key)) continue;
 			print '<td class="tdoverflowmax150">'.$listUser((int) $rec->$property).'</td>';
 		}
-		if ($shown('t.reminder_count')) print '<td class="center">'.((int) $rec->reminder_count ?: '').'</td>';
-		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($rec->last_reminder, 'dayhour').'</td>';
+		if ($shown('t.reminder_count')) print '<td class="center">'.($listReminders[$rec->id]['count'] ?: '').'</td>';
+		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($listReminders[$rec->id]['last'], 'dayhour').'</td>';
 		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
 		if (!$selectorLeft) print '<td></td>';
 		print '</tr>';
