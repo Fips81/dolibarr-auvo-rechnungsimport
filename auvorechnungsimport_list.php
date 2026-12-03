@@ -284,11 +284,14 @@ $filterStatuses = array_values(array_filter(array_map('intval', (array) GETPOST(
 	return $status >= 0;
 }));
 $searchSource = GETPOST('search_source', 'alpha');
+// With expense receipts on, receipts at an employee are listed greyed out; this filter hides them.
+$hideReceipts = !$expenseMode && auvorechnungsimport_expense_enabled() && GETPOSTINT('hide_receipts') === 1;
 // "Remove filters" button of the search row.
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
 	$searchId = $searchUserCreat = $searchUserModif = 0;
 	$searchRef = $searchFilename = $searchMethod = $searchSupplier = $searchInvoiceRef = $searchAmount = $searchSource = '';
 	$filterStatuses = array();
+	$hideReceipts = false;
 	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
 }
 
@@ -409,7 +412,7 @@ if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change f
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($expenseMode) $where[] = auvorechnungsimport_own_expense_sql($db, (int) $user->id, 't.');
 // Receipts forwarded to an employee stay in the list of the invoice import, greyed out, so they do not disappear (#29).
-elseif (!auvorechnungsimport_expense_enabled() && auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
+elseif ((!auvorechnungsimport_expense_enabled() || $hideReceipts) && auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
@@ -474,6 +477,7 @@ foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_id' =>
 	if ($value !== '' && $value !== null) $param .= '&'.$key.'='.urlencode((string) $value);
 }
 foreach ($filterStatuses as $status) $param .= '&filter_status[]='.((int) $status);
+if ($hideReceipts) $param .= '&hide_receipts=1';
 foreach ($searchDates as $dateField => $range) {
 	foreach ($range as $edge => $date) {
 		if (!$date) continue;
@@ -502,7 +506,14 @@ print '<input type="hidden" name="search_status" value="'.dol_escape_htmltag($se
 print '<input type="hidden" name="sortfield" value="'.dol_escape_htmltag($sortfield).'">';
 print '<input type="hidden" name="sortorder" value="'.dol_escape_htmltag($sortorder).'">';
 print '<input type="hidden" name="page" value="0">';
-print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, '', '', $limit);
+// Eye button: show or hide receipts at an employee (keeps the other filters).
+$receiptToggle = '';
+if (!$expenseMode && auvorechnungsimport_expense_enabled()) {
+	if ($hideReceipts) print '<input type="hidden" name="hide_receipts" value="1">';
+	$toggleParam = $hideReceipts ? str_replace('&hide_receipts=1', '', $param) : $param.'&hide_receipts=1';
+	$receiptToggle = dolGetButtonTitle($langs->trans($hideReceipts ? 'AuvoRechnungsimportShowReceipts' : 'AuvoRechnungsimportHideReceipts'), '', 'fa fa-eye'.($hideReceipts ? '-slash' : ''), $_SERVER['PHP_SELF'].'?'.ltrim($toggleParam.'&sortfield='.urlencode($sortfield).'&sortorder='.urlencode($sortorder), '&'), '', $hideReceipts ? 2 : 1);
+}
+print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, $receiptToggle, '', $limit);
 print '<div class="div-table-responsive"><table class="noborder centpercent liste">';
 
 // Search row
