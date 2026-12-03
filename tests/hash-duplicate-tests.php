@@ -197,6 +197,11 @@ $GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES'] = '6, 
 $stubDb = new StubDb();
 AuvoRechnungsimportFileDuplicateService::findAll($stubDb, str_repeat('a', 64), str_repeat('b', 32));
 check(strpos($stubDb->queries[0], 'status NOT IN (6, 8)') !== false, 'the setting decides: duplicates and unknown or repeated values are cleaned');
+$GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES'] = auvorechnungsimport_status_list_setting_value(array());
+$stubDb = new StubDb();
+AuvoRechnungsimportFileDuplicateService::findAll($stubDb, str_repeat('a', 64), str_repeat('b', 32));
+check(strpos($stubDb->queries[0], 'NOT IN') === false, 'an empty selection, stored as "none" (Dolibarr deletes an empty constant), lets every status count');
+check(auvorechnungsimport_status_list_setting_value(array(8, 9)) === '8,9', 'a selection is stored comma separated');
 unset($GLOBALS['stubSettings']['AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES']);
 check(auvorechnungsimport_parse_status_list(array('9', 8, '9', 'a'), array(8, 9)) === array(9, 8), 'a posted array is read the same way');
 check(strpos($stubDb->queries[0], "file_hash = '".str_repeat('a', 64)."'") !== false, 'the import query still compares the hash');

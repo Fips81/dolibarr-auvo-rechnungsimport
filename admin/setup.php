@@ -81,7 +81,7 @@ if ($action == 'update') {
 	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES', implode(',', $deleteStatuses), 'chaine', 0, '', $conf->entity);
 	// Statuses that do not count as "file already there" in the duplicate check by file content (empty = all count).
 	$hashIgnored = auvorechnungsimport_parse_status_list(GETPOST('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', 'array'), $validDeleteStatuses);
-	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', implode(',', $hashIgnored), 'chaine', 0, '', $conf->entity);
+	dolibarr_set_const($db, 'AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', auvorechnungsimport_status_list_setting_value($hashIgnored), 'chaine', 0, '', $conf->entity);
 	$ownCompanyAliases = GETPOST('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES', 'array');
 	$normalizedAliases = array();
 	foreach ((array) $ownCompanyAliases as $alias) {
