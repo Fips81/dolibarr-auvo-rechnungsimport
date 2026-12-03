@@ -7,6 +7,8 @@
  * (at your option) any later version.
  */
 
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_settings.php';
+
 /**
  * Duplicate check by file content: finds an earlier file with exactly the same bytes among the module's own
  * imports and Dolibarr's ECM, and describes the original for the user. The pure helpers (hashes, path safety,
@@ -52,8 +54,8 @@ class AuvoRechnungsimportFileDuplicateService
 
 		// The admin can switch either source off (both on by default); with both off there is no check.
 		$candidates = array_merge(
-			getDolGlobalInt('AUVORECHNUNGSIMPORT_HASHCHECK_IMPORTS', 1) ? self::findImports($db, $sha256, $excludeId) : array(),
-			getDolGlobalInt('AUVORECHNUNGSIMPORT_HASHCHECK_ECM', 1) ? self::findEcm($db, $sha256, $md5) : array()
+			auvorechnungsimport_hashcheck_imports_enabled() ? self::findImports($db, $sha256, $excludeId) : array(),
+			auvorechnungsimport_hashcheck_ecm_enabled() ? self::findEcm($db, $sha256, $md5) : array()
 		);
 		usort($candidates, function ($a, $b) { return auvorechnungsimport_duplicate_rank($a) <=> auvorechnungsimport_duplicate_rank($b); });
 		return array_slice($candidates, 0, max(1, (int) $limit));
@@ -75,12 +77,7 @@ class AuvoRechnungsimportFileDuplicateService
 		$sql .= " WHERE file_hash = '".$db->escape($sha256)."' AND entity IN (".getEntity('importedinvoice').")";
 		// Imports in some statuses do not count as "already there", so such a file can be uploaded again. Setting
 		// AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES; by default a failed analysis (error) and a rejected import.
-		$validStatuses = array(
-			ImportedInvoice::STATUS_PROCESSING, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_MATCHED,
-			ImportedInvoice::STATUS_QUEUED, ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_CONFIRMED,
-			ImportedInvoice::STATUS_REJECTED, ImportedInvoice::STATUS_ERROR,
-		);
-		$ignored = auvorechnungsimport_parse_status_list(getDolGlobalString('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', ImportedInvoice::STATUS_REJECTED.','.ImportedInvoice::STATUS_ERROR), $validStatuses);
+		$ignored = auvorechnungsimport_hashcheck_ignored_statuses();
 		if ($ignored) $sql .= " AND status NOT IN (".implode(', ', $ignored).")";
 		if ((int) $excludeId > 0) $sql .= " AND rowid <> ".((int) $excludeId);
 		$sql .= " ORDER BY CASE WHEN status = ".((int) ImportedInvoice::STATUS_IMPORTED)." AND fk_facture_fourn > 0 THEN 0 WHEN fk_facture_fourn > 0 THEN 1 ELSE 2 END, date_creation ASC, rowid ASC".$db->plimit(10);

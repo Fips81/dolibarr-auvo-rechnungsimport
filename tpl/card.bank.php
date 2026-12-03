@@ -72,7 +72,7 @@
 			.($key === 'bank_name' && isset($bankLabelTakenValue) ? ' data-label-taken="'.dol_escape_htmltag((string) $bankLabelTakenValue).'"' : '').'>';
 		if ($key === 'iban') $bankInputHtml .= '<span id="auvorechnungsimport-iban-live-status" class="auvorechnungsimport-live-validation" aria-live="polite"></span>';
 		// Manual trigger of the optional online bank-name lookup; only offered when the admin enabled it.
-		if ($key === 'bank_name' && getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) {
+		if ($key === 'bank_name' && auvorechnungsimport_bank_lookup_enabled()) {
 			$bankInputHtml .= ' <button type="button" class="auvorechnungsimport-bank-lookup" data-none="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupNone')).'" title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupButton')).'" aria-label="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportBankLookupButton')).'">'.img_picto('', 'search').'</button>'
 				.'<span id="auvorechnungsimport-bank-lookup-status" class="auvorechnungsimport-live-validation" aria-live="polite"></span>';
 		}

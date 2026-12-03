@@ -9,6 +9,7 @@
  */
 
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonobject.class.php';
+require_once dirname(__DIR__).'/core/lib/auvorechnungsimport_settings.php';
 
 /**
  * CRUD class for one uploaded supplier invoice awaiting (or past) import.
@@ -157,8 +158,7 @@ class ImportedInvoice extends CommonObject
 		if ($this->status === null && !empty($this->id)) {
 			$this->fetch($this->id);
 		}
-		$blockedStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
-		if (in_array((int) $this->status, $blockedStatuses, true)) {
+		if (in_array((int) $this->status, auvorechnungsimport_delete_blocked_statuses(), true)) {
 			$this->error = $langs ? $langs->trans('AuvoRechnungsimportDeleteBlocked') : 'Deletion is blocked for this import status';
 			$this->errors[] = $this->error;
 			return -1;
