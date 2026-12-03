@@ -7,6 +7,7 @@
  */
 
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_amounts.php';
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_text.php';
 
 /**
  * Lines the user leaves out or deletes on the review: the reason setting, deleted lines kept with the review
@@ -31,23 +32,14 @@ class AuvoRechnungsimportLeftOutLinesService
 	}
 
 	/**
-	 * Free text made safe to store and show: invalid UTF-8 bytes become "?" (a preg_* call with /u would otherwise
-	 * return null and drop the whole text), control characters are removed and line breaks/tabs become spaces, and
-	 * bidi overrides (U+202A-U+202E, U+2066-U+2069) are removed so a reason cannot reverse the text of the note.
+	 * Free text made safe to store and show, on one line (see auvorechnungsimport_clean_text()).
 	 *
 	 * @param mixed $text
 	 * @return string
 	 */
 	public static function cleanText($text)
 	{
-		$text = (string) $text;
-		if (function_exists('mb_scrub')) {
-			$text = mb_scrub($text, 'UTF-8');
-		} elseif (!preg_match('//u', $text)) {
-			$text = (string) iconv('UTF-8', 'UTF-8//IGNORE', $text);
-		}
-		$text = str_replace(array("\r\n", "\r", "\n", "\t"), ' ', $text);
-		return (string) preg_replace('/[\x{0000}-\x{001F}\x{007F}-\x{009F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+		return auvorechnungsimport_clean_text($text);
 	}
 
 	/**
@@ -59,12 +51,7 @@ class AuvoRechnungsimportLeftOutLinesService
 	 */
 	public static function normalizeReason($reason, $keepFourByteChars = true)
 	{
-		$reason = self::cleanText($reason);
-		if (!$keepFourByteChars) {
-			// Emoji and other characters outside the Basic Multilingual Plane: a database connection with utf8
-			// (utf8mb3, Dolibarr's conf.php) refuses them, and saving the review or the invoice note would fail.
-			$reason = (string) preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $reason);
-		}
+		$reason = auvorechnungsimport_clean_text($reason, false, $keepFourByteChars);
 		$reason = trim((string) preg_replace('/[ \t]{2,}/u', ' ', $reason));
 		return function_exists('mb_substr') ? mb_substr($reason, 0, self::REASON_MAX_LENGTH) : substr($reason, 0, self::REASON_MAX_LENGTH);
 	}

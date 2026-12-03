@@ -18,6 +18,7 @@
  */
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
+require_once __DIR__.'/auvorechnungsimport_text.php';
 
 /**
  * Reject requests without Dolibarr's current CSRF token.
@@ -720,7 +721,7 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 	}
 
 	$object->extraction_method = $method;
-	$object->extracted_data = json_encode($fields, JSON_UNESCAPED_UNICODE);
+	$object->extracted_data = auvorechnungsimport_encode_extracted($fields);
 	$object->fk_soc = $fkSoc;
 	$object->supplier_match_confidence = $confidence;
 	// Only a genuinely empty result counts as a hard failure - if we got at least

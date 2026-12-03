@@ -125,7 +125,7 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 			$import->filepath = '';
 			$import->status = $spamFlagged ? ImportedInvoice::STATUS_SPAM_REVIEW : ImportedInvoice::STATUS_QUEUED;
 			if ($spamFlagged) {
-				$import->extracted_data = json_encode(array('spam_detection' => array('header' => $spamHeaderName, 'value' => $spamHeaderValue)));
+				$import->extracted_data = auvorechnungsimport_encode_extracted(array('spam_detection' => array('header' => $spamHeaderName, 'value' => $spamHeaderValue)), 0);
 			}
 			// Identical bytes to an earlier import or an ECM file: keep the file for the record, but as a duplicate that is
 			// not analysed again. Spam review keeps its own status.
@@ -134,7 +134,7 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 			$hashMatch = AuvoRechnungsimportFileDuplicateService::find($this->db, $fileHashes['sha256'], $fileHashes['md5']);
 			if ($hashMatch && !$spamFlagged) {
 				$import->status = ImportedInvoice::STATUS_DUPLICATE;
-				$import->extracted_data = json_encode(array('duplicate_confirmation' => auvorechnungsimport_hash_duplicate_data($hashMatch, dol_now())), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+				$import->extracted_data = auvorechnungsimport_encode_extracted(array('duplicate_confirmation' => auvorechnungsimport_hash_duplicate_data($hashMatch, dol_now())), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 				if (!empty($hashMatch['fk_facture_fourn'])) $import->fk_facture_fourn = (int) $hashMatch['fk_facture_fourn'];
 				$duplicateFiles++;
 			} elseif (!$spamFlagged) {
