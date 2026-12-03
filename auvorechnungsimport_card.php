@@ -57,6 +57,10 @@ $object = new ImportedInvoice($db);
 if ($object->fetch($id) <= 0) {
 	accessforbidden('Not found');
 }
+// The review page is for supplier invoices; an expense receipt (#29) gets its own page.
+if (auvorechnungsimport_import_doc_type($db, $object->id) !== AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE) {
+	accessforbidden($langs->trans('AuvoRechnungsimportNotAnInvoiceImport'));
+}
 $deleteBlockedStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
 $canDeleteImport = !in_array((int) $object->status, $deleteBlockedStatuses, true);
 if (in_array($action, array('delete', 'confirm_delete'), true) && !$canDeleteImport) {

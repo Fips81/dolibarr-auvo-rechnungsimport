@@ -220,6 +220,9 @@ class Auvorechnungsimport extends DolibarrApi
 			}
 			$filter .= ($filter !== '' ? ' AND ' : '').'t.status = '.((int) $statusValue);
 		}
+		// Only supplier invoices (#29).
+		$docTypeSql = auvorechnungsimport_invoice_doc_type_sql($this->db, 't.');
+		if ($docTypeSql !== '') $filter .= ($filter !== '' ? ' AND ' : '').$docTypeSql;
 		$object = new ImportedInvoice($this->db);
 		$records = $object->fetchAll('DESC', 't.rowid', $limit, max(0, (int) $page) * $limit, $filter);
 		if (!is_array($records)) {

@@ -529,6 +529,7 @@ AuvoRechnungsimportCheckMissingDue=Weder Fälligkeitsdatum noch Zahlungsbedingun
 AuvoRechnungsimportDeleteBlockedStatuses=Löschen für Status sperren
 AuvoRechnungsimportDeleteBlockedStatusesHelp=Status über das Suchfeld hinzufügen und bei Bedarf einzeln entfernen. Für ausgewählte Status wird der Löschen-Button ausgeblendet und ein direkter Löschaufruf serverseitig abgewiesen.
 AuvoRechnungsimportDeleteBlocked=Importe mit diesem Status dürfen laut Moduleinstellung nicht gelöscht werden.
+AuvoRechnungsimportNotAnInvoiceImport=Dieser Import ist ein Spesenbeleg und keine Lieferantenrechnung.
 AuvoRechnungsimportErrFieldTooLong=%s ist mit %s Zeichen zu lang (maximal %s). Bitte kürzen.
 AuvoRechnungsimportLineNumber=Position %s
 AuvoRechnungsimportFieldLimitinvoice_ref=Lieferanten-Zeichen
