@@ -246,6 +246,7 @@ if ($mode === 'upload') {
 	exit;
 }
 
+$searchId = GETPOSTINT('search_id');
 $searchRef = trim((string) GETPOST('search_ref', 'alphanohtml'));
 $searchFilename = trim((string) GETPOST('search_filename', 'restricthtml'));
 // Date ranges from Dolibarr's date pickers: <name>day, <name>month, <name>year.
@@ -266,6 +267,7 @@ $filterStatuses = array_values(array_filter(array_map('intval', (array) GETPOST(
 $searchSource = GETPOST('search_source', 'alpha');
 // "Remove filters" button of the search row.
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
+	$searchId = 0;
 	$searchRef = $searchFilename = $searchMethod = $searchSupplier = $searchInvoiceRef = $searchAmount = $searchSource = '';
 	$filterStatuses = array();
 	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
@@ -277,6 +279,7 @@ $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = strtoupper(GETPOST('sortorder', 'aZ09'));
 $sortorder = in_array($sortorder, array('ASC', 'DESC'), true) ? $sortorder : 'DESC';
 $sortExpressions = array(
+	't.rowid' => 't.rowid',
 	't.ref' => 't.ref',
 	't.original_filename' => 't.original_filename',
 	't.date_creation' => 't.date_creation',
@@ -315,6 +318,7 @@ if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change f
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
+if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
 if ($searchRef !== '') $where[] = "t.ref LIKE '%".$db->escape($db->escapeforlike($searchRef))."%'";
 if ($searchFilename !== '') $where[] = "t.original_filename LIKE '%".$db->escape($db->escapeforlike($searchFilename))."%'";
 if ($searchDates['date_creation']['start']) $where[] = "t.date_creation >= '".$db->idate($searchDates['date_creation']['start'])."'";
@@ -358,7 +362,7 @@ if ($resql && ($count = $db->fetch_object($resql))) $total = (int) $count->nb;
 $num = min($limit, max(0, $total - $offset));
 
 $param = '';
-foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'search_source' => $searchSource) as $key => $value) {
+foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_id' => $searchId ?: '', 'search_ref' => $searchRef, 'search_filename' => $searchFilename, 'search_method' => $searchMethod, 'search_supplier' => $searchSupplier, 'search_invoice_ref' => $searchInvoiceRef, 'search_amount' => $searchAmount, 'search_source' => $searchSource) as $key => $value) {
 	if ($value !== '' && $value !== null) $param .= '&'.$key.'='.urlencode((string) $value);
 }
 foreach ($filterStatuses as $status) $param .= '&filter_status[]='.((int) $status);
@@ -385,7 +389,8 @@ $sourceLabels = array('manual' => 'AuvoRechnungsimportSourceManual', 'emailcolle
 // Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
 $contextpage = 'auvorechnungsimportlist';
 $arrayfields = array(
-	't.ref' => array('label' => 'Ref', 'checked' => 1, 'position' => 10),
+	't.rowid' => array('label' => 'ID', 'checked' => 1, 'position' => 5),
+	't.ref' => array('label' => 'Ref', 'checked' => 0, 'position' => 10),
 	't.original_filename' => array('label' => 'AuvoRechnungsimportOriginalFilename', 'checked' => 0, 'position' => 20),
 	't.date_creation' => array('label' => 'DateCreation', 'checked' => 0, 'position' => 30),
 	't.tms' => array('label' => 'DateModificationShort', 'checked' => 1, 'position' => 35),
@@ -426,6 +431,7 @@ print '<div class="div-table-responsive"><table class="noborder centpercent list
 
 // Search row
 print '<tr class="liste_titre">';
+if ($shown('t.rowid')) print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_id" value="'.($searchId ?: '').'"></td>';
 if ($shown('t.ref')) print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_ref" value="'.dol_escape_htmltag($searchRef).'"></td>';
 if ($shown('t.original_filename')) print '<td class="liste_titre"><input class="flat minwidth150" type="text" name="search_filename" value="'.dol_escape_htmltag($searchFilename).'"></td>';
 if ($shown('t.date_creation')) print '<td class="liste_titre center"><div class="nowrapfordate">'.$form->selectDate($searchDates['date_creation']['start'] ?: -1, 'search_date_creation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div><div class="nowrapfordate">'.$form->selectDate($searchDates['date_creation']['end'] ?: -1, 'search_date_creation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div></td>';
@@ -536,7 +542,8 @@ if ($records) {
 	foreach ($records as $rec) {
 		print '<tr class="oddeven">';
 		$data = $rec->getExtractedData();
-		if ($shown('t.ref')) print '<td>'.$rec->getNomUrl(1).'</td>';
+		if ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
+		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
 		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
 		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
 		if ($shown('t.tms')) print '<td>'.dol_print_date($rec->tms, 'dayhour').'</td>';
