@@ -9,6 +9,7 @@
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_doctype.php';
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/expenseforward.service.php';
+require_once __DIR__.'/leftoutlines.service.php';
 
 /**
  * Takes an employee's expense receipt into one of their Dolibarr expense reports (#29): an open draft or a new one.
@@ -24,6 +25,8 @@ class AuvoRechnungsimportExpenseReportService
 	const KIND_TRIP = 'trip';
 	const KIND_REIMBURSEMENT = 'reimbursement';
 	const TITLE_MAX_LENGTH = 255;
+	/** ExpenseReport::STATUS_VALIDATED, here so the pure helpers need no Dolibarr. */
+	const STATUS_VALIDATED = 2;
 
 	/**
 	 * Why a new report cannot be created with this header, '' when it can. Pure, testable.
@@ -195,6 +198,82 @@ class AuvoRechnungsimportExpenseReportService
 	}
 
 	/**
+	 * The user's reimbursements past draft, and reports without kind (made in Dolibarr): validated (waiting for
+	 * approval, the author can set it back to draft), approved or paid (settled: a receipt of their period is submitted
+	 * late). id => ref, status and period (YYYY-MM-DD). Trips do not settle a month.
+	 *
+	 * @param DoliDB $db
+	 * @param int    $userId
+	 * @return array<int,array{ref:string,status:int,start:string,end:string}>
+	 */
+	public static function ownSettled($db, $userId)
+	{
+		require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+		$settled = array();
+		$statuses = implode(',', array(ExpenseReport::STATUS_VALIDATED, ExpenseReport::STATUS_APPROVED, ExpenseReport::STATUS_CLOSED));
+		$resql = $db->query("SELECT e.rowid, e.ref, e.fk_statut, e.date_debut, e.date_fin FROM ".MAIN_DB_PREFIX."expensereport as e LEFT JOIN ".MAIN_DB_PREFIX."expensereport_extrafields as x ON x.fk_object = e.rowid"
+			." WHERE e.fk_user_author = ".((int) $userId)." AND e.entity IN (".getEntity('expensereport').") AND e.fk_statut IN (".$statuses.")"
+			." AND (x.auvori_kind IS NULL OR x.auvori_kind <> '".self::KIND_TRIP."') ORDER BY e.date_fin DESC");
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			$settled[(int) $obj->rowid] = array(
+				'ref' => (string) $obj->ref,
+				'status' => (int) $obj->fk_statut,
+				'start' => dol_print_date($db->jdate($obj->date_debut), '%Y-%m-%d'),
+				'end' => dol_print_date($db->jdate($obj->date_fin), '%Y-%m-%d'),
+			);
+		}
+		return $settled;
+	}
+
+	/**
+	 * The approved or paid reimbursement whose period holds the receipt date (the receipt is submitted late), null when
+	 * none. Pure, testable.
+	 *
+	 * @param array<int,array{ref:string,status:int,start:string,end:string}> $settled ownSettled()
+	 * @param string $date YYYY-MM-DD
+	 * @return array{id:int,ref:string,status:int,start:string,end:string}|null
+	 */
+	public static function lateTo(array $settled, $date)
+	{
+		foreach ($settled as $id => $report) {
+			if ((int) ($report['status'] ?? 0) === self::STATUS_VALIDATED) continue;
+			if (($report['start'] ?? '') <= $date && $date <= ($report['end'] ?? '')) return array('id' => (int) $id) + $report;
+		}
+		return null;
+	}
+
+	/**
+	 * The validated reimbursement (waiting for approval) whose period holds the receipt date, null when none: the receipt
+	 * belongs in it, so it has to be set back to draft first. Pure, testable.
+	 *
+	 * @param array<int,array{ref:string,status:int,start:string,end:string}> $settled ownSettled()
+	 * @param string $date YYYY-MM-DD
+	 * @return array{id:int,ref:string,status:int,start:string,end:string}|null
+	 */
+	public static function pendingAt(array $settled, $date)
+	{
+		foreach ($settled as $id => $report) {
+			if ((int) ($report['status'] ?? 0) === self::STATUS_VALIDATED && ($report['start'] ?? '') <= $date && $date <= ($report['end'] ?? '')) return array('id' => (int) $id) + $report;
+		}
+		return null;
+	}
+
+	/**
+	 * Why a late receipt cannot go into a report of this period, '' when it can: its date stays on the line and the
+	 * period is not widened, which Dolibarr refuses with EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES. Pure.
+	 *
+	 * @param string $date  YYYY-MM-DD
+	 * @param string $start YYYY-MM-DD
+	 * @param string $end   YYYY-MM-DD
+	 * @param bool   $blockOutside EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES
+	 * @return string
+	 */
+	public static function lateRefusal($date, $start, $end, $blockOutside)
+	{
+		return $blockOutside && ($date < $start || $date > $end) ? 'AuvoRechnungsimportReportLateBlocked' : '';
+	}
+
+	/**
 	 * Why this user cannot take receipts into expense reports at all, '' when they can.
 	 *
 	 * @param User $user
@@ -248,8 +327,31 @@ class AuvoRechnungsimportExpenseReportService
 				$db->rollback();
 				return $fail('AuvoRechnungsimportReportNotOwnDraft');
 			}
-			// The period covers every receipt in it.
-			if ($day < $report->date_debut || $day > $report->date_fin) {
+			$report->fetch_optionals();
+			$isTrip = (string) ($report->array_options['options_auvori_kind'] ?? '') === self::KIND_TRIP;
+			$settled = $isTrip ? array() : self::ownSettled($db, (int) $user->id);
+			$late = self::lateTo($settled, $date);
+			$holdsDate = dol_print_date($report->date_debut, '%Y-%m-%d') <= $date && $date <= dol_print_date($report->date_fin, '%Y-%m-%d');
+			if (!$holdsDate && self::pendingAt($settled, $date)) {
+				// A report waiting for approval holds the date: the receipt belongs there, set back to draft.
+				$db->rollback();
+				return $fail('AuvoRechnungsimportReportPending');
+			}
+			$today = dol_print_date(dol_now(), '%Y-%m-%d');
+			if ($late && !(dol_print_date($report->date_debut, '%Y-%m-%d') <= $today && $today <= dol_print_date($report->date_fin, '%Y-%m-%d'))) {
+				// Submitted late only into the current reimbursement, not an old draft.
+				$db->rollback();
+				return $fail('AuvoRechnungsimportReportLateOldDraft');
+			}
+			if ($late) {
+				// Submitted late: the line keeps the receipt date, the period of this report is not widened.
+				$lateRefusal = self::lateRefusal($date, dol_print_date($report->date_debut, '%Y-%m-%d'), dol_print_date($report->date_fin, '%Y-%m-%d'), (bool) getDolGlobalString('EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES'));
+				if ($lateRefusal !== '') {
+					$db->rollback();
+					return $fail($lateRefusal);
+				}
+			} elseif ($day < $report->date_debut || $day > $report->date_fin) {
+				// The period covers every receipt in it.
 				$report->date_debut = min($report->date_debut, $day);
 				$report->date_fin = max($report->date_fin, $day);
 				if ($report->update($user) <= 0) {
@@ -268,7 +370,20 @@ class AuvoRechnungsimportExpenseReportService
 				return $fail($headerRefusal);
 			}
 			if ($kind !== self::KIND_TRIP) $title = '';
-			$period = self::newPeriod($kind, $date, (bool) getDolGlobalString('EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH'));
+			// A reimbursement for a month already settled is submitted late: the new report is for the current month.
+			$settled = $kind === self::KIND_REIMBURSEMENT ? self::ownSettled($db, (int) $user->id) : array();
+			if (self::pendingAt($settled, $date) && !getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS')) {
+				// A reimbursement waiting for approval holds the date: set it back to draft and add the receipt there.
+				$db->rollback();
+				return $fail('AuvoRechnungsimportReportPending');
+			}
+			$late = self::lateTo($settled, $date);
+			$period = self::newPeriod($kind, $late ? dol_print_date(dol_now(), '%Y-%m-%d') : $date, (bool) getDolGlobalString('EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH'));
+			$lateRefusal = $late ? self::lateRefusal($date, $period[0], $period[1], (bool) getDolGlobalString('EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES')) : '';
+			if ($lateRefusal !== '') {
+				$db->rollback();
+				return $fail($lateRefusal);
+			}
 			// Like Dolibarr's card, no overlapping periods unless EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS, but only among
 			// reimbursements (the receipt goes into the open one); trips may overlap anything (two customers on one trip).
 			if ($kind === self::KIND_REIMBURSEMENT && !getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS') && self::reimbursementOverlaps($db, (int) $user->id, $period[0], $period[1])) {
@@ -300,7 +415,29 @@ class AuvoRechnungsimportExpenseReportService
 		foreach ($lines as $line) {
 			if ($error !== '') break;
 			// The project of the header is set on each line by the trigger EXPENSE_REPORT_DET_CREATE.
-			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $line['comment'], 0, 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
+			// A late receipt is flagged on the line; the details (settled report, receipt date) are in the private note.
+			$comment = $late ? trim($line['comment'].' '.$langs->transnoentitiesnoconv('AuvoRechnungsimportReportNoteFlag')) : $line['comment'];
+			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $comment, 0, 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
+		}
+		if ($error === '') {
+			// Private note of the report, one paragraph per receipt: origin (the import ref linked in an HTML note), a late
+			// receipt with the settled report, left-out lines with reason. Appended; the line comment only flags it.
+			$html = isModEnabled('fckeditor') && (bool) getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PRIVATE');
+			$noteLines = is_array($extracted['lines'] ?? null) ? $extracted['lines'] : array();
+			foreach (AuvoRechnungsimportLeftOutLinesService::storedDeletedLines($extracted) as $deletedLine) $noteLines[] = array_merge($deletedLine, array('deleted' => true));
+			$links = array((string) $import->ref => dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $import->id));
+			$originLines = array();
+			if ($late) {
+				$originLines[] = $langs->transnoentitiesnoconv('AuvoRechnungsimportNoteLateTo', $late['ref'], $late['id'], dol_print_date($day, 'day'));
+				$links[$late['ref']] = DOL_URL_ROOT.'/expensereport/card.php?id='.((int) $late['id']);
+			}
+			$note = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($langs, (string) $import->ref, '', false, array(), $noteLines, false, $html,
+				function ($amount) use ($langs) {
+					return price($amount, 0, $langs, 0, -1, 2);
+				},
+				AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON')), $links, $originLines);
+			$existing = trim((string) $report->note_private);
+			if ($report->update_note($existing === '' ? $note : $existing.($html ? "\n" : "\n\n").$note, '_private') < 0) $error = $report->error ?: 'ErrorRecordNotSaved';
 		}
 		if ($error === '') {
 			// Guarded: still the user's own open receipt, not taken into a report yet.

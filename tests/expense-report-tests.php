@@ -77,5 +77,16 @@ check($S::lineComment(array('expense_purpose' => ' Messe ')) === 'Messe', 'the p
 check($S::lineComment(array('expense_purpose' => 'Essen', 'expense_hospitality' => true, 'expense_participants' => 'Frau A')) === 'Essen; Participants: Frau A', 'participants with hospitality');
 check($S::lineComment(array('expense_participants' => 'Frau A')) === '', 'participants without hospitality are not named');
 
+// lateTo(), lateRefusal(): a receipt of a settled period is submitted late, the period of the report stays.
+$settled = array(12 => array('ref' => 'ER2611-0003', 'status' => 5, 'start' => '2026-11-01', 'end' => '2026-11-30'), 14 => array('ref' => 'ER2612-0001', 'status' => 2, 'start' => '2026-12-01', 'end' => '2026-12-31'));
+check($S::lateTo($settled, '2026-11-14') === array('id' => 12, 'ref' => 'ER2611-0003', 'status' => 5, 'start' => '2026-11-01', 'end' => '2026-11-30'), 'a receipt of an approved month is late, with the settled report');
+check($S::lateTo($settled, '2026-12-03') === null, 'a report waiting for approval does not make a receipt late');
+check($S::pendingAt($settled, '2026-12-03')['ref'] === 'ER2612-0001', 'it has to be set back to draft');
+check($S::pendingAt($settled, '2026-11-14') === null, 'an approved report is not pending');
+check($S::lateTo($settled, '2026-12-01') === null && $S::lateTo(array(), '2026-11-14') === null, 'not late outside a settled period');
+check($S::lateRefusal('2026-11-14', '2026-12-01', '2026-12-31', false) === '', 'a late line outside the period only warns in Dolibarr');
+check($S::lateRefusal('2026-11-14', '2026-12-01', '2026-12-31', true) === 'AuvoRechnungsimportReportLateBlocked', 'refused when Dolibarr blocks lines outside the period');
+check($S::lateRefusal('2026-12-02', '2026-12-01', '2026-12-31', true) === '', 'a date inside the period is never refused');
+
 echo $failures ? "expense-report-tests: $failures of $checks checks FAILED\n" : "expense-report-tests: $checks checks passed\n";
 exit($failures ? 1 : 0);

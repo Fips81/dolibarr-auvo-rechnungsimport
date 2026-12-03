@@ -481,6 +481,13 @@ AuvoRechnungsimportReportDateMissing=The receipt needs a date.
 AuvoRechnungsimportReportNoLines=The receipt has no line with an amount that can be taken.
 AuvoRechnungsimportReportNotOwnDraft=The expense report is not (or no longer) your own draft.
 AuvoRechnungsimportReportOverlap=There is already an expense report for this period. Please add the receipt to the open reimbursement (or set EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS = 1 in Dolibarr).
+AuvoRechnungsimportReportNoteFlag=[Note]
+AuvoRechnungsimportNoteLateTo=Submitted late to %s (ID %s), receipt date %s
+AuvoRechnungsimportReportLateBlocked=The period of the receipt date is already settled. It cannot be submitted late because lines outside the period of the expense report are blocked (EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES).
+AuvoRechnungsimportReportLateHint=The period of the receipt date is already settled with %s. The receipt is submitted late: it keeps its date, the period of the expense report stays, the note says so.
+AuvoRechnungsimportReportPending=A validated expense report still waiting for approval holds the receipt date. Please set it back to draft in Dolibarr and add the receipt there.
+AuvoRechnungsimportReportPendingHint=The receipt date lies in %s, which is still waiting for approval. Please set it back to draft in Dolibarr, then the receipt can be added there.
+AuvoRechnungsimportReportLateOldDraft=A receipt submitted late goes only into the current reimbursement (its period holds today) or a new one.
 AuvoRechnungsimportReceiptFeeType=Expense type
 AuvoRechnungsimportReceiptReasonRequired=A left-out line with an amount needs a reason.
 AuvoRechnungsimportExpenseDisabled=Expense receipts are switched off in the setup.

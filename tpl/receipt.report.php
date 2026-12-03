@@ -15,6 +15,10 @@ if ($reportPart === 'top') {
 $reportDrafts = AuvoRechnungsimportExpenseReportService::ownDrafts($db, (int) $user->id, $langs);
 // Without EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS an open reimbursement takes the receipt; no second one is offered.
 $reportAllowOverlapping = (bool) getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS');
+// Reimbursements past draft: a validated one (waiting for approval) holding the date must be set back to draft; an
+// approved or paid one makes the receipt late, into the current open reimbursement or a new one for the current month.
+$reportSettled = array();
+foreach (AuvoRechnungsimportExpenseReportService::ownSettled($db, (int) $user->id) as $settled) $reportSettled[] = $settled;
 // The choice saved with the receipt (AuvoRechnungsimportExpenseReceiptService::apply()).
 $reportChoice = is_array($extracted['expense_report_choice'] ?? null) ? $extracted['expense_report_choice'] : array();
 $reportId = (int) ($reportChoice['report_id'] ?? 0);
@@ -45,15 +49,17 @@ if (isModEnabled('project')) {
 }
 print '<tr class="auvorechnungsimport-report-trip"><td></td><td class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportReportTripHint').'</td></tr>';
 } else {
-print '<tr class="auvorechnungsimport-report-kinded"><td>'.$langs->trans('AuvoRechnungsimportReportChoice').'</td><td><select name="report_id" id="auvorechnungsimport-report-id" class="minwidth300" data-overlapping="'.($reportAllowOverlapping ? '1' : '0').'">';
+print '<tr class="auvorechnungsimport-report-kinded"><td>'.$langs->trans('AuvoRechnungsimportReportChoice').'</td><td><select name="report_id" id="auvorechnungsimport-report-id" class="minwidth300" data-overlapping="'.($reportAllowOverlapping ? '1' : '0').'" data-settled="'.dol_escape_htmltag(json_encode($reportSettled)).'" data-today="'.dol_print_date(dol_now(), '%Y-%m-%d').'">';
 print '<option value="0" data-kind="new"'.($reportId === 0 ? ' selected' : '').'>'.$langs->trans('AuvoRechnungsimportReportNew').'</option>';
 foreach ($reportDrafts as $draftId => $draft) {
 	print '<option value="'.((int) $draftId).'" data-kind="'.dol_escape_htmltag($draft['kind']).'" data-start="'.dol_escape_htmltag($draft['start']).'" data-end="'.dol_escape_htmltag($draft['end']).'"'.($reportId === (int) $draftId ? ' selected' : '').'>'.dol_escape_htmltag($draft['label']).'</option>';
 }
 print '</select></td></tr>';
+print '<tr id="auvorechnungsimport-report-late" hidden><td></td><td class="warning small" data-late="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReportLateHint', '__REF__')).'" data-pending="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReportPendingHint', '__REF__')).'"></td></tr>';
 // The report choice offers drafts of the kind (or without kind) whose period holds the receipt date, and a new one;
 // no new reimbursement while an open one (or one without kind) holds the date, unless overlapping periods are allowed (the server checks
-// the same). Trip fields only for a new trip. The purpose of the receipt follows kind, title, partner and project
+// the same). A reimbursement of an approved or paid period is submitted late: only an open reimbursement holding today,
+// or a new one for the current month; a validated one holding the date has to be set back to draft. A hint names it. Trip fields only for a new trip. The purpose of the receipt follows kind, title, partner and project
 // while it is empty or still the text set here. jQuery: select2 fires its change events there.
 print '<script>jQuery(function ($) {'
 	.' var id = $("#auvorechnungsimport-report-id"), kind = $("#auvorechnungsimport-report-kind"), purpose = $("input[name=purpose]"), date = $("input[name=invoice_date]");'
@@ -62,10 +68,18 @@ print '<script>jQuery(function ($) {'
 	.' if (kind.val() === "trip") parts.push($.trim($("input[name=report_title]").val()), text("[name=report_socid]"), text("[name=report_projectid]"));'
 	.' return parts.filter(function (p) { return p !== ""; }).join(" – "); };'
 	.' var auto = compose();'
+	.' var settled = JSON.parse(id.attr("data-settled") || "[]"), late = $("#auvorechnungsimport-report-late");'
 	.' var filter = function () { var k = kind.val(), d = date.val() || "", openReimbursement = false;'
-	.' var holds = function (o) { return d === "" || (o.getAttribute("data-start") <= d && d <= o.getAttribute("data-end")); };'
+	.' var at = function (x, pending) { return k === "reimbursement" && x !== "" ? settled.filter(function (s) { return (s.status === 2) === pending && s.start <= x && x <= s.end; })[0] : null; };'
+	.' var lateTo = at(d, false), pending = at(d, true);'
+	.' var day = lateTo ? id.attr("data-today") : d;'
+	.' var within = function (o, x) { return x === "" || (o.getAttribute("data-start") <= x && x <= o.getAttribute("data-end")); };'
+	.' var holds = function (o) { return lateTo ? o.getAttribute("data-kind") !== "trip" && within(o, day) : within(o, d); };'
+	.' var hint = late.find("td").last(), shown = pending || lateTo; late[0].hidden = !shown;'
+	.' if (shown) hint.text(hint.attr(pending ? "data-pending" : "data-late").replace("__REF__", shown.ref));'
 	.' id.find("option").each(function () { var dk = this.getAttribute("data-kind");'
-	.' if ((dk === "reimbursement" || dk === "") && holds(this)) openReimbursement = true;'
+	.' if ((dk === "reimbursement" || dk === "") && within(this, day)) openReimbursement = true;'
+	.' if (pending || (lateTo && settled.some(function (s) { return s.start <= day && day <= s.end; }))) openReimbursement = true;'
 	.' this.hidden = this.disabled = !(k !== "" && dk !== "new" && (dk === "" || dk === k) && holds(this)); });'
 	.' var newOption = id.find("option[data-kind=new]")[0];'
 	.' newOption.hidden = newOption.disabled = k === "" || (k === "reimbursement" && openReimbursement && id.attr("data-overlapping") !== "1");'

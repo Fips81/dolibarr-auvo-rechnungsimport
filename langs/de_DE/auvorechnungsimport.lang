@@ -481,6 +481,13 @@ AuvoRechnungsimportReportDateMissing=Der Beleg braucht ein Datum.
 AuvoRechnungsimportReportNoLines=Der Beleg hat keine Position mit Betrag, die übernommen werden kann.
 AuvoRechnungsimportReportNotOwnDraft=Die Spesenabrechnung ist kein eigener Entwurf (mehr).
 AuvoRechnungsimportReportOverlap=Für diesen Zeitraum gibt es schon eine Spesenabrechnung. Bitte den Beleg dem offenen Auslagenersatz zuordnen (oder in Dolibarr EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS = 1 setzen).
+AuvoRechnungsimportReportNoteFlag=[Notiz]
+AuvoRechnungsimportNoteLateTo=Nachgereicht zu %s (ID %s), Belegdatum %s
+AuvoRechnungsimportReportLateBlocked=Der Zeitraum des Belegdatums ist bereits abgerechnet. Nachreichen geht nicht, weil Positionen außerhalb des Zeitraums der Spesenabrechnung gesperrt sind (EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES).
+AuvoRechnungsimportReportLateHint=Der Zeitraum des Belegdatums ist bereits mit %s abgerechnet. Der Beleg wird nachgereicht: Er behält sein Datum, der Zeitraum der Spesenabrechnung bleibt, der Hinweis steht in der Notiz.
+AuvoRechnungsimportReportPending=Eine freigegebene Spesenabrechnung, die noch auf Genehmigung wartet, enthält das Belegdatum. Bitte setzen Sie diese in Dolibarr auf Entwurf zurück und fügen Sie den Beleg dort hinzu.
+AuvoRechnungsimportReportPendingHint=Das Belegdatum liegt in %s, die noch auf Genehmigung wartet. Bitte setzen Sie diese in Dolibarr auf Entwurf zurück, dann kann der Beleg dort hinzugefügt werden.
+AuvoRechnungsimportReportLateOldDraft=Ein nachgereichter Beleg geht nur in den aktuellen Auslagenersatz (Zeitraum mit dem heutigen Datum) oder einen neuen.
 AuvoRechnungsimportReceiptFeeType=Spesenart
 AuvoRechnungsimportReceiptReasonRequired=Eine weggelassene Position mit Betrag braucht einen Grund.
 AuvoRechnungsimportExpenseDisabled=Spesenbelege sind in der Einrichtung ausgeschaltet.

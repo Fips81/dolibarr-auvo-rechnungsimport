@@ -120,7 +120,9 @@ class AuvoRechnungsimportSupplierInvoiceService
 			formatAmount: function ($amount) use ($langs) {
 				return price($amount, 0, $langs, 0, -1, 2);
 			},
-			reasonMode: (string) $command->leftOutReasonMode
+			reasonMode: (string) $command->leftOutReasonMode,
+			// HTML note only: the import ref links to the module card (Dolibarr shows a plain note as text).
+			links: array((string) $object->ref => dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $object->id))
 		);
 		$invoice->cond_reglement_id = $request->paymentConditionId;
 		$invoice->mode_reglement_id = $request->paymentModeId;
