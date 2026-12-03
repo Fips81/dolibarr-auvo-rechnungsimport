@@ -49,20 +49,25 @@ if (!$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
 if ($expenseMode && !$canOwnExpenses) accessforbidden();
 
 $action = GETPOST('action', 'aZ09');
+// Dolibarr's upload form (form_attach_new_file) posts its button "sendit" instead of an action.
+if ($action === '' && GETPOSTISSET('sendit')) $action = 'upload';
 // Uploads and queue starts change import state, so reject link-triggered GET requests.
 if (in_array($action, array('upload', 'startqueue'), true) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
 	accessforbidden('POST required for state-changing action');
 }
 
-if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+// Invoices need the write right; in "My receipts" an employee uploads their own expense receipts.
+$canUpload = $expenseMode ? $canOwnExpenses : $user->hasRight('auvorechnungsimport', 'imports', 'write');
+if ($action == 'upload' && $canUpload) {
 	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
 	// Several PDFs or XML e-invoices at once: each is only stored and queued here - the analysis
 	// (text layer, OCR, matching) runs in the background worker, so the upload
 	// returns at once and isn't bound to the web request's time limit.
+	// userfile[] or, with MAIN_DISABLE_MULTIPLE_FILEUPLOAD, a single userfile.
 	$files = array();
-	if (!empty($_FILES['invoicefiles']['name']) && is_array($_FILES['invoicefiles']['name'])) {
-		foreach ($_FILES['invoicefiles']['name'] as $k => $name) {
-			$files[] = array('name' => $name, 'tmp_name' => $_FILES['invoicefiles']['tmp_name'][$k], 'error' => $_FILES['invoicefiles']['error'][$k]);
+	if (!empty($_FILES['userfile']['name'])) {
+		foreach ((array) $_FILES['userfile']['name'] as $k => $name) {
+			$files[] = array('name' => $name, 'tmp_name' => ((array) $_FILES['userfile']['tmp_name'])[$k] ?? '', 'error' => ((array) $_FILES['userfile']['error'])[$k] ?? UPLOAD_ERR_NO_FILE);
 		}
 	}
 	$queued = 0;
@@ -86,6 +91,11 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 		if ($fileHashes !== null) {
 			// Every earlier file with the same content is named, not only the best one.
 			$hashMatches = AuvoRechnungsimportFileDuplicateService::findAll($db, $fileHashes['sha256'], $fileHashes['md5']);
+			if ($hashMatches && $expenseMode) {
+				// An employee may not see the earlier import or document, so it is not linked.
+				$hashDuplicates[] = $langs->transnoentities('AuvoRechnungsimportHashDuplicateSkippedNoLink', dol_escape_htmltag($origname));
+				continue;
+			}
 			if ($hashMatches) {
 				$hashLinks = array();
 				foreach ($hashMatches as $hashMatch) {
@@ -108,6 +118,10 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 
 		$db->begin();
 		$ok = $object->create($user) > 0;
+		if ($ok && $expenseMode) {
+			// doc_type is not in ImportedInvoice::$fields (see auvorechnungsimport_doctype.php), so it is set here.
+			$ok = (bool) $db->query("UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".((int) $user->id)." WHERE rowid = ".((int) $object->id));
+		}
 		if ($ok) {
 			$destdir = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->id;
 			dol_mkdir($destdir);
@@ -144,7 +158,7 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 	if (!$queued && !$errors && !$hashDuplicates) {
 		setEventMessages($langs->trans('AuvoRechnungsimportErrNoFile'), null, 'errors');
 	}
-	header('Location: '.$_SERVER['PHP_SELF'].(GETPOST('mode', 'aZ09') === 'upload' ? '?mode=upload' : ''));
+	header('Location: '.$_SERVER['PHP_SELF'].($expenseMode ? '?mode=expense' : (GETPOST('mode', 'aZ09') === 'upload' ? '?mode=upload' : '')));
 	exit;
 }
 
@@ -205,19 +219,13 @@ llxHeader('', $title);
 print load_fiche_titre($title, '', 'fa-file-invoice');
 
 // Upload form on the upload view and the overview - not in the status lists
-if (!$expenseMode && ($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data" class="marginbottomonly">';
-	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="upload">';
-	print '<input type="hidden" name="mode" value="'.dol_escape_htmltag($mode).'">';
-	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('AuvoRechnungsimportUpload').'</td></tr>';
-	print '<tr class="oddeven"><td>';
-	print '<input type="file" name="invoicefiles[]" accept="application/pdf,.pdf,application/xml,text/xml,.xml" multiple required> ';
-	print '<input type="submit" class="button" value="'.$langs->trans('AuvoRechnungsimportUploadBtn').'">';
+// Dolibarr's own upload form (several files at once, size limits, "file too large" check in main.inc.php).
+if ($canUpload && ($expenseMode || $mode === 'upload' || $searchStatus === '')) {
+	require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
+	$formfile = new FormFile($db);
+	$formfile->form_attach_new_file($_SERVER['PHP_SELF'].($mode !== '' ? '?mode='.urlencode($mode) : ''), $langs->trans($expenseMode ? 'AuvoRechnungsimportUploadReceipts' : 'AuvoRechnungsimportUpload'), 0, 0, 1, 50, null, '', 1, '', 0, 'formuserfile', 'application/pdf,.pdf,application/xml,text/xml,.xml');
 	// The web server's upload limits are what usually stops a big batch.
-	print '<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag(ini_get('upload_max_filesize')), dol_escape_htmltag(ini_get('post_max_size'))).'</span>';
-	print '</td></tr></table></div>';
-	print '</form>';
+	print '<div class="opacitymedium small marginbottomonly">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag(ini_get('upload_max_filesize')), dol_escape_htmltag(ini_get('post_max_size'))).'</div>';
 }
 
 // Queue state: refresh the list by itself while invoices are being analysed.
