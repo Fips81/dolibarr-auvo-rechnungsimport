@@ -296,7 +296,9 @@ if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $searchDateFrom)) $where[] = "t.date_cre
 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $searchDateTo)) $where[] = "t.date_creation <= '".$db->idate(dol_stringtotime($searchDateTo.' 23:59:59'))."'";
 if ($searchMethod !== '') $where[] = "t.extraction_method LIKE '%".$db->escape($db->escapeforlike($searchMethod))."%'";
 if ($searchSupplier !== '') {
+	// The supplier of the import, or the recognized name while no supplier is assigned (shown as text in the list).
 	$supplierFilter = "s.nom LIKE '%".$db->escape($db->escapeforlike($searchSupplier))."%'";
+	$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND t.extracted_data LIKE '%\"supplier_name\":\"%".$db->escape($db->escapeforlike($searchSupplier))."%')";
 	if (ctype_digit($searchSupplier)) $supplierFilter .= ' OR t.fk_soc = '.((int) $searchSupplier);
 	$where[] = '('.$supplierFilter.')';
 }
@@ -393,16 +395,30 @@ print '<th class="center">'.$langs->trans('AuvoRechnungsimportLinesCol').'</th>'
 print_liste_field_titre($sortLabels['t.status'], $_SERVER['PHP_SELF'], 't.status', '', $param, '', $sortfield, $sortorder);
 print '</tr>';
 
-$sql = "SELECT t.* FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice as t";
+// The supplier comes with the query (one join instead of loading each supplier on its own).
+$sql = "SELECT t.*, s.nom as soc_name, s.name_alias as soc_name_alias, s.status as soc_status, s.client as soc_client, s.fournisseur as soc_fournisseur, s.code_fournisseur as soc_code_fournisseur";
+$sql .= " FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice as t";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = t.fk_soc AND s.entity IN (".getEntity('societe').")";
 $sql .= " WHERE ".$whereSql." ORDER BY ".$sortExpressions[$sortfield]." ".$sortorder;
 $sql .= $db->plimit($limit, $offset);
 $resql = $db->query($sql);
 $records = array();
+$listSuppliers = array();
 if ($resql) {
 	while ($row = $db->fetch_object($resql)) {
 		$rec = new ImportedInvoice($db);
 		$rec->setVarsFromFetchObj($row);
+		if ((int) $row->fk_soc > 0 && $row->soc_name !== null) {
+			$soc = new Societe($db);
+			$soc->id = (int) $row->fk_soc;
+			$soc->name = $soc->nom = (string) $row->soc_name;
+			$soc->name_alias = (string) $row->soc_name_alias;
+			$soc->status = (int) $row->soc_status;
+			$soc->client = (int) $row->soc_client;
+			$soc->fournisseur = (int) $row->soc_fournisseur;
+			$soc->code_fournisseur = (string) $row->soc_code_fournisseur;
+			$listSuppliers[$rec->id] = $soc;
+		}
 		$records[] = $rec;
 	}
 }
@@ -416,12 +432,13 @@ if ($records) {
 		print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';
 		print '<td>'.(isset($sourceLabels[$rec->source]) ? $langs->trans($sourceLabels[$rec->source]) : dol_escape_htmltag($rec->source)).'</td>';
 		print '<td>';
-		if ($rec->fk_soc > 0) {
-			$soc = new Societe($db);
-			if ($soc->fetch($rec->fk_soc) > 0) print $soc->getNomUrl(1);
-		} else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
-		print '</td>';
 		$data = $rec->getExtractedData();
+		// Assigned supplier with link; else the name recognized on the invoice as plain text, so the issuer is visible.
+		$recognizedSupplier = trim((string) ($data['supplier_name'] ?? ''));
+		if (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
+		elseif ($recognizedSupplier !== '') print '<span title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportSupplierRecognizedOnly')).'">'.dol_escape_htmltag($recognizedSupplier).'</span>';
+		else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
+		print '</td>';
 		print '<td>'.dol_escape_htmltag($data['invoice_ref'] ?? '').'</td>';
 		print '<td class="right nowraponall">'.(isset($data['amount_ttc']) && $data['amount_ttc'] !== null ? price($data['amount_ttc']) : '').'</td>';
 		print '<td class="center">';

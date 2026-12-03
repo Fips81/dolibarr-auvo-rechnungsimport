@@ -24,6 +24,7 @@ AuvoRechnungsimportOriginalFilename=File name
 AuvoRechnungsimportExtractionMethod=Extraction method
 AuvoRechnungsimportMatchConfidence=Match confidence
 AuvoRechnungsimportNoSupplierMatch=no supplier match
+AuvoRechnungsimportSupplierRecognizedOnly=Recognized on the invoice, not assigned to a supplier yet
 AuvoRechnungsimportDetectedVat=Detected VAT number
 AuvoRechnungsimportDetectedName=Detected company name
 AuvoRechnungsimportDetectedAmount=Detected amount

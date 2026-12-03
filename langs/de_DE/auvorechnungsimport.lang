@@ -24,6 +24,7 @@ AuvoRechnungsimportOriginalFilename=Dateiname
 AuvoRechnungsimportExtractionMethod=Erkennungsmethode
 AuvoRechnungsimportMatchConfidence=Treffergenauigkeit
 AuvoRechnungsimportNoSupplierMatch=kein Lieferant gefunden
+AuvoRechnungsimportSupplierRecognizedOnly=Auf der Rechnung erkannt, noch keinem Lieferanten zugeordnet
 AuvoRechnungsimportDetectedVat=Erkannte USt-IdNr.
 AuvoRechnungsimportDetectedName=Erkannter Firmenname
 AuvoRechnungsimportDetectedAmount=Erkannter Betrag
