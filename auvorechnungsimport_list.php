@@ -413,6 +413,18 @@ foreach ($arrayfields as $key => $field) {
 print getTitleFieldOfList($selectedfields, 0, $_SERVER['PHP_SELF'], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 print '</tr>';
 
+// A supplier for the list from its columns in a query row (no fetch per row).
+$listSupplier = function ($row, $idColumn) use ($db) {
+	$soc = new Societe($db);
+	$soc->id = (int) $row->$idColumn;
+	$soc->name = (string) $row->soc_name;
+	$soc->name_alias = (string) $row->soc_name_alias;
+	$soc->status = (int) $row->soc_status;
+	$soc->client = (int) $row->soc_client;
+	$soc->fournisseur = (int) $row->soc_fournisseur;
+	$soc->code_fournisseur = (string) $row->soc_code_fournisseur;
+	return $soc;
+};
 // The supplier comes with the query (one join instead of loading each supplier on its own).
 $sql = "SELECT t.*, s.nom as soc_name, s.name_alias as soc_name_alias, s.status as soc_status, s.client as soc_client, s.fournisseur as soc_fournisseur, s.code_fournisseur as soc_code_fournisseur";
 $sql .= " FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice as t";
@@ -427,17 +439,30 @@ if ($resql) {
 		$rec = new ImportedInvoice($db);
 		$rec->setVarsFromFetchObj($row);
 		if ((int) $row->fk_soc > 0 && $row->soc_name !== null) {
-			$soc = new Societe($db);
-			$soc->id = (int) $row->fk_soc;
-			$soc->name = $soc->nom = (string) $row->soc_name;
-			$soc->name_alias = (string) $row->soc_name_alias;
-			$soc->status = (int) $row->soc_status;
-			$soc->client = (int) $row->soc_client;
-			$soc->fournisseur = (int) $row->soc_fournisseur;
-			$soc->code_fournisseur = (string) $row->soc_code_fournisseur;
+			$soc = $listSupplier($row, 'fk_soc');
 			$listSuppliers[$rec->id] = $soc;
 		}
 		$records[] = $rec;
+	}
+}
+// A duplicate that was never analysed has no supplier and no recognized name: show the supplier of the existing
+// supplier invoice, or of the earlier import, it duplicates (one query each, only for these rows).
+$duplicateOf = array('invoice' => array(), 'import' => array());
+foreach ($records as $rec) {
+	if (isset($listSuppliers[$rec->id]) || trim((string) ($rec->getExtractedData()['supplier_name'] ?? '')) !== '') continue;
+	$duplicate = $rec->getExtractedData()['duplicate_confirmation'] ?? array();
+	if (!empty($duplicate['duplicate_of_supplier_invoice_id'])) $duplicateOf['invoice'][(int) $duplicate['duplicate_of_supplier_invoice_id']][] = $rec->id;
+	elseif (!empty($duplicate['duplicate_of_import_id'])) $duplicateOf['import'][(int) $duplicate['duplicate_of_import_id']][] = $rec->id;
+}
+foreach (array('invoice' => 'facture_fourn', 'import' => 'auvorechnungsimport_importedinvoice') as $kind => $table) {
+	if (!$duplicateOf[$kind]) continue;
+	$sql = "SELECT o.rowid as origin_id, s.rowid as soc_id, s.nom as soc_name, s.name_alias as soc_name_alias, s.status as soc_status, s.client as soc_client, s.fournisseur as soc_fournisseur, s.code_fournisseur as soc_code_fournisseur";
+	$sql .= " FROM ".MAIN_DB_PREFIX.$table." as o INNER JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = o.fk_soc AND s.entity IN (".getEntity('societe').")";
+	$sql .= " WHERE o.rowid IN (".$db->sanitize(implode(',', array_keys($duplicateOf[$kind]))).")";
+	$resql = $db->query($sql);
+	while ($resql && ($row = $db->fetch_object($resql))) {
+		$soc = $listSupplier($row, 'soc_id');
+		foreach ($duplicateOf[$kind][(int) $row->origin_id] ?? array() as $recId) $listSuppliers[$recId] = $soc;
 	}
 }
 
