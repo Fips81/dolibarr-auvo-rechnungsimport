@@ -448,7 +448,6 @@ AuvoRechnungsimportForwardEmployee=Mitarbeiter
 AuvoRechnungsimportForwarded=%s wurde an den Mitarbeiter weitergeleitet.
 AuvoRechnungsimportMenuMyReceipts=Meine Belege
 AuvoRechnungsimportIssuer=Aussteller
-AuvoRechnungsimportReceiptTitle=Beleg %s
 AuvoRechnungsimportReceiptPurpose=Anlass
 AuvoRechnungsimportReceiptPurposeHint=z. B. Kundentermin Müller, Köln
 AuvoRechnungsimportReceiptHospitality=Bewirtung
@@ -481,6 +480,7 @@ AuvoRechnungsimportReportModuleOff=Das Modul Spesenabrechnungen ist nicht aktiv.
 AuvoRechnungsimportReportDateMissing=Der Beleg braucht ein Datum.
 AuvoRechnungsimportReportNoLines=Der Beleg hat keine Position mit Betrag, die übernommen werden kann.
 AuvoRechnungsimportReportNotOwnDraft=Die Spesenabrechnung ist kein eigener Entwurf (mehr).
+AuvoRechnungsimportReportOverlap=Für diesen Zeitraum gibt es schon eine Spesenabrechnung. Bitte den Beleg dem offenen Auslagenersatz zuordnen (oder in Dolibarr EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS = 1 setzen).
 AuvoRechnungsimportReceiptFeeType=Spesenart
 AuvoRechnungsimportReceiptReasonRequired=Eine weggelassene Position mit Betrag braucht einen Grund.
 AuvoRechnungsimportExpenseDisabled=Spesenbelege sind in der Einrichtung ausgeschaltet.

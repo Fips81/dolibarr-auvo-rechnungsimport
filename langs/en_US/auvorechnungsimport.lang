@@ -448,7 +448,6 @@ AuvoRechnungsimportForwardEmployee=Employee
 AuvoRechnungsimportForwarded=%s was forwarded to the employee.
 AuvoRechnungsimportMenuMyReceipts=My receipts
 AuvoRechnungsimportIssuer=Issuer
-AuvoRechnungsimportReceiptTitle=Receipt %s
 AuvoRechnungsimportReceiptPurpose=Purpose
 AuvoRechnungsimportReceiptPurposeHint=e.g. customer meeting Miller, Cologne
 AuvoRechnungsimportReceiptHospitality=Hospitality
@@ -481,6 +480,7 @@ AuvoRechnungsimportReportModuleOff=The expense report module is not enabled.
 AuvoRechnungsimportReportDateMissing=The receipt needs a date.
 AuvoRechnungsimportReportNoLines=The receipt has no line with an amount that can be taken.
 AuvoRechnungsimportReportNotOwnDraft=The expense report is not (or no longer) your own draft.
+AuvoRechnungsimportReportOverlap=There is already an expense report for this period. Please add the receipt to the open reimbursement (or set EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS = 1 in Dolibarr).
 AuvoRechnungsimportReceiptFeeType=Expense type
 AuvoRechnungsimportReceiptReasonRequired=A left-out line with an amount needs a reason.
 AuvoRechnungsimportExpenseDisabled=Expense receipts are switched off in the setup.

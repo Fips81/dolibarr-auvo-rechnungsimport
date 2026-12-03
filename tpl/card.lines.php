@@ -18,7 +18,8 @@
 		// Keep the same editable table available even if text/OCR/XML found no
 		// positions. The user must explicitly enter the VAT rate (including 0).
 		$smallBusiness19 = !empty($extracted['small_business_19_detected']);
-		$lines = array(0 => array('source' => 'manual', 'ref_supplier' => '', 'gtin' => '', 'label' => '', 'qty' => '', 'price' => null, 'price_base' => $smallBusiness19 ? 'TTC' : 'HT', 'vat_rate' => $smallBusiness19 ? 0 : null, 'total' => 0, 'fk_product' => 0));
+		// A receipt is entered in gross prices, as printed on it.
+		$lines = array(0 => array('source' => 'manual', 'ref_supplier' => '', 'gtin' => '', 'label' => '', 'qty' => '', 'price' => null, 'price_base' => $smallBusiness19 || !empty($isReceipt) ? 'TTC' : 'HT', 'vat_rate' => $smallBusiness19 ? 0 : null, 'total' => 0, 'fk_product' => 0));
 	}
 	$smallBusiness19 = !empty($extracted['small_business_19_detected']);
 	if (!empty($lines)) {

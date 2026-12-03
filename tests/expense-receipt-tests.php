@@ -117,6 +117,19 @@ check($out[0]['fk_c_type_fees'] === 3, 'an active expense type is taken, as a nu
 check($out[1]['fk_c_type_fees'] === 1 && $out[2]['fk_c_type_fees'] === 1, 'an inactive or missing expense type becomes the default');
 check(!isset($S::applyLines($stored, $request)['lines'][0]['fk_c_type_fees']), 'without the list of types, nothing is set');
 
+// grossLines(): receipt lines in gross prices where the gross total stays to the cent.
+$gl = $S::grossLines(array(
+	array('qty' => 1, 'price' => 126.04, 'vat_rate' => 19, 'price_base' => 'HT'),
+	array('qty' => 3, 'price' => 0.99, 'vat_rate' => 19, 'price_base' => 'HT'),
+	array('qty' => 2, 'price' => 3.99, 'vat_rate' => 7, 'price_base' => 'TTC'),
+	array('qty' => 1, 'price' => 10, 'vat_rate' => null, 'price_base' => 'HT'),
+	array('qty' => 0, 'price' => 10, 'vat_rate' => 19, 'price_base' => 'HT'),
+));
+check($gl[0]['price'] === 149.99 && $gl[0]['price_base'] === 'TTC' && $gl[0]['total'] === 149.99, 'a net line becomes gross (Kassenbon 126,04 + 19 % = 149,99)');
+check($gl[1]['price'] === 0.99 && $gl[1]['price_base'] === 'HT', 'stays net where a gross unit price would change the total by a cent');
+check($gl[2]['price'] === 3.99 && $gl[2]['price_base'] === 'TTC', 'a gross line stays as it is');
+check($gl[3]['price_base'] === 'HT' && $gl[4]['price_base'] === 'HT', 'without VAT rate or quantity nothing is converted');
+
 if ($failures) {
 	echo "expense-receipt-tests: $failures of $checks checks failed\n";
 	exit(1);

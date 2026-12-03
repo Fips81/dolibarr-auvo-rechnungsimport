@@ -8,6 +8,7 @@
 
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_doctype.php';
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_text.php';
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_amounts.php';
 require_once __DIR__.'/leftoutlines.service.php';
 require_once __DIR__.'/expenseforward.service.php';
 
@@ -142,6 +143,29 @@ class AuvoRechnungsimportExpenseReceiptService
 			$lines[] = $line;
 		}
 		return array('lines' => $lines, 'error' => '');
+	}
+
+	/**
+	 * A receipt's lines in gross prices, as on a receipt: a net line with a known VAT rate gets its gross unit price,
+	 * where that keeps the line's gross total to the cent (otherwise it stays net). Pure, testable.
+	 *
+	 * @param array<int,array<string,mixed>> $lines
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function grossLines(array $lines)
+	{
+		foreach ($lines as $i => $line) {
+			if (!is_array($line) || ($line['price_base'] ?? 'HT') === 'TTC' || ($line['vat_rate'] ?? null) === null || ($line['price'] ?? null) === null) continue;
+			$qty = (float) ($line['qty'] ?? 0);
+			if ($qty == 0.0) continue;
+			$gross = auvorechnungsimport_calculate_review_line_totals($qty, (float) $line['price'], (float) str_replace(',', '.', (string) $line['vat_rate']), 'HT')['gross'];
+			$unit = round($gross / $qty, 2);
+			if (abs($unit * $qty - $gross) >= 0.005) continue;
+			$lines[$i]['price'] = $unit;
+			$lines[$i]['price_base'] = 'TTC';
+			$lines[$i]['total'] = $gross;
+		}
+		return $lines;
 	}
 
 	/**

@@ -18,6 +18,29 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		$this->db = $db;
 	}
 
+	/**
+	 * Expense report card (#29): title, business partner and project only for a business trip, the title marked as
+	 * required there (checked on validation by the module's trigger). Follows the kind select while it is edited.
+	 *
+	 * @param array<string,mixed> $parameters
+	 * @param CommonObject        $object
+	 * @param string              $action
+	 * @param HookManager         $hookmanager
+	 * @return int
+	 */
+	public function formObjectOptions($parameters, &$object, &$action, $hookmanager)
+	{
+		if (!in_array('expensereportcard', explode(':', (string) ($parameters['context'] ?? '')), true)) return 0;
+		$kind = (string) ($object->array_options['options_auvori_kind'] ?? '');
+		$this->resprints = '<script>jQuery(function ($) {'
+			.' var rows = $(".field_options_auvori_title, .field_options_auvori_soc, .field_options_auvori_project");'
+			.' $(".field_options_auvori_title td:first-child").addClass("fieldrequired");'
+			.' var show = function () { var select = $("[name=options_auvori_kind]"); rows.toggle((select.length ? select.val() : '.json_encode($kind).') === "trip"); };'
+			.' $(document).on("change", "[name=options_auvori_kind]", show); show();'
+			.' });</script>';
+		return 0;
+	}
+
 	/** Add the import operation to Email Collector's operation list. */
 	public function addMoreActionsEmailCollector($parameters, &$object, &$action, $hookmanager)
 	{

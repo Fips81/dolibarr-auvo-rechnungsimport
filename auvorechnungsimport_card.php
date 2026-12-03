@@ -1106,10 +1106,10 @@ if (!empty($showReviewEditor)) {
 	}
 	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
-	// Expense report of the receipt (#29), on top: an open draft of the employee or a new one; taken with "attachreport".
+	// Expense report of the receipt (#29), in the receipt block: an open draft of the employee or a new one; taken with "attachreport".
 	// Enter in a field saves (the first submit button of a form is its default), it does not take the receipt.
 	if ($isReceipt && $canEdit) print '<button type="submit" name="action" value="savereceipt" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px"></button>';
-	if ($isReceipt && $canEdit && AuvoRechnungsimportExpenseReportService::refusal($user) === '') require __DIR__.'/tpl/receipt.report.php';
+	$receiptReportShown = $isReceipt && $canEdit && AuvoRechnungsimportExpenseReportService::refusal($user) === '';
 	if ($isReceipt) {
 		require __DIR__.'/tpl/receipt.fields.php';
 		print load_fiche_titre($langs->trans('AuvoRechnungsimportReceiptReviewTitle'), '', 'supplier_invoice');
@@ -1134,16 +1134,21 @@ if (!empty($showReviewEditor)) {
 	print '</table>';
 	if ($isReceipt && $canEdit && !$structuredSelfBlocked) print '</fieldset>';
 
+	// A receipt is entered in gross prices, as printed on it.
+	if ($isReceipt) $reviewView->lines = AuvoRechnungsimportExpenseReceiptService::grossLines($reviewView->lines);
 	require __DIR__.'/tpl/card.lines.php';
-	print '<div id="auvorechnungsimport-tax-country-error" class="error small" style="display:none"></div>';
-	print '<div id="auvorechnungsimport-required-fields" class="warning small" style="display:none"></div>';
+	// Supplier invoice checks (tax country, supplier and bank fields) do not apply to a receipt: no blocks for them.
+	if (!$isReceipt) {
+		print '<div id="auvorechnungsimport-tax-country-error" class="error small" style="display:none"></div>';
+		print '<div id="auvorechnungsimport-required-fields" class="warning small" style="display:none"></div>';
+	}
 	print '<div class="center marginbottomonly">';
 	// Incomplete e-invoice: no creation; saving only if the admin setting allows it (enforced server-side as well).
 	$structuredBlocksCreate = !empty($reviewView->structured['incomplete']) || !empty($reviewView->structured['supplier']['ambiguous']) || $structuredSelfBlocked || $isReceipt;
 	$structuredBlocksSave = $structuredSelfBlocked || $isReceipt || ($structuredBlocksCreate && empty($reviewView->structured['allow_save']));
 	if ($isReceipt && $canEdit) print '<button type="submit" name="action" value="savereceipt" class="button button-save">'.$langs->trans('Save').'</button>';
 	// Saves the receipt first, then takes it into the expense report chosen on top (only where that section is shown).
-	if ($isReceipt && $canEdit && AuvoRechnungsimportExpenseReportService::refusal($user) === '') print '<button type="submit" name="action" value="attachreport" class="button">'.$langs->trans('AuvoRechnungsimportReportAttachBtn').'</button>';
+	if (!empty($receiptReportShown)) print '<button type="submit" name="action" value="attachreport" class="button">'.$langs->trans('AuvoRechnungsimportReportAttachBtn').'</button>';
 	if (!$structuredBlocksSave) print '<button type="submit" name="action" value="savereview" class="button auvorechnungsimport-save-review">'.$langs->trans('AuvoRechnungsimportSaveReview').'</button>';
 	if ($canCreateSupplierInvoice && !$structuredBlocksCreate) {
 		// Keep the dialog's translated labels together as one safely encoded payload (shared by the draft and the validate button).

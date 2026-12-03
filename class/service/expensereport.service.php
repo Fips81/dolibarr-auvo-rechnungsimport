@@ -15,8 +15,8 @@ require_once __DIR__.'/expenseforward.service.php';
  *
  * One report per business trip, with title and business partner or project on the header (module extrafields, see
  * modAuvoRechnungsimport::createExpenseReportExtraFields()); a reimbursement needs nothing. Each booked line of the
- * receipt becomes one line of the report (quantity 1, its gross amount, its expense type and VAT rate, the project of
- * the header), all linked to the receipt file copied to the report. The receipt then has status imported and
+ * receipt becomes one line of the report (quantity 1, its gross amount, its expense type and VAT rate; the project of
+ * the header comes from the module's trigger), all linked to the receipt file copied to the report. The receipt then has status imported and
  * fk_expensereport.
  */
 class AuvoRechnungsimportExpenseReportService
@@ -41,6 +41,19 @@ class AuvoRechnungsimportExpenseReportService
 		if (trim((string) $title) === '') return 'AuvoRechnungsimportReportTitleMissing';
 		if ((int) $socId <= 0 && (int) $projectId <= 0) return 'AuvoRechnungsimportReportPartnerMissing';
 		return '';
+	}
+
+	/**
+	 * Why an expense report cannot be validated, '' when it can (trigger EXPENSE_REPORT_VALIDATE). Only a business trip
+	 * has required fields; a report without kind (made in Dolibarr before or without the module) is not held up. Pure.
+	 *
+	 * @param array<string,mixed> $arrayOptions Extrafields of the report (options_auvori_*)
+	 * @return string Translation key or ''
+	 */
+	public static function validateRefusal(array $arrayOptions)
+	{
+		if (($arrayOptions['options_auvori_kind'] ?? '') !== self::KIND_TRIP) return '';
+		return self::headerRefusal(self::KIND_TRIP, (string) ($arrayOptions['options_auvori_title'] ?? ''), (int) ($arrayOptions['options_auvori_soc'] ?? 0), (int) ($arrayOptions['options_auvori_project'] ?? 0));
 	}
 
 	/**
@@ -91,12 +104,14 @@ class AuvoRechnungsimportExpenseReportService
 	}
 
 	/**
-	 * The user's open expense report drafts, for the choice on the receipt page: id => "(PROV12) Business trip – Fair, 01/12/2026 - 05/12/2026".
+	 * The user's open expense report drafts, for the choice on the receipt page: id => label ("(PROV12) Business trip –
+	 * Fair, 01/12/2026 - 05/12/2026"), kind ('' for a report made in Dolibarr without the module's fields) and period
+	 * (YYYY-MM-DD).
 	 *
 	 * @param DoliDB    $db
 	 * @param int       $userId
 	 * @param Translate $langs
-	 * @return array<int,string>
+	 * @return array<int,array{label:string,kind:string,start:string,end:string}>
 	 */
 	public static function ownDrafts($db, $userId, $langs)
 	{
@@ -114,9 +129,69 @@ class AuvoRechnungsimportExpenseReportService
 		while ($resql && ($obj = $db->fetch_object($resql))) {
 			$kind = in_array($obj->auvori_kind, array(self::KIND_TRIP, self::KIND_REIMBURSEMENT), true) ? $langs->transnoentitiesnoconv($obj->auvori_kind === self::KIND_TRIP ? 'AuvoRechnungsimportReportKindTrip' : 'AuvoRechnungsimportReportKindReimbursement') : '';
 			$label = trim($kind.((string) $obj->auvori_title !== '' ? ' – '.$obj->auvori_title : ''), ' –');
-			$drafts[(int) $obj->rowid] = trim($obj->ref.' '.$label).', '.dol_print_date($db->jdate($obj->date_debut), 'day').' - '.dol_print_date($db->jdate($obj->date_fin), 'day');
+			$drafts[(int) $obj->rowid] = array(
+				'label' => trim($obj->ref.' '.$label).', '.dol_print_date($db->jdate($obj->date_debut), 'day').' - '.dol_print_date($db->jdate($obj->date_fin), 'day'),
+				'kind' => $kind !== '' ? (string) $obj->auvori_kind : '',
+				'start' => dol_print_date($db->jdate($obj->date_debut), '%Y-%m-%d'),
+				'end' => dol_print_date($db->jdate($obj->date_fin), '%Y-%m-%d'),
+			);
 		}
 		return $drafts;
+	}
+
+	/**
+	 * Period of a new report for a receipt of this date: a reimbursement covers the receipt's month when Dolibarr prefills
+	 * new reports with the current month (EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH; the receipt's month, so a late
+	 * receipt lands in its own month), else just the receipt date. Pure, testable.
+	 *
+	 * @param string $kind         trip or reimbursement
+	 * @param string $date         YYYY-MM-DD
+	 * @param bool   $prefillMonth EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH
+	 * @return array{0:string,1:string} start and end, YYYY-MM-DD
+	 */
+	public static function newPeriod($kind, $date, $prefillMonth)
+	{
+		if ($kind !== self::KIND_REIMBURSEMENT || !$prefillMonth) return array($date, $date);
+		return array(substr($date, 0, 8).'01', date('Y-m-t', (int) strtotime(substr($date, 0, 8).'01')));
+	}
+
+	/**
+	 * Whether a new reimbursement may be offered for a receipt of this date: not while an open reimbursement covers the
+	 * date and Dolibarr does not allow overlapping periods (EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS); the receipt goes
+	 * into that one then. Pure, testable.
+	 *
+	 * @param array<int,array{label:string,kind:string,start:string,end:string}> $drafts ownDrafts()
+	 * @param bool   $allowOverlapping EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS
+	 * @param string $date             YYYY-MM-DD
+	 * @return bool
+	 */
+	public static function newReimbursementAllowed(array $drafts, $allowOverlapping, $date)
+	{
+		if ($allowOverlapping) return true;
+		foreach ($drafts as $draft) {
+			// A draft without kind (made in Dolibarr) is the usual monthly report: it counts like a reimbursement.
+			if (($draft['kind'] ?? '') !== self::KIND_TRIP && ($draft['start'] ?? '') <= $date && $date <= ($draft['end'] ?? '')) return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the user has a reimbursement or a report without kind (made in Dolibarr), not cancelled, whose period
+	 * overlaps this one. Unlike Dolibarr's periodExists(), business trips do not count: they may overlap a month of
+	 * reimbursements.
+	 *
+	 * @param DoliDB $db
+	 * @param int    $userId
+	 * @param string $start YYYY-MM-DD
+	 * @param string $end   YYYY-MM-DD
+	 * @return bool
+	 */
+	public static function reimbursementOverlaps($db, $userId, $start, $end)
+	{
+		$resql = $db->query("SELECT e.rowid FROM ".MAIN_DB_PREFIX."expensereport as e LEFT JOIN ".MAIN_DB_PREFIX."expensereport_extrafields as x ON x.fk_object = e.rowid"
+			." WHERE e.fk_user_author = ".((int) $userId)." AND e.entity IN (".getEntity('expensereport').") AND e.fk_statut <> ".ExpenseReport::STATUS_CANCELED
+			." AND (x.auvori_kind IS NULL OR x.auvori_kind <> '".self::KIND_TRIP."') AND e.date_debut <= '".$db->escape($end)."' AND e.date_fin >= '".$db->escape($start)."'".$db->plimit(1));
+		return $resql && $db->num_rows($resql) > 0;
 	}
 
 	/**
@@ -128,7 +203,8 @@ class AuvoRechnungsimportExpenseReportService
 	public static function refusal($user)
 	{
 		if (!isModEnabled('expensereport')) return 'AuvoRechnungsimportReportModuleOff';
-		if (!$user->hasRight('expensereport', 'creer')) return 'NotEnoughPermissions';
+		// Reading is needed too: Dolibarr's card refuses a report its author may not read (and so its deletion).
+		if (!$user->hasRight('expensereport', 'creer') || !$user->hasRight('expensereport', 'lire')) return 'NotEnoughPermissions';
 		return '';
 	}
 
@@ -172,8 +248,6 @@ class AuvoRechnungsimportExpenseReportService
 				$db->rollback();
 				return $fail('AuvoRechnungsimportReportNotOwnDraft');
 			}
-			$report->fetch_optionals();
-			$projectId = (int) ($report->array_options['options_auvori_project'] ?? 0);
 			// The period covers every receipt in it.
 			if ($day < $report->date_debut || $day > $report->date_fin) {
 				$report->date_debut = min($report->date_debut, $day);
@@ -194,8 +268,15 @@ class AuvoRechnungsimportExpenseReportService
 				return $fail($headerRefusal);
 			}
 			if ($kind !== self::KIND_TRIP) $title = '';
-			$report->date_debut = $day;
-			$report->date_fin = $day;
+			$period = self::newPeriod($kind, $date, (bool) getDolGlobalString('EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH'));
+			// Like Dolibarr's card, no overlapping periods unless EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS, but only among
+			// reimbursements (the receipt goes into the open one); trips may overlap anything (two customers on one trip).
+			if ($kind === self::KIND_REIMBURSEMENT && !getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS') && self::reimbursementOverlaps($db, (int) $user->id, $period[0], $period[1])) {
+				$db->rollback();
+				return $fail('AuvoRechnungsimportReportOverlap');
+			}
+			$report->date_debut = dol_stringtotime($period[0].' 12:00:00', 0);
+			$report->date_fin = dol_stringtotime($period[1].' 12:00:00', 0);
 			$report->fk_user_author = (int) $user->id;
 			$report->fk_user_validator = (int) $user->fk_user > 0 ? (int) $user->fk_user : 0;
 			$report->status = ExpenseReport::STATUS_DRAFT;
@@ -218,7 +299,8 @@ class AuvoRechnungsimportExpenseReportService
 
 		foreach ($lines as $line) {
 			if ($error !== '') break;
-			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $line['comment'], $projectId, 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
+			// The project of the header is set on each line by the trigger EXPENSE_REPORT_DET_CREATE.
+			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $line['comment'], 0, 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
 		}
 		if ($error === '') {
 			// Guarded: still the user's own open receipt, not taken into a report yet.

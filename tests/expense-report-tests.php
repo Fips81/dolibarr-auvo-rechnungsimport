@@ -29,6 +29,29 @@ check($S::headerRefusal('trip', 'Messe Köln', 0, 0) === 'AuvoRechnungsimportRep
 check($S::headerRefusal('trip', 'Messe Köln', 3, 0) === '', 'a trip with a business partner');
 check($S::headerRefusal('trip', 'Messe Köln', 0, 9) === '', 'a trip with a project');
 
+// validateRefusal(): only a business trip has required fields when the report is validated.
+check($S::validateRefusal(array()) === '', 'a report without kind (made in Dolibarr) is not held up');
+check($S::validateRefusal(array('options_auvori_kind' => 'reimbursement')) === '', 'a reimbursement needs nothing');
+check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori_title' => 'Messe')) === 'AuvoRechnungsimportReportPartnerMissing', 'a trip without partner or project is refused');
+check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori_soc' => '4')) === 'AuvoRechnungsimportReportTitleMissing', 'a trip without title is refused');
+check($S::validateRefusal(array('options_auvori_kind' => 'trip', 'options_auvori_title' => 'Messe', 'options_auvori_project' => '9')) === '', 'a complete trip is validated');
+
+// newReimbursementAllowed(): no new reimbursement while an open one holds the date, unless overlapping is allowed.
+$drafts = array(5 => array('label' => '(PROV5)', 'kind' => 'trip', 'start' => '2026-12-01', 'end' => '2026-12-31'), 7 => array('label' => '(PROV7)', 'kind' => '', 'start' => '2026-12-01', 'end' => '2026-12-31'));
+check(!$S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'a draft without kind (made in Dolibarr) holding the date counts like a reimbursement');
+unset($drafts[7]);
+check($S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'an open trip does not hold up a new reimbursement');
+$drafts[4] = array('label' => '(PROV4)', 'kind' => 'reimbursement', 'start' => '2026-11-01', 'end' => '2026-11-30');
+check($S::newReimbursementAllowed($drafts, false, '2026-12-03'), 'an open reimbursement of another month does not hold up a new one');
+check(!$S::newReimbursementAllowed($drafts, false, '2026-11-30'), 'an open reimbursement holding the date takes the receipt');
+check($S::newReimbursementAllowed($drafts, true, '2026-11-30'), 'unless overlapping periods are allowed');
+
+// newPeriod(): a new reimbursement covers the receipt's month when Dolibarr prefills the current month.
+check($S::newPeriod('reimbursement', '2026-02-14', true) === array('2026-02-01', '2026-02-28'), 'the receipt month (February)');
+check($S::newPeriod('reimbursement', '2028-02-14', true) === array('2028-02-01', '2028-02-29'), 'a leap year');
+check($S::newPeriod('reimbursement', '2026-02-14', false) === array('2026-02-14', '2026-02-14'), 'without the setting the receipt date');
+check($S::newPeriod('trip', '2026-02-14', true) === array('2026-02-14', '2026-02-14'), 'a trip starts on the receipt date');
+
 // reportLines(): one line per booked line with an amount, quantity 1 and the gross amount.
 $lines = array(
 	array('mode' => 'book', 'label' => 'Übernachtung', 'qty' => 2, 'price' => 100, 'vat_rate' => 7, 'price_base' => 'HT', 'fk_c_type_fees' => 4),

@@ -5,14 +5,20 @@
 /** @var array<int,string> $changedFields */
 /** @var bool $canEdit */
 /** @var Translate $langs */
+/** @var bool $receiptReportShown */
 // The employee's fields of an expense receipt (#29), inside the review form of the page (its action
 // savereceipt); rendering only, the page prepared everything. The amount comes from the lines.
 
 $recognized = is_array($extracted['expense_recognized'] ?? null) ? $extracted['expense_recognized'] : array();
 $hospitality = !empty($extracted['expense_hospitality']);
 
-print '<div class="div-table-responsive-no-min"><table class="border centpercent tableforfield">';
-print '<tr class="liste_titre"><td colspan="2">'.img_picto('', 'fa-receipt', 'class="pictofixedwidth"').$langs->trans('AuvoRechnungsimportReceiptTitle', (int) $object->id).' &nbsp; '.$object->getLibStatut(5).'</td></tr>';
+// With the expense report choice (tpl/receipt.report.php): its kind on top, the report at the bottom of this block.
+if (!empty($receiptReportShown)) print load_fiche_titre($langs->trans('AuvoRechnungsimportReportSection'), '', 'trip');
+print '<div class="div-table-responsive-no-min"><table class="border centpercent tableforfield" id="auvorechnungsimport-report">';
+if (!empty($receiptReportShown)) {
+	$reportPart = 'top';
+	require __DIR__.'/receipt.report.php';
+}
 
 print '<tr><td class="titlefield">'.$langs->trans('Date').'</td><td>';
 $receiptDate = (string) ($extracted['invoice_date'] ?? '');
@@ -48,6 +54,10 @@ if (!$canEdit) {
 	print '</div></td></tr>';
 }
 
+if (!empty($receiptReportShown)) {
+	$reportPart = 'bottom';
+	require __DIR__.'/receipt.report.php';
+}
 print '</table></div>';
 // Taken into an expense report: the status panel says so already.
 if (!$canEdit && (int) $object->status !== ImportedInvoice::STATUS_IMPORTED) print '<div class="opacitymedium margintoponly">'.$langs->trans('AuvoRechnungsimportReceiptReadOnly').'</div>';

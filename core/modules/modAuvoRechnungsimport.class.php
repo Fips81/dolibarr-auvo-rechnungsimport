@@ -38,7 +38,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->need_dolibarr_version = array(19, 0);
 
 		$this->module_parts = array(
-			'triggers' => 0,
+			'triggers' => 1, // expense report rules (#29), see core/triggers/
 			'login' => 0,
 			'substitutions' => 0,
 			'menus' => 0,
@@ -46,7 +46,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'tpl' => 0,
 			'barcode' => 0,
 			'models' => 0,
-			'hooks' => array('data' => array('emailcollectorcard', 'emailcolector', 'emailcollector')),
+			'hooks' => array('data' => array('emailcollectorcard', 'emailcolector', 'emailcollector', 'expensereportcard')),
 		);
 
 		$this->dirs = array('/auvorechnungsimport/temp');
