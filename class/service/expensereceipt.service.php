@@ -14,7 +14,8 @@ require_once __DIR__.'/expenseforward.service.php';
 /**
  * What an employee fills in on their expense receipt (#29): date, purpose, hospitality with participants, project, and
  * corrections of the recognized lines (the amount follows from them). Stored in the recognized data of the import; the
- * recognized date is kept once ("expense_recognized") so the reviewer can see what the employee changed.
+ * recognized date and lines are kept once ("expense_recognized"): the reviewer sees what the employee changed, and a
+ * receipt given back to the invoice review goes back as recognized.
  */
 class AuvoRechnungsimportExpenseReceiptService
 {
@@ -54,7 +55,7 @@ class AuvoRechnungsimportExpenseReceiptService
 
 		// What the recognition found, kept once, before the first change by the employee.
 		if (!isset($extracted['expense_recognized'])) {
-			$extracted['expense_recognized'] = array('invoice_date' => $extracted['invoice_date'] ?? null);
+			$extracted['expense_recognized'] = array('invoice_date' => $extracted['invoice_date'] ?? null, 'lines' => $extracted['lines'] ?? array());
 		}
 		$clean = function ($text, $max) use ($keepFourByteChars) {
 			return mb_substr(trim(auvorechnungsimport_clean_text((string) $text, false, $keepFourByteChars)), 0, $max);
@@ -106,6 +107,23 @@ class AuvoRechnungsimportExpenseReceiptService
 			$lines[] = $line;
 		}
 		return array('lines' => $lines, 'error' => '');
+	}
+
+	/**
+	 * The recognized data as before the employee's changes: date and lines back from the snapshot, the employee's
+	 * fields removed. Used when a receipt is given back to the invoice review. Pure, testable.
+	 *
+	 * @param array<string,mixed> $extracted
+	 * @return array<string,mixed>
+	 */
+	public static function restoreRecognized(array $extracted)
+	{
+		$recognized = is_array($extracted['expense_recognized'] ?? null) ? $extracted['expense_recognized'] : array();
+		foreach (array('invoice_date', 'lines') as $key) {
+			if (array_key_exists($key, $recognized)) $extracted[$key] = $recognized[$key];
+		}
+		foreach (array('expense_recognized', 'expense_purpose', 'expense_hospitality', 'expense_participants', 'expense_project_id') as $key) unset($extracted[$key]);
+		return $extracted;
 	}
 
 	/**

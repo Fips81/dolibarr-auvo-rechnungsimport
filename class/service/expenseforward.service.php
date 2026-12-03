@@ -8,12 +8,14 @@
 
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_doctype.php';
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_settings.php';
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_text.php';
+require_once __DIR__.'/expensereceipt.service.php';
 
 /**
  * Forward an import to an employee (#29): a document in the invoice import that the employee paid personally becomes
  * their expense receipt (doc_type expense, fk_user_expense). It then leaves the invoice pages and shows under
- * "My receipts". A receipt can be forwarded on to another employee, or given back to the invoice review. No supplier
- * invoice is touched; the recognized data stays as it is.
+ * "My receipts". A receipt can be forwarded on to another employee, or given back to the invoice review (as recognized,
+ * without the employee's changes). No supplier invoice is touched.
  */
 class AuvoRechnungsimportExpenseForwardService
 {
@@ -122,7 +124,10 @@ class AuvoRechnungsimportExpenseForwardService
 		);
 		if ($reason !== '') return $reason;
 
-		return self::guardedUpdate($db, $import, $user, "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."', fk_user_expense = NULL",
+		// Back as recognized: the employee's corrections and fields do not go to the invoice review.
+		$extracted = json_decode((string) ($import->extracted_data ?? ''), true);
+		$restored = auvorechnungsimport_encode_extracted(AuvoRechnungsimportExpenseReceiptService::restoreRecognized(is_array($extracted) ? $extracted : array()), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		return self::guardedUpdate($db, $import, $user, "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE."', fk_user_expense = NULL, extracted_data = '".$db->escape($restored)."'",
 			"doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."' AND fk_user_expense = ".((int) $ownerId));
 	}
 
@@ -133,7 +138,7 @@ class AuvoRechnungsimportExpenseForwardService
 	 * @param DoliDB          $db
 	 * @param ImportedInvoice $import
 	 * @param User            $user  Current user
-	 * @param string          $set   SET part (built from constants and integers only)
+	 * @param string          $set   SET part (constants, integers and escaped values only)
 	 * @param string          $guard Condition on the state that was read (constants and integers only)
 	 * @return string '' on success, else the translation key of the reason
 	 */

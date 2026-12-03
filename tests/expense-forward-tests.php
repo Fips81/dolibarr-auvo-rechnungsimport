@@ -47,6 +47,10 @@ class StubDb
 	{
 		return array('sql' => 'describe');
 	}
+	public function escape($text)
+	{
+		return addslashes($text);
+	}
 	public function affected_rows($resql)
 	{
 		return $this->affected;
@@ -141,11 +145,18 @@ check($gb(true, true, true, 'expense', 1, 12) === 'AuvoRechnungsimportForwardWro
 $db = new StubDb();
 $db->docType = 'expense';
 $db->owner = 5; // the current user
+$import = (object) array('id' => 42, 'status' => 1, 'fk_facture_fourn' => 0, 'extracted_data' => json_encode(array(
+	'invoice_date' => '2026-11-30', 'lines' => array(array('label' => 'Room', 'price' => 80)), 'expense_purpose' => 'Kunde',
+	'expense_recognized' => array('invoice_date' => '2026-11-26', 'lines' => array(array('label' => 'Room', 'price' => 100))),
+)));
 $employee = new StubUser();
 $employee->canWrite = false;
 check(AuvoRechnungsimportExpenseForwardService::giveBack($db, $import, $employee) === '', 'the employee gives the receipt back');
 $update = end($db->queries);
-check(strpos($update, "SET doc_type = 'invoice', fk_user_expense = NULL, fk_user_modif = 5") !== false, 'the update makes it an invoice import without employee');
+check(strpos($update, "SET doc_type = 'invoice', fk_user_expense = NULL, extracted_data = ") !== false && strpos($update, "fk_user_modif = 5 WHERE") !== false, 'the update makes it an invoice import without employee');
+preg_match("/extracted_data = '(.*)', fk_user_modif/", $update, $m);
+$restored = json_decode(stripslashes($m[1] ?? ''), true);
+check(($restored['invoice_date'] ?? null) === '2026-11-26' && ($restored['lines'][0]['price'] ?? null) === 100 && !isset($restored['expense_purpose']) && !isset($restored['expense_recognized']), 'it goes back as recognized, without changes and fields of the employee');
 check(strpos($update, "AND doc_type = 'expense' AND fk_user_expense = 5") !== false && strpos($update, 'status IN (1,3,9)') !== false, 'the update only touches this open receipt of this employee');
 $db = new StubDb();
 $db->docType = 'expense';

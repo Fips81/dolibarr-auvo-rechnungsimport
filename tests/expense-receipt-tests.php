@@ -39,7 +39,7 @@ check($data['expense_purpose'] === 'Kundentermin Köln 🙂', 'purpose keeps uml
 check($data['expense_hospitality'] === true && $data['expense_participants'] === 'Frau A, Herr B', 'hospitality with participants');
 check($data['expense_project_id'] === 12, 'project id');
 check($data['lines'] === $recognized['lines'], 'apply() leaves the lines alone');
-check($data['expense_recognized'] === array('invoice_date' => '2026-11-26'), 'the recognized date is kept');
+check($data['expense_recognized'] === array('invoice_date' => '2026-11-26', 'lines' => $recognized['lines']), 'the recognized date and lines are kept');
 $again = $S::apply($data, array('date' => '', 'purpose' => '', 'project_id' => ''))['data'];
 check($again['expense_recognized']['invoice_date'] === '2026-11-26', 'kept only once, not overwritten by a later save');
 check($again['invoice_date'] === null, 'an empty date is stored as empty');
@@ -53,6 +53,15 @@ check(!isset($S::apply($recognized, array('date' => 'x'))['data']['expense_recog
 check($S::changedFields($recognized) === array(), 'nothing changed before the employee saved');
 check($S::changedFields($data) === array('invoice_date'), 'the date changed');
 check($S::changedFields($S::apply($recognized, array('date' => '2026-11-26'))['data']) === array(), 'the same date is not a change');
+
+// restoreRecognized(): back as recognized, the employee's fields removed.
+$changed = $data;
+$changed['lines'] = array(array('label' => 'Room 12'));
+$back = $S::restoreRecognized($changed);
+check($back['invoice_date'] === '2026-11-26' && $back['lines'] === $recognized['lines'], 'date and lines come back as recognized');
+check(!array_key_exists('expense_purpose', $back) && !array_key_exists('expense_recognized', $back) && !array_key_exists('expense_project_id', $back), 'the employee fields are removed');
+check($back['supplier_name'] === 'Hotel Adler', 'the rest stays');
+check($S::restoreRecognized($recognized) === $recognized, 'a receipt the employee never saved stays as it is');
 
 // applyLines(): only the employee's line fields; product and mapping stay as stored; no deletion.
 $stored = array(
