@@ -17,6 +17,8 @@
  * so the prefill is dropped there and an entered code is checked before anything is created.
  */
 
+require_once __DIR__.'/auvorechnungsimport_settings.php';
+
 /**
  * Dolibarr's numbering module for customer and supplier codes (SOCIETE_CODECLIENT_ADDON), or null.
  *
@@ -163,7 +165,7 @@ function auvorechnungsimport_customer_no_field_exists($db)
  */
 function auvorechnungsimport_customer_no_mode($db)
 {
-	$target = auvorechnungsimport_customer_no_target(getDolGlobalString('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET', 'extrafield'));
+	$target = auvorechnungsimport_customer_no_target(auvorechnungsimport_setting_text('AUVORECHNUNGSIMPORT_CUSTOMER_NO_TARGET'));
 	return auvorechnungsimport_customer_no_effective_target($target, $target === 'extrafield' && auvorechnungsimport_customer_no_field_exists($db));
 }
 

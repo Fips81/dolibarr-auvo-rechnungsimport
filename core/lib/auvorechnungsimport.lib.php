@@ -21,6 +21,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once __DIR__.'/auvorechnungsimport_text.php';
 require_once __DIR__.'/auvorechnungsimport_doctype.php';
 require_once __DIR__.'/auvorechnungsimport_suppliermatch.php';
+require_once __DIR__.'/auvorechnungsimport_settings.php';
 
 /**
  * Reject requests without Dolibarr's current CSRF token.
@@ -604,7 +605,7 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 	if ($fields === null) {
 		$ocrText = '';
 		$ocrLayoutText = '';
-		$ocrMaxPages = getDolGlobalInt('AUVORECHNUNGSIMPORT_OCR_MAXPAGES', 5);
+		$ocrMaxPages = auvorechnungsimport_ocr_max_pages();
 		// Layout text first: it is cheap (external process) and tells whether the
 		// PDF has a text layer at all. For image-only PDFs (scans) smalot is
 		// skipped - it would decode the full page images into PHP memory just to
@@ -641,7 +642,7 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 		// A missing IBAN counts too when the PDF has images: bank details are often part of a footer image.
 		if (empty($fields['supplier_vat']) || empty($fields['invoice_ref']) || empty($fields['amount_ttc'])
 			|| (empty($fields['iban']) && empty($fields['supplier_iban']) && auvorechnungsimport_pdf_has_images($abspath))) {
-			$ocrLangs = getDolGlobalString('AUVORECHNUNGSIMPORT_OCR_LANGS', 'deu+fra+eng');
+			$ocrLangs = auvorechnungsimport_ocr_langs();
 			$ocrText = auvorechnungsimport_extract_ocr($abspath, $ocrLangs, $ocrMaxPages, $ocrLayoutText);
 			if (!empty($ocrText)) {
 				$ocrFields = auvorechnungsimport_parse_fields($ocrText);
@@ -888,12 +889,7 @@ function auvorechnungsimport_is_own_company_supplier(?DoliDB $db, $fields = arra
 	// Catch OCR spacing/letter-splitting so the tenant cannot be mistaken for an external supplier.
 	global $mysoc;
 	$ownNames = array(getDolGlobalString('MAIN_INFO_SOCIETE_NOM'));
-	$aliasValue = getDolGlobalString('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES');
-	$aliasValue = str_replace(array('\\r\\n', '\\n', '\\r', "\r\n", "\r", "\n"), ';', $aliasValue);
-	foreach (explode(';', $aliasValue) as $alias) {
-		$alias = trim($alias);
-		if ($alias !== '') $ownNames[] = $alias;
-	}
+	foreach (auvorechnungsimport_own_company_aliases() as $alias) $ownNames[] = $alias;
 	if (is_object($mysoc) && !empty($mysoc->name)) $ownNames[] = (string) $mysoc->name;
 	$ownVat = auvorechnungsimport_normalize_vat(getDolGlobalString('MAIN_INFO_TVAINTRA'));
 	// Own tax number (Steuernummer): Dolibarr keeps it as professional id 1 (MAIN_INFO_SIREN), the same field the module
@@ -975,7 +971,7 @@ function auvorechnungsimport_lookup_bank_from_iban($iban)
 {
 	static $cache = array();
 	$none = array('bank_name' => '', 'bic' => '');
-	if (!getDolGlobalInt('AUVORECHNUNGSIMPORT_BANK_LOOKUP')) return $none;
+	if (!auvorechnungsimport_bank_lookup_enabled()) return $none;
 	$iban = strtoupper(preg_replace('/\s+/', '', (string) $iban));
 	if (!preg_match('/^DE[0-9]{20}$/', $iban) || !auvorechnungsimport_iban_mod97_valid($iban)) return $none;
 	$bankCode = substr($iban, 4, 8);
@@ -2504,7 +2500,7 @@ function auvorechnungsimport_attach_original($object, $invoice)
 function auvorechnungsimport_index_attachment($invoice, $dir, $filename, $sourcePath = '')
 {
 	global $db;
-	if (!isModEnabled('ecm') || !getDolGlobalInt('AUVORECHNUNGSIMPORT_HASHCHECK_ECM', 1) || !is_file($dir.'/'.$filename)) return 0;
+	if (!isModEnabled('ecm') || !auvorechnungsimport_hashcheck_ecm_enabled() || !is_file($dir.'/'.$filename)) return 0;
 	try {
 		$relativeDir = auvorechnungsimport_ecm_relative_dir(DOL_DATA_ROOT, $dir);
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."ecm_files WHERE filepath = '".$db->escape($relativeDir)."' AND filename = '".$db->escape($filename)."'";
@@ -2883,7 +2879,7 @@ function auvorechnungsimport_queue_start()
 		return false;
 	}
 	dol_mkdir(dirname(auvorechnungsimport_queue_lockfile()));
-	$php = trim(getDolGlobalString('AUVORECHNUNGSIMPORT_PHP_CLI_PATH'));
+	$php = auvorechnungsimport_php_cli_path();
 	if ($php === '') {
 		$php = PHP_BINDIR.(DIRECTORY_SEPARATOR === '\\' ? '\\php.exe' : '/php');
 	}
@@ -3021,7 +3017,7 @@ function auvorechnungsimport_line_mode_keywords()
 {
 	$rules = array();
 	foreach (array('cost' => 'AUVORECHNUNGSIMPORT_KEYWORDS_COST', 'skip' => 'AUVORECHNUNGSIMPORT_KEYWORDS_SKIP') as $mode => $const) {
-		$rules[$mode] = array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/', getDolGlobalString($const))), 'strlen'));
+		$rules[$mode] = array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/', auvorechnungsimport_setting_text($const))), 'strlen'));
 	}
 	return $rules;
 }
@@ -3351,7 +3347,7 @@ function auvorechnungsimport_payment_hint_terms()
 	$terms = array('transfer' => array(), 'debit' => array());
 	$ocrToLocale = array('deu' => 'de_DE', 'eng' => 'en_US', 'fra' => 'fr_FR', 'ita' => 'it_IT', 'spa' => 'es_ES', 'nld' => 'nl_NL', 'por' => 'pt_PT');
 	$locales = array();
-	foreach (explode('+', getDolGlobalString('AUVORECHNUNGSIMPORT_OCR_LANGS', 'deu+fra+eng')) as $ocrCode) {
+	foreach (explode('+', auvorechnungsimport_ocr_langs()) as $ocrCode) {
 		$ocrCode = strtolower(trim($ocrCode));
 		if (isset($ocrToLocale[$ocrCode])) $locales[] = $ocrToLocale[$ocrCode];
 	}

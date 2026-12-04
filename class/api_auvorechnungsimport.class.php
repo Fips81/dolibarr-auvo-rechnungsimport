@@ -256,7 +256,7 @@ class Auvorechnungsimport extends DolibarrApi
 		$filetoremove = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
 
 		// Same rule as in the card.
-		$blocked = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
+		$blocked = auvorechnungsimport_delete_blocked_statuses();
 		if (in_array((int) $object->status, $blocked, true)) {
 			throw new RestException(409, 'Deleting is blocked for imports in this status');
 		}

@@ -9,6 +9,7 @@
 
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_reminder.php';
 require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_doctype.php';
+require_once dirname(__DIR__, 2).'/core/lib/auvorechnungsimport_settings.php';
 
 /**
  * Reminder digest: one mail that lists the imports still waiting for someone (queued, to review, ready to import,
@@ -193,13 +194,13 @@ class AuvoRechnungsimportReminderService
 	 */
 	public static function run($db, $langs, $isTest = false)
 	{
-		$recipients = auvorechnungsimport_reminder_parse_recipients(getDolGlobalString('AUVORECHNUNGSIMPORT_REMINDER_EMAIL'), function ($address) { return isValidEmail($address); });
+		$recipients = auvorechnungsimport_reminder_parse_recipients(auvorechnungsimport_reminder_email(), function ($address) { return isValidEmail($address); });
 		if (!$recipients) return array('state' => 'disabled', 'sent' => 0, 'detail' => '');
 		$rows = self::fetchWaiting($db);
 		if ($rows === null) return array('state' => 'error', 'sent' => 0, 'detail' => $db->lasterror());
 		$now = dol_now();
 		if (!$isTest) {
-			$rows = self::dueRows($rows, $now, max(1, getDolGlobalInt('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 2)));
+			$rows = self::dueRows($rows, $now, auvorechnungsimport_reminder_period_days());
 			if (!$rows) return array('state' => 'nothing_due', 'sent' => 0, 'detail' => '');
 		}
 		$message = self::buildMessage($langs, $rows, $now, $isTest);

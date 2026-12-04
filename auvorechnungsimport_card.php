@@ -61,8 +61,7 @@ if ($object->fetch($id) <= 0) {
 if (auvorechnungsimport_import_doc_type($db, $object->id) !== AUVORECHNUNGSIMPORT_DOC_TYPE_INVOICE) {
 	accessforbidden($langs->trans('AuvoRechnungsimportNotAnInvoiceImport'));
 }
-$deleteBlockedStatuses = array_map('intval', array_filter(explode(',', getDolGlobalString('AUVORECHNUNGSIMPORT_DELETE_BLOCKED_STATUSES')), 'strlen'));
-$canDeleteImport = !in_array((int) $object->status, $deleteBlockedStatuses, true);
+$canDeleteImport = !in_array((int) $object->status, auvorechnungsimport_delete_blocked_statuses(), true);
 if (in_array($action, array('delete', 'confirm_delete'), true) && !$canDeleteImport) {
 	accessforbidden($langs->trans('AuvoRechnungsimportDeleteBlocked'));
 }
@@ -84,7 +83,7 @@ if ($structuredState['locked'] !== null) {
 	}
 }
 $structuredIncomplete = $structuredState['active'] && !empty($structuredState['missing']);
-$structuredAllowSave = getDolGlobalString('AUVORECHNUNGSIMPORT_EINVOICE_INCOMPLETE_MODE', 'reject_only') === 'allow_save';
+$structuredAllowSave = auvorechnungsimport_einvoice_incomplete_mode() === 'allow_save';
 // Structured e-invoice: the supplier is determined by VAT ID / tax number only, not chosen freely.
 $structuredSupplierMatch = $structuredState['locked'] !== null
 	? auvorechnungsimport_structured_find_suppliers($db, $structuredState['locked']['supplier']['vat'], $structuredState['locked']['supplier']['tax_id'])
@@ -102,25 +101,23 @@ $canCreateSupplierInvoice = $user->hasRight('fournisseur', 'facture', 'creer') |
 $canValidateSupplierInvoice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS')
 	? $user->hasRight('fournisseur', 'supplier_invoice_advance', 'validate')
 	: $canCreateSupplierInvoice;
-$updateBuypriceMode = getDolGlobalString('AUVORECHNUNGSIMPORT_UPDATE_BUYPRICE_MODE', 'auto');
-if (!in_array($updateBuypriceMode, array('auto', 'allow', 'deny'), true)) $updateBuypriceMode = 'auto';
-$createOrderMode = getDolGlobalString('AUVORECHNUNGSIMPORT_CREATE_ORDER_MODE', 'allow');
-if (!in_array($createOrderMode, array('auto', 'allow', 'deny'), true)) $createOrderMode = 'allow';
+$updateBuypriceMode = auvorechnungsimport_update_buyprice_mode();
+$createOrderMode = auvorechnungsimport_create_order_mode();
 $allowCreateOrder = $canCreateOrder && $createOrderMode !== 'deny';
-$allowValidateInvoiceButton = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_RELEASE_ORDER_BUTTON', 1) === 1;
-$canCreateSupplierAndBank = getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) && $user->hasRight('societe', 'creer');
+$allowValidateInvoiceButton = auvorechnungsimport_validate_button_shown();
+$canCreateSupplierAndBank = auvorechnungsimport_autocreate_supplier_enabled() && $user->hasRight('societe', 'creer');
 // Adding a missing VAT ID / tax number of an e-invoice to the chosen partner only needs Dolibarr's right to edit partners.
 $canFillSupplierIds = $user->hasRight('societe', 'creer');
 // Our customer number at the supplier (BT-46): into the module's extrafield, the supplier code or nowhere (#24).
 $customerNoMode = auvorechnungsimport_customer_no_mode($db);
-$checkGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID', 1) === 1;
-$requireGermanTaxId = getDolGlobalInt('AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID', 0) === 1;
+$checkGermanTaxId = auvorechnungsimport_german_tax_id_checked();
+$requireGermanTaxId = auvorechnungsimport_german_tax_id_required();
 $canCreateProduct = isModEnabled('variants') && $user->hasRight('produit', 'creer');
 // The reference of such a new product is an entry only if the setting says so or Dolibarr's numbering cannot assign one itself.
-$newProductRefRequired = getDolGlobalInt('AUVORECHNUNGSIMPORT_NEW_PRODUCT_REF_REQUIRED', 0) === 1 || !auvorechnungsimport_product_ref_is_automatic();
+$newProductRefRequired = auvorechnungsimport_new_product_ref_required_setting() || !auvorechnungsimport_product_ref_is_automatic();
 // Purchase accounting account of such a new product: hide, show or required (setting).
-$buyAccountMode = auvorechnungsimport_buy_account_mode(getDolGlobalString('AUVORECHNUNGSIMPORT_NEW_PRODUCT_BUY_ACCOUNT', 'hide'));
-$leftOutReasonMode = AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON', 'optional'));
+$buyAccountMode = auvorechnungsimport_buy_account_setting();
+$leftOutReasonMode = AuvoRechnungsimportLeftOutLinesService::reasonMode(auvorechnungsimport_setting_text('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON'));
 // A new simple product from a line without match (product or service, depending on the type chosen).
 $canCreateNewProduct = (isModEnabled('product') && $user->hasRight('produit', 'creer')) || (isModEnabled('service') && $user->hasRight('service', 'creer'));
 
@@ -339,7 +336,7 @@ if (in_array($action, array('createinvoice', 'createinvoice_validate'), true) &&
 		$lineInputError = 'AuvoRechnungsimportErrFieldTooLong';
 		$lineInputErrorMessage = implode(' ', $lengthMessages);
 	}
-	$allowDraftTotalMismatch = getDolGlobalInt('AUVORECHNUNGSIMPORT_ALLOW_DRAFT_TOTAL_MISMATCH', 0) === 1;
+	$allowDraftTotalMismatch = auvorechnungsimport_draft_total_mismatch_allowed();
 	$refSupplier = trim($reviewRequest->invoiceRef);
 	$invoiceDate = trim($reviewRequest->invoiceDate);
 	$headerInputError = $refSupplier === '' ? 'AuvoRechnungsimportErrSupplierRefRequired' : '';
@@ -873,7 +870,7 @@ $reviewView = AuvoRechnungsimportReviewViewModel::build($db, $object, $extracted
 	'can_create_supplier_bank' => $canCreateSupplierAndBank,
 	'can_fill_supplier_ids' => $canFillSupplierIds,
 	// Why new suppliers/bank accounts cannot be created: the module setting is off, or the user lacks the right.
-	'create_disabled_reason' => $canCreateSupplierAndBank ? '' : (getDolGlobalInt('AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER', 0) ? 'right' : 'setting'),
+	'create_disabled_reason' => $canCreateSupplierAndBank ? '' : (auvorechnungsimport_autocreate_supplier_enabled() ? 'right' : 'setting'),
 	'tenant_country' => (string) ($mysoc->country_code ?? ''),
 	'tenant_uses_vat' => getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1,
 	'tax_country_mismatch' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTaxCountryMismatch'),
@@ -945,8 +942,7 @@ if (!empty($showReviewEditor)) {
 	$selfSupplierBlocked = !empty($previewSupplierGuard['blocked']);
 	$ownCompanyNames = array((string) getDolGlobalString('MAIN_INFO_SOCIETE_NOM'));
 	if (is_object($mysoc) && !empty($mysoc->name)) $ownCompanyNames[] = (string) $mysoc->name;
-	$ownAliasValue = str_replace(array('\\r\\n', '\\n', '\\r', "\r\n", "\r", "\n"), ';', getDolGlobalString('AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES'));
-	foreach (explode(';', $ownAliasValue) as $ownAlias) if (trim($ownAlias) !== '') $ownCompanyNames[] = trim($ownAlias);
+	foreach (auvorechnungsimport_own_company_aliases() as $ownAlias) $ownCompanyNames[] = $ownAlias;
 	$ownCompanyNames = array_values(array_unique(array_filter($ownCompanyNames, 'strlen')));
 	$ownCompanyNamesJson = json_encode($ownCompanyNames, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
 	$ownCompanyGuardClass = $selfSupplierBlocked ? 'error' : 'warning';

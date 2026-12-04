@@ -47,8 +47,8 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		}
 
 		$attachments = isset($parameters['attachments']) && is_array($parameters['attachments']) ? $parameters['attachments'] : array();
-		$spamHeaderName = trim(getDolGlobalString('AUVORECHNUNGSIMPORT_SPAM_HEADER'));
-		$spamHeaderValue = trim(getDolGlobalString('AUVORECHNUNGSIMPORT_SPAM_VALUE'));
+		$spamHeaderName = auvorechnungsimport_spam_header();
+		$spamHeaderValue = auvorechnungsimport_spam_value();
 		$spamFlagged = false;
 		if ($spamHeaderName !== '' && $spamHeaderValue !== '' && !empty($parameters['header'])) {
 			$headerPattern = '/^'.preg_quote($spamHeaderName, '/').':\\s*'.preg_quote($spamHeaderValue, '/').'\\s*$/im';
