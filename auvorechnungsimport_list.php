@@ -39,25 +39,35 @@ if (!($db instanceof DoliDB)) {
 if (!isModEnabled('auvorechnungsimport')) {
 	accessforbidden('Module not enabled');
 }
+// "My receipts" (#29): an employee's own expense receipts, with the setting on and the right for own receipts.
+$expenseMode = GETPOST('mode', 'aZ09') === 'expense';
+$canOwnExpenses = auvorechnungsimport_expense_enabled() && $user->hasRight('auvorechnungsimport', 'expense', 'own');
 if (!$user->hasRight('auvorechnungsimport', 'imports', 'read')) {
-	accessforbidden();
+	if (!$canOwnExpenses) accessforbidden();
+	$expenseMode = true; // employees without access to the invoice import only see their receipts
 }
+if ($expenseMode && !$canOwnExpenses) accessforbidden();
 
 $action = GETPOST('action', 'aZ09');
+// Dolibarr's upload form (form_attach_new_file) posts its button "sendit" instead of an action.
+if ($action === '' && GETPOSTISSET('sendit')) $action = 'upload';
 // Uploads and queue starts change import state, so reject link-triggered GET requests.
 if (in_array($action, array('upload', 'startqueue'), true) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
 	accessforbidden('POST required for state-changing action');
 }
 
-if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
+// Invoices need the write right; in "My receipts" an employee uploads their own expense receipts.
+$canUpload = $expenseMode ? $canOwnExpenses : $user->hasRight('auvorechnungsimport', 'imports', 'write');
+if ($action == 'upload' && $canUpload) {
 	if (!GETPOSTISSET('token') || GETPOST('token') !== newToken()) accessforbidden('CSRF');
 	// Several PDFs or XML e-invoices at once: each is only stored and queued here - the analysis
 	// (text layer, OCR, matching) runs in the background worker, so the upload
 	// returns at once and isn't bound to the web request's time limit.
+	// userfile[] or, with MAIN_DISABLE_MULTIPLE_FILEUPLOAD, a single userfile.
 	$files = array();
-	if (!empty($_FILES['invoicefiles']['name']) && is_array($_FILES['invoicefiles']['name'])) {
-		foreach ($_FILES['invoicefiles']['name'] as $k => $name) {
-			$files[] = array('name' => $name, 'tmp_name' => $_FILES['invoicefiles']['tmp_name'][$k], 'error' => $_FILES['invoicefiles']['error'][$k]);
+	if (!empty($_FILES['userfile']['name'])) {
+		foreach ((array) $_FILES['userfile']['name'] as $k => $name) {
+			$files[] = array('name' => $name, 'tmp_name' => ((array) $_FILES['userfile']['tmp_name'])[$k] ?? '', 'error' => ((array) $_FILES['userfile']['error'])[$k] ?? UPLOAD_ERR_NO_FILE);
 		}
 	}
 	$queued = 0;
@@ -81,6 +91,11 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 		if ($fileHashes !== null) {
 			// Every earlier file with the same content is named, not only the best one.
 			$hashMatches = AuvoRechnungsimportFileDuplicateService::findAll($db, $fileHashes['sha256'], $fileHashes['md5']);
+			if ($hashMatches && $expenseMode) {
+				// An employee may not see the earlier import or document, so it is not linked.
+				$hashDuplicates[] = $langs->transnoentities('AuvoRechnungsimportHashDuplicateSkippedNoLink', dol_escape_htmltag($origname));
+				continue;
+			}
 			if ($hashMatches) {
 				$hashLinks = array();
 				foreach ($hashMatches as $hashMatch) {
@@ -103,6 +118,10 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 
 		$db->begin();
 		$ok = $object->create($user) > 0;
+		if ($ok && $expenseMode) {
+			// doc_type is not in ImportedInvoice::$fields (see auvorechnungsimport_doctype.php), so it is set here.
+			$ok = (bool) $db->query("UPDATE ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice SET doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".((int) $user->id)." WHERE rowid = ".((int) $object->id));
+		}
 		if ($ok) {
 			$destdir = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->id;
 			dol_mkdir($destdir);
@@ -139,7 +158,7 @@ if ($action == 'upload' && $user->hasRight('auvorechnungsimport', 'imports', 'wr
 	if (!$queued && !$errors && !$hashDuplicates) {
 		setEventMessages($langs->trans('AuvoRechnungsimportErrNoFile'), null, 'errors');
 	}
-	header('Location: '.$_SERVER['PHP_SELF'].(GETPOST('mode', 'aZ09') === 'upload' ? '?mode=upload' : ''));
+	header('Location: '.$_SERVER['PHP_SELF'].($expenseMode ? '?mode=expense' : (GETPOST('mode', 'aZ09') === 'upload' ? '?mode=upload' : '')));
 	exit;
 }
 
@@ -155,7 +174,7 @@ if ($action == 'startqueue' && $user->hasRight('auvorechnungsimport', 'imports',
 }
 
 // Views of the left menu: all, upload, or one status group.
-$mode = GETPOST('mode', 'aZ09');
+$mode = $expenseMode ? 'expense' : GETPOST('mode', 'aZ09');
 $searchStatus = GETPOST('search_status', 'intcomma');
 $views = array(
 	ImportedInvoice::STATUS_NEEDS_REVIEW.','.ImportedInvoice::STATUS_MATCHED => 'AuvoRechnungsimportFilterToReview',
@@ -185,7 +204,9 @@ $countOf = function ($statusList) use ($counts) {
 	return $n;
 };
 
-if ($mode === 'upload') {
+if ($expenseMode) {
+	$title = $langs->trans('AuvoRechnungsimportMenuMyReceipts');
+} elseif ($mode === 'upload') {
 	$title = $langs->trans('AuvoRechnungsimportMenuUpload');
 } elseif ($searchStatus !== '') {
 	$title = $langs->trans($views[$searchStatus]).' ('.$countOf($searchStatus).')';
@@ -198,24 +219,21 @@ llxHeader('', $title);
 print load_fiche_titre($title, '', 'fa-file-invoice');
 
 // Upload form on the upload view and the overview - not in the status lists
-if (($mode === 'upload' || $searchStatus === '') && $user->hasRight('auvorechnungsimport', 'imports', 'write')) {
-	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data" class="marginbottomonly">';
-	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="upload">';
-	print '<input type="hidden" name="mode" value="'.dol_escape_htmltag($mode).'">';
-	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('AuvoRechnungsimportUpload').'</td></tr>';
-	print '<tr class="oddeven"><td>';
-	print '<input type="file" name="invoicefiles[]" accept="application/pdf,.pdf,application/xml,text/xml,.xml" multiple required> ';
-	print '<input type="submit" class="button" value="'.$langs->trans('AuvoRechnungsimportUploadBtn').'">';
+// Dolibarr's own upload form (several files at once, size limits, "file too large" check in main.inc.php).
+if ($canUpload && ($expenseMode || $mode === 'upload' || $searchStatus === '')) {
+	require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
+	$formfile = new FormFile($db);
+	$formfile->form_attach_new_file($_SERVER['PHP_SELF'].($mode !== '' ? '?mode='.urlencode($mode) : ''), $langs->trans($expenseMode ? 'AuvoRechnungsimportUploadReceipts' : 'AuvoRechnungsimportUpload'), 0, 0, 1, 50, null, '', 1, '', 0, 'formuserfile', 'application/pdf,.pdf,application/xml,text/xml,.xml');
 	// The web server's upload limits are what usually stops a big batch.
-	print '<br><span class="opacitymedium small">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag(ini_get('upload_max_filesize')), dol_escape_htmltag(ini_get('post_max_size'))).'</span>';
-	print '</td></tr></table></div>';
-	print '</form>';
+	// Per file the limit Dolibarr's form enforces: the smaller of PHP's and MAIN_UPLOAD_DOC (getMaxFileSizeArray()).
+	$maxSizes = getMaxFileSizeArray();
+	$perFile = (int) ($maxSizes['maxmin'] ?? 0) > 0 ? dol_print_size((int) $maxSizes['maxmin'] * 1024) : ini_get('upload_max_filesize');
+	print '<div class="opacitymedium small marginbottomonly">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag($perFile), dol_escape_htmltag(ini_get('post_max_size'))).'</div>';
 }
 
 // Queue state: refresh the list by itself while invoices are being analysed.
 $pending = ($counts[ImportedInvoice::STATUS_QUEUED] ?? 0) + ($counts[ImportedInvoice::STATUS_PROCESSING] ?? 0);
-if ($pending > 0) {
+if ($pending > 0 && !$expenseMode) {
 	$running = auvorechnungsimport_queue_is_running();
 	$cronActive = !$running && auvorechnungsimport_queue_cron_active($db);
 	print '<div class="'.($running || $cronActive ? 'info' : 'warning').'">';
@@ -233,11 +251,11 @@ if ($pending > 0) {
 }
 
 $toReview = $countOf(ImportedInvoice::STATUS_NEEDS_REVIEW.','.ImportedInvoice::STATUS_MATCHED);
-if ($toReview > 0) {
+if ($toReview > 0 && !$expenseMode) {
 	print '<div class="marginbottomonly"><a class="button" href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.auvorechnungsimport_next_to_review($db, 0).'">'.$langs->trans('AuvoRechnungsimportReviewNextBtn', $toReview).'</a></div>';
 }
 $spamToReview = $counts[ImportedInvoice::STATUS_SPAM_REVIEW] ?? 0;
-if ($spamToReview > 0) {
+if ($spamToReview > 0 && !$expenseMode) {
 	print '<div class="marginbottomonly"><a class="button buttonDelete" href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.auvorechnungsimport_next_to_review($db, 0, true).'">'.$langs->trans('AuvoRechnungsimportReviewSpamBtn', $spamToReview).'</a></div>';
 }
 
@@ -269,16 +287,19 @@ $filterStatuses = array_values(array_filter(array_map('intval', (array) GETPOST(
 	return $status >= 0;
 }));
 $searchSource = GETPOST('search_source', 'alpha');
+// With expense receipts on, receipts at an employee are listed greyed out; this filter hides them.
+$hideReceipts = !$expenseMode && auvorechnungsimport_expense_enabled() && GETPOSTINT('hide_receipts') === 1;
 // "Remove filters" button of the search row.
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
 	$searchId = $searchUserCreat = $searchUserModif = 0;
 	$searchRef = $searchFilename = $searchMethod = $searchSupplier = $searchInvoiceRef = $searchAmount = $searchSource = '';
 	$filterStatuses = array();
+	$hideReceipts = false;
 	foreach ($searchDates as $dateField => $range) $searchDates[$dateField] = array('start' => '', 'end' => '');
 }
 
 // Columns: each user shows or hides them with Dolibarr's column menu (saved per user in MAIN_SELECTEDFIELDS_<contextpage>).
-$contextpage = 'auvorechnungsimportlist';
+$contextpage = $expenseMode ? 'auvorechnungsimportexpenselist' : 'auvorechnungsimportlist';
 $arrayfields = array(
 	't.rowid' => array('label' => 'ID', 'checked' => 1, 'position' => 5),
 	't.ref' => array('label' => 'Ref', 'checked' => 0, 'position' => 10),
@@ -301,6 +322,14 @@ $arrayfields = array(
 	't.last_reminder' => array('label' => 'AuvoRechnungsimportLastReminderCol', 'checked' => 0, 'position' => 125),
 	't.status' => array('label' => 'Status', 'checked' => 1, 'position' => 200),
 );
+if ($expenseMode) {
+	// An employee sees issuer, date, amount and status; invoice-import details stay hidden by default.
+	foreach ($arrayfields as $key => $field) {
+		$arrayfields[$key]['checked'] = in_array($key, array('t.rowid', 't.tms', 's.nom', 'invoice_date', 'amount_ttc', 't.original_filename', 't.status'), true) ? 1 : 0;
+	}
+	unset($arrayfields['f.ref'], $arrayfields['t.reminder_count'], $arrayfields['t.last_reminder'], $arrayfields['t.supplier_match_confidence']);
+	$arrayfields['s.nom']['label'] = 'AuvoRechnungsimportIssuer';
+}
 $arrayfields = dol_sort_array($arrayfields, 'position');
 // Saving the column choice changes a user setting: only from the list form (POST, token checked by Dolibarr).
 if ($_SERVER['REQUEST_METHOD'] === 'POST') include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
@@ -384,7 +413,9 @@ if ($recognizedSupplierSql !== '') $sortExpressions['s.nom'] = 'COALESCE(s.nom, 
 if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change first (DESC by default)
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
-if (auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
+if ($expenseMode) $where[] = auvorechnungsimport_own_expense_sql($db, (int) $user->id, 't.');
+// Receipts forwarded to an employee stay in the list of the invoice import, greyed out, so they do not disappear (#29).
+elseif ((!auvorechnungsimport_expense_enabled() || $hideReceipts) && auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatuses) $where[] = 't.status IN ('.implode(',', $filterStatuses).')';
 if ($searchId > 0) $where[] = 't.rowid = '.((int) $searchId);
@@ -455,6 +486,9 @@ foreach ($searchDates as $dateField => $range) {
 		$param .= '&search_'.$dateField.'_'.$edge.'day='.((int) dol_print_date($date, '%d')).'&search_'.$dateField.'_'.$edge.'month='.((int) dol_print_date($date, '%m')).'&search_'.$dateField.'_'.$edge.'year='.((int) dol_print_date($date, '%Y'));
 	}
 }
+// The eye button switches only the hiding of receipts at employees, every other filter stays.
+$paramWithoutHide = $param;
+if ($hideReceipts) $param .= '&hide_receipts=1';
 
 $statusOptions = array(
 	(string) ImportedInvoice::STATUS_QUEUED => $langs->trans('AuvoRechnungsimportStatusQueued'),
@@ -477,7 +511,14 @@ print '<input type="hidden" name="search_status" value="'.dol_escape_htmltag($se
 print '<input type="hidden" name="sortfield" value="'.dol_escape_htmltag($sortfield).'">';
 print '<input type="hidden" name="sortorder" value="'.dol_escape_htmltag($sortorder).'">';
 print '<input type="hidden" name="page" value="0">';
-print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, '', '', $limit);
+// Eye button: show or hide receipts at an employee (keeps the other filters).
+$receiptToggle = '';
+if (!$expenseMode && auvorechnungsimport_expense_enabled()) {
+	if ($hideReceipts) print '<input type="hidden" name="hide_receipts" value="1">';
+	$toggleParam = $paramWithoutHide.($hideReceipts ? '' : '&hide_receipts=1');
+	$receiptToggle = dolGetButtonTitle($langs->trans($hideReceipts ? 'AuvoRechnungsimportShowReceipts' : 'AuvoRechnungsimportHideReceipts'), '', 'fa fa-eye'.($hideReceipts ? '-slash' : ''), $_SERVER['PHP_SELF'].'?'.ltrim($toggleParam.'&sortfield='.urlencode($sortfield).'&sortorder='.urlencode($sortorder), '&'), '', $hideReceipts ? 2 : 1);
+}
+print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, $receiptToggle, '', $limit);
 print '<div class="div-table-responsive"><table class="noborder centpercent liste">';
 
 // Search row
@@ -558,6 +599,7 @@ $records = array();
 $listSuppliers = array();
 $listInvoiceRefs = array();
 $listReminders = array();
+$listExpenseOwners = array();
 if ($resql) {
 	while ($row = $db->fetch_object($resql)) {
 		$rec = new ImportedInvoice($db);
@@ -568,6 +610,7 @@ if ($resql) {
 		}
 		$listInvoiceRefs[$rec->id] = (string) $row->fac_ref;
 		$listReminders[$rec->id] = array('count' => (int) $row->reminder_count, 'last' => $row->last_reminder ? $db->jdate($row->last_reminder) : '');
+		$listExpenseOwners[$rec->id] = auvorechnungsimport_normalize_doc_type((string) ($row->doc_type ?? '')) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE ? (int) ($row->fk_user_expense ?? 0) : 0;
 		$records[] = $rec;
 	}
 }
@@ -607,12 +650,15 @@ $listUser = function ($userId) use ($db, &$listUserCache) {
 
 if ($records) {
 	foreach ($records as $rec) {
-		print '<tr class="oddeven">';
+		print '<tr class="oddeven'.(!$expenseMode && !empty($listExpenseOwners[$rec->id]) ? ' opacitymedium' : '').'">';
 		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
+		// In "My receipts" the file name opens the file itself.
+		$receiptUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_file.php', 1).'?id='.((int) $rec->id);
 		if ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
-		if ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
+		if ($shown('t.original_filename') && $expenseMode) print '<td class="tdoverflowmax200"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_mime($rec->original_filename, '', 'paddingright').dol_escape_htmltag($rec->original_filename).'</a></td>';
+		elseif ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
 		if ($shown('t.date_creation')) print '<td>'.dol_print_date($rec->date_creation, 'dayhour').'</td>';
 		if ($shown('t.tms')) print '<td>'.dol_print_date($rec->tms, 'dayhour').'</td>';
 		if ($shown('t.extraction_method')) print '<td>'.dol_escape_htmltag($rec->extraction_method).'</td>';
@@ -621,7 +667,8 @@ if ($records) {
 			print '<td>';
 			// Assigned supplier with link; else the name recognized on the invoice as plain text, so the issuer is visible.
 			$recognizedSupplier = trim((string) ($data['supplier_name'] ?? ''));
-			if (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
+			if (isset($listSuppliers[$rec->id]) && $expenseMode) print dol_escape_htmltag($listSuppliers[$rec->id]->name);
+			elseif (isset($listSuppliers[$rec->id])) print $listSuppliers[$rec->id]->getNomUrl(1);
 			elseif ($recognizedSupplier !== '') print '<span title="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportSupplierRecognizedOnly')).'">'.dol_escape_htmltag($recognizedSupplier).'</span>';
 			else print '<span class="opacitymedium">'.$langs->trans('AuvoRechnungsimportNoSupplierMatch').'</span>';
 			print '</td>';
@@ -655,7 +702,7 @@ if ($records) {
 		}
 		if ($shown('t.reminder_count')) print '<td class="center">'.($listReminders[$rec->id]['count'] ?: '').'</td>';
 		if ($shown('t.last_reminder')) print '<td>'.dol_print_date($listReminders[$rec->id]['last'], 'dayhour').'</td>';
-		if ($shown('t.status')) print '<td class="right">'.$rec->getLibStatut(1).'</td>';
+		if ($shown('t.status')) print '<td class="right">'.(!$expenseMode && !empty($listExpenseOwners[$rec->id]) ? $langs->trans('AuvoRechnungsimportAtEmployee').'<br>'.$listUser($listExpenseOwners[$rec->id]) : $rec->getLibStatut(1)).'</td>';
 		if (!$selectorLeft) print '<td></td>';
 		print '</tr>';
 	}

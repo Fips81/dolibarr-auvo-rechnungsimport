@@ -110,6 +110,7 @@ unset($stubSettings['AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS'], $stubSettings['
 
 // Yes/no settings: default, on, off.
 check(auvorechnungsimport_bank_lookup_enabled() === false, 'bank lookup is off by default');
+check(auvorechnungsimport_expense_enabled() === false, 'expense receipts are off by default (#29)');
 check(auvorechnungsimport_german_tax_id_checked() === true, 'the German tax ID check is on by default');
 check(auvorechnungsimport_german_tax_id_required() === false, 'a missing German tax ID blocking the draft is off by default');
 check(auvorechnungsimport_autocreate_supplier_enabled() === false, 'creating suppliers is off by default');

@@ -3,6 +3,8 @@
 /** @var bool $allowCreateOrder */
 /** @var bool $canCreateProduct */
 /** @var bool $canUpdateBuyprice */
+/** @var bool $isReceipt */
+/** @var array{types:array<int,string>,default:int} $receiptFeeTypes */
 /** @var Conf $conf */
 /** @var string $createOrderMode */
 /** @var array<string,mixed> $extracted */
@@ -120,7 +122,7 @@
 			foreach (AUVORECHNUNGSIMPORT_LINE_MODES as $m) {
 				print '<option value="'.$m.'"'.($m === $mode ? ' selected' : '').'>'.$modeCodes[$m].' '.$langs->trans('AuvoRechnungsimportMode'.ucfirst($m)).'</option>';
 			}
-			if (empty($reviewView->structured['active'])) print '<option value="delete">🗑️ '.$langs->trans('AuvoRechnungsimportDeleteLine').'</option>';
+			if (empty($reviewView->structured['active']) && empty($isReceipt)) print '<option value="delete">🗑️ '.$langs->trans('AuvoRechnungsimportDeleteLine').'</option>';
 			print '</select></span>';
 			if (in_array($line['mode_source'] ?? '', array('learned', 'keyword', 'info'), true)) {
 				$modeSourceLabels = array('learned' => 'AuvoRechnungsimportMatchLearned', 'keyword' => 'AuvoRechnungsimportModeKeyword', 'info' => 'AuvoRechnungsimportModeInfoLine');
@@ -133,6 +135,14 @@
 			}
 			print '</td>';
 			$reasonField = $leftOutReasonMode === 'off' ? '' : '<span class="auvorechnungsimport-line-reason-wrap"'.($mode === 'skip' ? '' : ' style="display:none"').'><input type="text" name="line_reason_'.$i.'" class="auvorechnungsimport-line-reason small" maxlength="200" value="'.dol_escape_htmltag($line['left_out_reason'] ?? '').'" placeholder="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportLeftOutReasonPlaceholder').($leftOutReasonMode === 'required' ? ' *' : '')).'"'.$disabledAttr.'></span>';
+			// Expense receipt (#29): the expense type of the line for the expense report, under label and reason.
+			if (!empty($isReceipt) && !empty($receiptFeeTypes['types'])) {
+				$feeType = (int) ($line['fk_c_type_fees'] ?? 0);
+				if (!isset($receiptFeeTypes['types'][$feeType])) $feeType = (int) $receiptFeeTypes['default'];
+				$reasonField .= '<div class="small">'.$langs->trans('AuvoRechnungsimportReceiptFeeType').' <select name="line_fee_type_'.$i.'" class="flat"'.$disabledAttr.'>';
+				foreach ($receiptFeeTypes['types'] as $feeTypeId => $feeTypeLabel) $reasonField .= '<option value="'.(int) $feeTypeId.'"'.($feeTypeId === $feeType ? ' selected' : '').'>'.dol_escape_htmltag($feeTypeLabel).'</option>';
+				$reasonField .= '</select></div>';
+			}
 			print '<td><input type="text" name="line_label_'.$i.'" value="'.dol_escape_htmltag($line['label'] ?? '').'"'.AuvoRechnungsimportFieldLimits::maxlengthAttribute($reviewView->fieldLimits, 'line_label').$disabledAttr.$lineLock('line_label').'>'.$reasonField.'</td>';
 			// Quantity and VAT rate in the user's number format like the price: the review script
 			// reads the fields with the locale's separators, so "31.5" would become 315 in German.
@@ -143,6 +153,8 @@
 			$displayLineTotal = $gross ? $lineTotals['gross'] : $lineTotals['net'];
 			print '<td class="right nowraponall auvorechnungsimport-line-total">'.price($displayLineTotal).'</td>';
 			print '<td class="nowraponall">';
+			// Expense receipt (#29): the product is shown, not changed (the save takes it from the stored line anyway).
+			if (!empty($isReceipt)) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 			$selectedProduct = null;
 			$selectedProductNotBuyable = false;
 			if (!empty($line['fk_product'])) {
@@ -220,6 +232,7 @@
 				}
 				print '</div></div>';
 			}
+			if (!empty($isReceipt)) print '</fieldset>';
 			print '</td>';
 			print '</tr>';
 		}

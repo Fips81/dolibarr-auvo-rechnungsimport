@@ -68,6 +68,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', 'chaine', '8,9', 'Importe in diesen Status zaehlen beim Dateivergleich nicht als vorhanden (Standard: Zurueckgewiesen 8, Fehler 9)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_HASHCHECK_ECM', 'int', '1', 'Datei-Hash-Abgleich gegen Dateien im ECM (und Originaldatei beim Anlegen einer Rechnung in den ECM-Index eintragen)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 'int', '0', 'Bankname zur deutschen IBAN ueber fintechtoolbox.com abfragen (externe Anfrage)', 1, 'current', 0),
+			array('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED', 'int', '0', 'Spesenbelege der Mitarbeiter (Meine Belege, Weiterleiten) einschalten', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_REMINDER_EMAIL', 'chaine', '', 'Empfaenger der Erinnerungs-Mail zu offenen Importen (leer = keine Mail)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 'int', '2', 'Tage bis zur ersten Erinnerung; danach doppelt, vierfach usw.', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'chaine', 'auto', 'Vorgewaehlter Typ eines neuen Artikels aus einer Position: auto (Standard: Dienstleistung bei Zeiteinheiten), product oder service', 1, 'current', 0),
@@ -143,6 +144,12 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->rights[$r][4] = 'api';
 		$this->rights[$r][5] = 'own';
 		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1);
+		$this->rights[$r][1] = 'Eigene Spesenbelege sehen und hochladen (Meine Belege)';
+		// Own group, so this right does not grant reading the invoice imports (#29).
+		$this->rights[$r][4] = 'expense';
+		$this->rights[$r][5] = 'own';
+		$r++;
 
 		$this->menu = array();
 		$this->menu[] = array(
@@ -156,7 +163,8 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'langs' => 'auvorechnungsimport@auvorechnungsimport',
 			'position' => 1100,
 			'enabled' => "isModEnabled('auvorechnungsimport')",
-			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read")',
+			// Invoice import readers, and employees for "My receipts" (#29).
+			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read") || (getDolGlobalInt("AUVORECHNUNGSIMPORT_EXPENSE_ENABLED") && $user->hasRight("auvorechnungsimport", "expense", "own"))',
 			'target' => '',
 			'user' => 2,
 		);
@@ -193,6 +201,22 @@ class modAuvoRechnungsimport extends DolibarrModules
 				'user' => 2,
 			);
 		}
+		// "My receipts" (#29): own entry, also for employees without access to the invoice import.
+		$this->menu[] = array(
+			'fk_menu' => 'fk_mainmenu=auvorechnungsimport',
+			'type' => 'left',
+			'titre' => 'AuvoRechnungsimportMenuMyReceipts',
+			'prefix' => img_picto('', 'fa-receipt', 'class="pictofixedwidth valignmiddle"'),
+			'mainmenu' => 'auvorechnungsimport',
+			'leftmenu' => 'auvorechnungsimport_myreceipts',
+			'url' => $list.'?mode=expense',
+			'langs' => 'auvorechnungsimport@auvorechnungsimport',
+			'position' => 1120,
+			'enabled' => "isModEnabled('auvorechnungsimport') && getDolGlobalInt('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED')",
+			'perms' => '$user->hasRight("auvorechnungsimport", "expense", "own")',
+			'target' => '',
+			'user' => 2,
+		);
 		$this->menu[] = array(
 			'fk_menu' => 'fk_mainmenu=auvorechnungsimport,fk_leftmenu=auvorechnungsimport',
 			'type' => 'left',
