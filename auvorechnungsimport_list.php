@@ -480,13 +480,15 @@ foreach (array('mode' => $mode, 'search_status' => $searchStatus, 'search_id' =>
 	if ($value !== '' && $value !== null) $param .= '&'.$key.'='.urlencode((string) $value);
 }
 foreach ($filterStatuses as $status) $param .= '&filter_status[]='.((int) $status);
-if ($hideReceipts) $param .= '&hide_receipts=1';
 foreach ($searchDates as $dateField => $range) {
 	foreach ($range as $edge => $date) {
 		if (!$date) continue;
 		$param .= '&search_'.$dateField.'_'.$edge.'day='.((int) dol_print_date($date, '%d')).'&search_'.$dateField.'_'.$edge.'month='.((int) dol_print_date($date, '%m')).'&search_'.$dateField.'_'.$edge.'year='.((int) dol_print_date($date, '%Y'));
 	}
 }
+// The eye button switches only the hiding of receipts at employees, every other filter stays.
+$paramWithoutHide = $param;
+if ($hideReceipts) $param .= '&hide_receipts=1';
 
 $statusOptions = array(
 	(string) ImportedInvoice::STATUS_QUEUED => $langs->trans('AuvoRechnungsimportStatusQueued'),
@@ -513,7 +515,7 @@ print '<input type="hidden" name="page" value="0">';
 $receiptToggle = '';
 if (!$expenseMode && auvorechnungsimport_expense_enabled()) {
 	if ($hideReceipts) print '<input type="hidden" name="hide_receipts" value="1">';
-	$toggleParam = $hideReceipts ? str_replace('&hide_receipts=1', '', $param) : $param.'&hide_receipts=1';
+	$toggleParam = $paramWithoutHide.($hideReceipts ? '' : '&hide_receipts=1');
 	$receiptToggle = dolGetButtonTitle($langs->trans($hideReceipts ? 'AuvoRechnungsimportShowReceipts' : 'AuvoRechnungsimportHideReceipts'), '', 'fa fa-eye'.($hideReceipts ? '-slash' : ''), $_SERVER['PHP_SELF'].'?'.ltrim($toggleParam.'&sortfield='.urlencode($sortfield).'&sortorder='.urlencode($sortorder), '&'), '', $hideReceipts ? 2 : 1);
 }
 print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $total, 'generic', 0, $receiptToggle, '', $limit);
