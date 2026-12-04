@@ -853,13 +853,16 @@ if ($action === 'savereceipt' && $isReceipt) {
 	if (!AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, $receiptOwnerId, (int) $user->id, (int) $object->status)) accessforbidden();
 	auvorechnungsimport_check_token();
 	$receiptResult = AuvoRechnungsimportExpenseReceiptService::apply($extracted, array(
-		'date' => GETPOST('invoice_date', 'alpha'),
+		// An e-invoice keeps the date of its XML (as in the review): stored and shown data stay the same.
+		'date' => $structuredState['locked'] !== null ? (string) $structuredState['locked']['invoice_date'] : GETPOST('invoice_date', 'alpha'),
 		'purpose' => GETPOST('purpose', 'restricthtml'),
 		'hospitality' => GETPOSTINT('hospitality'),
 		'participants' => GETPOST('participants', 'restricthtml'),
-		'project_id' => GETPOSTINT('project_id'),
+		'project_id' => auvorechnungsimport_receipt_project_allowed($db, $user, GETPOSTINT('project_id')) ? GETPOSTINT('project_id') : 0,
 	), auvorechnungsimport_db_keeps_four_byte_chars());
-	$receiptRequestLines = AuvoRechnungsimportReviewRequest::fromPost($extracted)->lines;
+	$receiptRequest = AuvoRechnungsimportReviewRequest::fromPost($extracted);
+	if ($structuredState['locked'] !== null) $receiptRequest->applyStructuredLock($structuredState['locked'], !empty($extracted['small_business_19_detected']));
+	$receiptRequestLines = $receiptRequest->lines;
 	foreach (array_keys($receiptRequestLines) as $i) {
 		if (GETPOSTISSET('line_fee_type_'.$i)) $receiptRequestLines[$i]['fk_c_type_fees'] = GETPOSTINT('line_fee_type_'.$i);
 	}
@@ -1098,13 +1101,14 @@ if (!empty($showReviewEditor)) {
 	if ($isReceipt) require __DIR__.'/tpl/receipt.fields.php';
 	// Own-company e-invoice: every field is shown read-only (disabled fieldset), nothing can be submitted.
 	// A receipt: header, supplier and bank read only; its lines only for the employee who may edit it.
+	// Before the disabled fieldset of a receipt: disabled fields are not posted, and lines added by the employee count.
+	print '<input type="hidden" name="line_count" id="auvorechnungsimport-line-count" value="'.max(1, count($extracted['lines'] ?? array())).'">';
 	if ($structuredSelfBlocked || $isReceipt) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 	$overrideFieldValue = (string) ($previewSupplierGuard['override_field_value'] ?? '');
 	print '<input type="hidden" id="supplier_self_guard_override_name" name="supplier_self_guard_override_name" value="'.dol_escape_htmltag($overrideFieldValue).'">';
 	$overridePendingStyle = $previewOverridePending ? '' : 'display:none';
 	$overridePendingText = $previewOverridePending ? $langs->trans('AuvoRechnungsimportOwnCompanyOverridePendingSave') : '';
 	print '<div id="auvorechnungsimport-own-company-override-status" class="warning small" style="'.$overridePendingStyle.'">'.dol_escape_htmltag($overridePendingText).'</div>';
-	print '<input type="hidden" name="line_count" id="auvorechnungsimport-line-count" value="'.max(1, count($extracted['lines'] ?? array())).'">';
 	print '<table class="border centpercent">';
 	require __DIR__.'/tpl/card.invoice.php';
 	require __DIR__.'/tpl/card.supplier.php';

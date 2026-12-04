@@ -41,7 +41,14 @@ print '</div></td></tr>';
 
 if ($formProject) {
 	print '<tr><td>'.$langs->trans('Project').'</td><td>';
-	print $canEdit ? $formProject->select_projects(-1, (int) ($extracted['expense_project_id'] ?? 0), 'project_id', 0, 0, 1, 1, 0, 0, 0, '', 1, 0, 'minwidth300') : dol_escape_htmltag((string) ($extracted['expense_project_id'] ?? ''));
+	// Read only: the project's link, nothing for none.
+	$receiptProjectView = '';
+	if (!$canEdit && (int) ($extracted['expense_project_id'] ?? 0) > 0) {
+		require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
+		$receiptProject = new Project($db);
+		if ($receiptProject->fetch((int) $extracted['expense_project_id']) > 0) $receiptProjectView = $receiptProject->getNomUrl(1);
+	}
+	print $canEdit ? $formProject->select_projects(-1, (int) ($extracted['expense_project_id'] ?? 0), 'project_id', 0, 0, 1, 1, 0, 0, 0, '', 1, 0, 'minwidth300') : $receiptProjectView;
 	print '</td></tr>';
 }
 print '</table></div>';

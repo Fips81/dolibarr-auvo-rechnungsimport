@@ -135,6 +135,22 @@ function auvorechnungsimport_user_can_view_import($db, $user, $importId)
 }
 
 /**
+ * Whether the user may put this project on their receipt: Dolibarr's projects authorized for them.
+ *
+ * @param DoliDB $db
+ * @param User   $user
+ * @param int    $projectId
+ * @return bool
+ */
+function auvorechnungsimport_receipt_project_allowed($db, $user, $projectId)
+{
+	if ((int) $projectId <= 0 || !isModEnabled('project') || !$user->hasRight('projet', 'lire')) return false;
+	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
+	$project = new Project($db);
+	return in_array((int) $projectId, array_map('intval', explode(',', (string) $project->getProjectsAuthorizedForUser($user, 0, 1))), true);
+}
+
+/**
  * The employee an expense receipt belongs to (fk_user_expense), 0 when none or the column does not exist yet.
  *
  * @param DoliDB $db
@@ -144,7 +160,8 @@ function auvorechnungsimport_user_can_view_import($db, $user, $importId)
 function auvorechnungsimport_import_expense_owner($db, $importId)
 {
 	if (!auvorechnungsimport_has_doc_type_column($db)) return 0;
-	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId));
+	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId)
+		." AND entity IN (".getEntity('importedinvoice').")");
 	$obj = $resql ? $db->fetch_object($resql) : null;
 	return $obj ? (int) $obj->fk_user_expense : 0;
 }

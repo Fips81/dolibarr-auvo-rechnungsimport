@@ -67,6 +67,27 @@ class StubUser
 	}
 }
 
+/** Stub of Dolibarr's User for the chosen employee: $stubEmployeeRights lists the rights they hold. */
+$stubEmployeeRights = array('expense/own');
+class User
+{
+	public function __construct($db)
+	{
+	}
+	public function fetch($id)
+	{
+		return 1;
+	}
+	public function loadRights()
+	{
+	}
+	public function hasRight($module, $group, $perm)
+	{
+		global $stubEmployeeRights;
+		return in_array($group.'/'.$perm, $stubEmployeeRights, true);
+	}
+}
+
 require_once __DIR__.'/../class/service/expenseforward.service.php';
 
 $failures = 0;
@@ -121,6 +142,15 @@ check(count(array_filter($db->queries, function ($sql) {
 $db = new StubDb();
 $db->affected = 0;
 check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 7, $user) === 'AuvoRechnungsimportForwardWrongStatus', 'a concurrent change (no row updated) is reported');
+
+// forward() only to an employee who can open the receipt.
+$stubEmployeeRights = array();
+$import = (object) array('id' => 42, 'status' => 3, 'fk_facture_fourn' => 0);
+$db = new StubDb();
+check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 7, $user) === 'AuvoRechnungsimportForwardNoRight', 'not to an employee without the right');
+$stubEmployeeRights = array('imports/read');
+check(AuvoRechnungsimportExpenseForwardService::forward($db, $import, 7, $user) === '', 'an employee who reads the imports');
+$stubEmployeeRights = array('expense/own');
 
 // forward() of a receipt to another employee: guarded on the current owner, not on the invoice type.
 $db = new StubDb();

@@ -225,7 +225,11 @@ if ($canUpload && ($expenseMode || $mode === 'upload' || $searchStatus === '')) 
 	$formfile = new FormFile($db);
 	$formfile->form_attach_new_file($_SERVER['PHP_SELF'].($mode !== '' ? '?mode='.urlencode($mode) : ''), $langs->trans($expenseMode ? 'AuvoRechnungsimportUploadReceipts' : 'AuvoRechnungsimportUpload'), 0, 0, 1, 50, null, '', 1, '', 0, 'formuserfile', 'application/pdf,.pdf,application/xml,text/xml,.xml');
 	// The web server's upload limits are what usually stops a big batch.
-	print '<div class="opacitymedium small marginbottomonly">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag(ini_get('upload_max_filesize')), dol_escape_htmltag(ini_get('post_max_size'))).'</div>';
+	// Per file the smaller of PHP's limit and Dolibarr's MAIN_UPLOAD_DOC (in KB), which the form enforces as well.
+	$perFile = ini_get('upload_max_filesize');
+	$dolibarrKb = (int) getDolGlobalString('MAIN_UPLOAD_DOC');
+	if ($dolibarrKb > 0 && $dolibarrKb * 1024 < (int) preg_replace_callback('/^\s*(\d+)\s*([kmg]?)/i', function ($m) { return (string) ((int) $m[1] * (int) pow(1024, (int) strpos(' kmg', strtolower($m[2] ?: ' ')))); }, (string) $perFile)) $perFile = dol_print_size($dolibarrKb * 1024);
+	print '<div class="opacitymedium small marginbottomonly">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag($perFile), dol_escape_htmltag(ini_get('post_max_size'))).'</div>';
 }
 
 // Queue state: refresh the list by itself while invoices are being analysed.

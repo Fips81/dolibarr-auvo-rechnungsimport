@@ -470,6 +470,7 @@ AuvoRechnungsimportGiveBackConfirm=Give this receipt back to the invoice review?
 AuvoRechnungsimportGivenBack=%s is back in the invoice review.
 AuvoRechnungsimportForwardWrongStatus=Only open imports without a created supplier invoice can be forwarded.
 AuvoRechnungsimportForwardNoEmployee=Please choose an active employee.
+AuvoRechnungsimportForwardNoRight=The employee needs the right "own expense receipts" to open the receipt.
 AuvoRechnungsimportForwardNeedsReactivation=Please deactivate and activate the module once, so the columns for expense receipts are created.
 AuvoRechnungsimportBankLookup=Look up the bank name of a German IBAN online
 AuvoRechnungsimportBankLookupHelp=Sends the bank code of a recognized German IBAN to fintechtoolbox.com to fill in the bank name. Off by default: without this setting the module makes no external requests.

@@ -470,6 +470,7 @@ AuvoRechnungsimportGiveBackConfirm=Diesen Beleg zurück in die Rechnungsprüfung
 AuvoRechnungsimportGivenBack=%s ist zurück in der Rechnungsprüfung.
 AuvoRechnungsimportForwardWrongStatus=Nur offene Importe ohne angelegte Lieferantenrechnung lassen sich weiterleiten.
 AuvoRechnungsimportForwardNoEmployee=Bitte einen aktiven Mitarbeiter wählen.
+AuvoRechnungsimportForwardNoRight=Der Mitarbeiter braucht das Recht „Eigene Spesenbelege“, um den Beleg zu öffnen.
 AuvoRechnungsimportForwardNeedsReactivation=Bitte das Modul einmal deaktivieren und wieder aktivieren, damit die Spalten für Spesenbelege angelegt werden.
 AuvoRechnungsimportBankLookup=Bankname zur deutschen IBAN online abfragen
 AuvoRechnungsimportBankLookupHelp=Fragt die BLZ einer erkannten deutschen IBAN bei fintechtoolbox.com ab, um den Banknamen zu ergänzen. Standardmäßig aus: ohne diese Einstellung sendet das Modul keine externen Anfragen.

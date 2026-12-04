@@ -95,6 +95,11 @@ class AuvoRechnungsimportExpenseForwardService
 			auvorechnungsimport_import_expense_owner($db, $import->id)
 		);
 		if ($reason !== '') return $reason;
+		// Only to someone who can open the receipt: right "own expense receipts" (or reading the imports).
+		$employee = new User($db);
+		if ($employee->fetch($employeeId) <= 0) return 'AuvoRechnungsimportForwardNoEmployee';
+		$employee->loadRights();
+		if (!$employee->hasRight('auvorechnungsimport', 'expense', 'own') && !$employee->hasRight('auvorechnungsimport', 'imports', 'read')) return 'AuvoRechnungsimportForwardNoRight';
 		if (!auvorechnungsimport_has_doc_type_column($db)) return 'AuvoRechnungsimportForwardNeedsReactivation';
 
 		return self::guardedUpdate($db, $import, $user, "doc_type = '".AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE."', fk_user_expense = ".$employeeId,
