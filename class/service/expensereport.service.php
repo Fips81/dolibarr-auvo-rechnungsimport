@@ -394,6 +394,8 @@ class AuvoRechnungsimportExpenseReportService
 		global $conf;
 		require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+		// ExpenseReport::addline() calls calcul_price_total() but does not load it (Dolibarr's card does).
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
 
 		$fail = function ($error) {
 			return array('report_id' => 0, 'error' => $error);
