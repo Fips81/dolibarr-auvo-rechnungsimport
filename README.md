@@ -699,6 +699,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
+### 1.0.3 (in Arbeit)
+
+- Liste der Importe: Die Lieferantensuche findet ein nicht ausgewertetes Duplikat auch über den Lieferanten des Originals (#36).
+
 ### 1.0.2 — Überarbeitete Importliste, Einstellungen an einer Stelle (Dezember 2026)
 
 - Neu: Liste der Importe überarbeitet. Spalten lassen sich je Benutzer ein- und ausblenden (Dolibarr-Spaltenmenü). Neue Spalten: ID, letzte Änderung (Standardsortierung, neueste oben), Rechnungsdatum, Fälligkeit, Lieferantenrechnung mit Link; ausgeblendet ab Werk: Erstellt durch, Geändert von, Treffergenauigkeit, Erinnerungen, Referenz, Dateiname, Erkennungsmethode, Quelle. Ohne zugeordneten Lieferanten steht der auf der Rechnung erkannte Name da, bei einem nicht ausgewerteten Duplikat der Lieferant des Originals. Filter mit Dolibarr-Datumsauswahl, Status-Mehrfachauswahl und Benutzerauswahl; „Filter zurücksetzen“ funktioniert jetzt. Die Filter-Buttons stehen links oder rechts, wie in Dolibarr eingestellt.

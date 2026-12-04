@@ -362,6 +362,8 @@ if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 		'invoice_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.invoice_date')), 'null'), '') ELSE NULL END",
 		'due_date' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.due_date')), 'null'), '') ELSE NULL END",
 		'supplier_name' => "CASE WHEN JSON_VALID(t.extracted_data) THEN NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(t.extracted_data, '$.supplier_name')), 'null'), '') ELSE NULL END",
+		'duplicate_invoice_id' => "CASE WHEN JSON_VALID(t.extracted_data) THEN CAST(JSON_EXTRACT(t.extracted_data, '$.duplicate_confirmation.duplicate_of_supplier_invoice_id') AS SIGNED) ELSE NULL END",
+		'duplicate_import_id' => "CASE WHEN JSON_VALID(t.extracted_data) THEN CAST(JSON_EXTRACT(t.extracted_data, '$.duplicate_confirmation.duplicate_of_import_id') AS SIGNED) ELSE NULL END",
 	);
 } elseif (in_array(strtolower((string) $db->type), array('pgsql', 'postgresql'), true)) {
 	$jsonSortExpressions = array(
@@ -370,12 +372,14 @@ if (in_array(strtolower((string) $db->type), array('mysqli', 'mysql'), true)) {
 		'invoice_date' => "NULLIF(t.extracted_data::jsonb ->> 'invoice_date', '')",
 		'due_date' => "NULLIF(t.extracted_data::jsonb ->> 'due_date', '')",
 		'supplier_name' => "NULLIF(t.extracted_data::jsonb ->> 'supplier_name', '')",
+		'duplicate_invoice_id' => "NULLIF(t.extracted_data::jsonb -> 'duplicate_confirmation' ->> 'duplicate_of_supplier_invoice_id', '')::integer",
+		'duplicate_import_id' => "NULLIF(t.extracted_data::jsonb -> 'duplicate_confirmation' ->> 'duplicate_of_import_id', '')::integer",
 	);
 }
 $sortExpressions += $jsonSortExpressions;
 // The supplier column shows the recognized name while no supplier is assigned: sort and search by it too.
 $recognizedSupplierSql = $jsonSortExpressions['supplier_name'] ?? '';
-unset($sortExpressions['supplier_name']);
+unset($sortExpressions['supplier_name'], $sortExpressions['duplicate_invoice_id'], $sortExpressions['duplicate_import_id']);
 if ($recognizedSupplierSql !== '') $sortExpressions['s.nom'] = 'COALESCE(s.nom, '.$recognizedSupplierSql.')';
 if (!isset($sortExpressions[$sortfield])) $sortfield = 't.tms'; // last change first (DESC by default)
 
@@ -403,6 +407,12 @@ if ($searchSupplier !== '') {
 	$needle = $db->escape($db->escapeforlike($searchSupplier));
 	if ($recognizedSupplierSql !== '') {
 		$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND ".$recognizedSupplierSql." LIKE '%".$needle."%')";
+		// A duplicate that was never analysed shows the supplier of its original: find it by that name too.
+		$originSupplier = function ($table, $entityElement, $idSql) use ($db, $needle) {
+			return "EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX.$table." as o INNER JOIN ".MAIN_DB_PREFIX."societe as so ON so.rowid = o.fk_soc AND so.entity IN (".getEntity('societe').")"
+				." WHERE o.rowid = ".$idSql." AND o.entity IN (".getEntity($entityElement).") AND so.nom LIKE '%".$needle."%')";
+		};
+		$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND ".$recognizedSupplierSql." IS NULL AND (".$originSupplier('facture_fourn', 'supplier_invoice', $jsonSortExpressions['duplicate_invoice_id'])." OR ".$originSupplier('auvorechnungsimport_importedinvoice', 'importedinvoice', $jsonSortExpressions['duplicate_import_id'])."))";
 	} else {
 		// Without JSON functions: the name right after its key, in both slash spellings (\/ until the review is saved).
 		$supplierFilter .= " OR ((t.fk_soc IS NULL OR t.fk_soc <= 0) AND (t.extracted_data LIKE '%\"supplier_name\":\"".$needle."%' OR t.extracted_data LIKE '%\"supplier_name\":\"".$db->escape($db->escapeforlike(str_replace('/', '\\/', $searchSupplier)))."%'))";
