@@ -23,6 +23,7 @@ if (!empty($receiptReportShown)) {
 
 print '<tr><td class="titlefield">'.$langs->trans('Date').'</td><td>';
 $receiptDate = (string) ($extracted['invoice_date'] ?? '');
+$recognizedDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($recognized['invoice_date'] ?? '')) ? dol_print_date(dol_stringtotime($recognized['invoice_date']), 'day', 'gmt') : '';
 // Read only: plain values, no empty inputs or hints to fill in.
 print $canEdit ? '<input type="date" name="invoice_date" value="'.dol_escape_htmltag($receiptDate).'">'
 	: (preg_match('/^\d{4}-\d{2}-\d{2}$/', $receiptDate) ? dol_print_date(dol_stringtotime($receiptDate), 'day', 'gmt') : '');

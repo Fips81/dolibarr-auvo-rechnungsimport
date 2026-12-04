@@ -76,9 +76,12 @@ $bill = array(
 	array('mode' => 'skip', 'label' => 'Zigaretten', 'qty' => 1, 'price' => 8, 'vat_rate' => 19, 'left_out_reason' => 'privat'),
 );
 $merged = $S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 0));
-check(count($merged) === 2, 'one line per VAT rate');
-check($merged[0] === array('gross' => 46.9, 'fee_type' => 6, 'vat_rate' => 7.0, 'comment' => 'Bewirtung 7 %'), 'food: gross sum, expense type of the first line, label with rate');
-check($merged[1]['gross'] === 24.0 && $merged[1]['comment'] === 'Bewirtung 19 %', 'drinks without the left-out line');
+check(count($merged) === 3, 'one line per VAT rate and expense type of the lines');
+check($merged[0] === array('gross' => 37.0, 'fee_type' => 6, 'vat_rate' => 7.0, 'comment' => 'Bewirtung 7 %'), 'food: gross sum, label with rate');
+check($merged[1]['gross'] === 9.9 && $merged[1]['fee_type'] === 2, 'another expense type stays apart');
+check($merged[2]['gross'] === 24.0 && $merged[2]['comment'] === 'Bewirtung 19 %', 'drinks without the left-out line');
+$chosen = $S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 9));
+check(count($chosen) === 2 && $chosen[0]['gross'] === 46.9, 'a chosen expense type merges per VAT rate only');
 check($S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 9))[1]['fee_type'] === 9, 'the chosen expense type');
 check($S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 0, 'text' => 'Projekt X; Teilnehmer: Frau A'))[0]['comment'] === 'Bewirtung 7 % – Projekt X; Teilnehmer: Frau A', 'a merged line carries purpose and participants');
 check($S::reportLines(array(array('mode' => 'book', 'label' => 'x', 'qty' => 1, 'price' => 10, 'vat_rate' => 5.5, 'price_base' => 'TTC')), array('label' => 'Beleg', 'fee_type' => 0))[0]['comment'] === 'Beleg 5,5 %', 'a decimal rate');

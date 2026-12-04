@@ -40,7 +40,7 @@ class InterfaceAuvoRechnungsimportTriggers extends DolibarrTriggers
 	public function runTrigger($action, $object, User $user, Translate $langs, Conf $conf)
 	{
 		if (!isModEnabled('auvorechnungsimport') || !isModEnabled('expensereport')) return 0;
-		if (!in_array($action, array('EXPENSE_REPORT_VALIDATE', 'EXPENSE_REPORT_DET_CREATE', 'EXPENSE_REPORT_DELETE'), true)) return 0;
+		if (!in_array($action, array('EXPENSE_REPORT_VALIDATE', 'EXPENSE_REPORT_DET_CREATE', 'EXPENSE_REPORT_DELETE', 'EXPENSE_REPORT_CANCEL'), true)) return 0;
 		require_once dirname(__DIR__, 2).'/class/importedinvoice.class.php';
 		require_once dirname(__DIR__, 2).'/class/service/expensereport.service.php';
 
@@ -64,7 +64,7 @@ class InterfaceAuvoRechnungsimportTriggers extends DolibarrTriggers
 			return 1;
 		}
 
-		// EXPENSE_REPORT_DELETE: called before the report is removed. The receipt goes back to its open status: ready when
+		// EXPENSE_REPORT_DELETE (called before the report is removed) and EXPENSE_REPORT_CANCEL (the report is not paid): The receipt goes back to its open status: ready when
 		// its supplier is known, else needs review. Before update_004.sql there is no column and nothing to do.
 		$resql = $this->db->query("SELECT 1 FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE fk_expensereport = ".((int) $object->id).$this->db->plimit(1));
 		if (!$resql || !$this->db->num_rows($resql)) return 0;

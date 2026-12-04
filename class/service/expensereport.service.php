@@ -65,7 +65,8 @@ class AuvoRechnungsimportExpenseReportService
 	 * line). Pure, testable.
 	 *
 	 * @param array<int,array<string,mixed>> $lines   Lines of the receipt as stored
-	 * @param array{label:string,fee_type:int,text?:string}|null $merge Merge per VAT rate (text, e.g. purpose and
+	 * @param array{label:string,fee_type:int,text?:string}|null $merge Merge per VAT rate, per expense type too when
+	 *   fee_type is 0 (text, e.g. purpose and
 	 *   participants of a business meal, follows the label), null for one report line per receipt line
 	 * @return array<int,array{gross:float,fee_type:int,vat_rate:float,comment:string}>
 	 */
@@ -91,7 +92,8 @@ class AuvoRechnungsimportExpenseReportService
 		if (!is_array($merge) || !$result) return $result;
 		$merged = array();
 		foreach ($result as $line) {
-			$key = number_format($line['vat_rate'], 3, '.', '');
+			// Without a chosen expense type, lines of different types stay apart.
+			$key = number_format($line['vat_rate'], 3, '.', '').((int) ($merge['fee_type'] ?? 0) > 0 ? '' : '|'.$line['fee_type']);
 			if (!isset($merged[$key])) {
 				$rate = rtrim(rtrim(number_format($line['vat_rate'], 3, ',', ''), '0'), ',');
 				$merged[$key] = array('gross' => 0.0, 'fee_type' => (int) ($merge['fee_type'] ?? 0) > 0 ? (int) $merge['fee_type'] : $line['fee_type'], 'vat_rate' => $line['vat_rate'], 'comment' => trim(((string) ($merge['label'] ?? '')).' '.$rate.' %'.(trim((string) ($merge['text'] ?? '')) !== '' ? ' – '.trim((string) $merge['text']) : '')));
@@ -219,11 +221,13 @@ class AuvoRechnungsimportExpenseReportService
 	 * @param int    $userId
 	 * @param string $start YYYY-MM-DD
 	 * @param string $end   YYYY-MM-DD
+	 * @param int    $exceptId A report left out (the draft being widened)
 	 * @return bool
 	 */
-	public static function reimbursementOverlaps($db, $userId, $start, $end)
+	public static function reimbursementOverlaps($db, $userId, $start, $end, $exceptId = 0)
 	{
 		$resql = $db->query("SELECT e.rowid".self::fromReports($userId, true)." AND e.fk_statut <> ".ExpenseReport::STATUS_CANCELED
+			.($exceptId > 0 ? " AND e.rowid <> ".((int) $exceptId) : '')
 			." AND e.date_debut <= '".$db->escape($end)."' AND e.date_fin >= '".$db->escape($start)."'".$db->plimit(1));
 		return $resql && $db->num_rows($resql) > 0;
 	}
@@ -340,6 +344,24 @@ class AuvoRechnungsimportExpenseReportService
 	}
 
 	/**
+	 * Whether the user may see this project: Dolibarr's list of projects authorized for them (public ones and those
+	 * they are a contact of, all with the right to read all projects), of this entity.
+	 *
+	 * @param DoliDB $db
+	 * @param User   $user
+	 * @param int    $projectId
+	 * @return bool
+	 */
+	public static function userSeesProject($db, $user, $projectId)
+	{
+		if ((int) $projectId <= 0 || !isModEnabled('project') || !$user->hasRight('projet', 'lire')) return false;
+		require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
+		$project = new Project($db);
+		$ids = $project->getProjectsAuthorizedForUser($user, 0, 1);
+		return in_array((int) $projectId, array_map('intval', explode(',', (string) $ids)), true);
+	}
+
+	/**
 	 * Why this user cannot take receipts into expense reports at all, '' when they can.
 	 *
 	 * @param User $user
@@ -434,7 +456,7 @@ class AuvoRechnungsimportExpenseReportService
 			// The project of the header on each line (the trigger EXPENSE_REPORT_DET_CREATE does it for lines added in Dolibarr).
 			// A late receipt is flagged on the line; the details (settled report, receipt date) are in the private note.
 			$comment = $late ? trim($line['comment'].' '.$langs->transnoentitiesnoconv('AuvoRechnungsimportReportNoteFlag')) : $line['comment'];
-			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $comment, (int) ($report->array_options['options_auvori_project'] ?? 0), 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
+			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], dol_stringtotime($date.' 12:00:00', 0), $comment, (int) ($report->array_options['options_auvori_project'] ?? 0), 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
 		}
 		if ($error === '') $error = self::appendNote($report, $langs, $import, $extracted, $late, $date, array_sum(array_column($lines, 'gross')));
 		if ($error === '') {
@@ -481,6 +503,8 @@ class AuvoRechnungsimportExpenseReportService
 			$report->array_options['options_auvori_kind'] = $draftKind = self::KIND_REIMBURSEMENT;
 			$options = true;
 		}
+		// The kind chosen on the page must be the draft's (the page offers only those, but the form is untrusted).
+		if ((string) ($header['kind'] ?? '') !== $draftKind) return $refuse('AuvoRechnungsimportReportNotOwnDraft');
 		$start = self::ymd($report->date_debut);
 		$end = self::ymd($report->date_fin);
 		$settled = $draftKind === self::KIND_TRIP ? array() : self::ownSettled($db, (int) $user->id);
@@ -496,8 +520,10 @@ class AuvoRechnungsimportExpenseReportService
 			return $lateRefusal !== '' ? $refuse($lateRefusal) : array('error' => '', 'late' => $late, 'widen' => false, 'options' => $options);
 		}
 		if ($holdsDate) return array('error' => '', 'late' => null, 'widen' => false, 'options' => $options);
-		// The period covers every receipt in it.
+		// The period covers every receipt in it; a reimbursement not over another one (as Dolibarr's card).
 		$day = dol_stringtotime($date.' 12:00:00', 0);
+		if ($draftKind === self::KIND_REIMBURSEMENT && !getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS')
+			&& self::reimbursementOverlaps($db, (int) $user->id, min($start, $date), max($end, $date), (int) $report->id)) return $refuse('AuvoRechnungsimportReportOverlap');
 		$report->date_debut = min($report->date_debut, $day);
 		$report->date_fin = max($report->date_fin, $day);
 		return array('error' => '', 'late' => null, 'widen' => true, 'options' => $options);
@@ -523,6 +549,7 @@ class AuvoRechnungsimportExpenseReportService
 		$projectId = max(0, (int) ($header['project_id'] ?? 0));
 		// Only a partner the user may see (the select on the page filters too, but the form is untrusted).
 		if ($socId > 0 && !self::userSeesPartner($db, $user, $socId)) $socId = 0;
+		if ($projectId > 0 && !self::userSeesProject($db, $user, $projectId)) $projectId = 0;
 		// Contact and destination of a trip: the contact only of the chosen partner.
 		$contactId = max(0, (int) ($header['contact_id'] ?? 0));
 		$destination = mb_substr(trim((string) ($header['destination'] ?? '')), 0, self::DESTINATION_MAX_LENGTH);
@@ -531,7 +558,9 @@ class AuvoRechnungsimportExpenseReportService
 			$destination = '';
 		}
 		if ($contactId > 0) {
-			$resql = $db->query("SELECT fk_soc FROM ".MAIN_DB_PREFIX."socpeople WHERE rowid = ".$contactId);
+			// The same contacts as the select (partnerPlaces()): active, of this entity, not another user's private one.
+			$resql = $db->query("SELECT fk_soc FROM ".MAIN_DB_PREFIX."socpeople WHERE rowid = ".$contactId." AND statut = 1"
+				." AND entity IN (".getEntity('contact').") AND (priv = 0 OR fk_user_creat = ".((int) $user->id).")");
 			$obj = $resql ? $db->fetch_object($resql) : null;
 			if (!$obj || $socId <= 0 || (int) $obj->fk_soc !== $socId) $contactId = 0;
 		}
@@ -636,10 +665,10 @@ class AuvoRechnungsimportExpenseReportService
 		if ($kind === self::KIND_TRIP) {
 			$socId = (int) ($report->array_options['options_auvori_soc'] ?? 0);
 			$projectId = (int) ($report->array_options['options_auvori_project'] ?? 0);
-			$resql = $socId > 0 ? $db->query("SELECT nom FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".$socId) : false;
+			$resql = $socId > 0 ? $db->query("SELECT nom FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".$socId." AND entity IN (".getEntity('societe').")") : false;
 			$obj = $resql ? $db->fetch_object($resql) : null;
 			if ($obj) $names[] = (string) $obj->nom;
-			$resql = $projectId > 0 ? $db->query("SELECT ref, title FROM ".MAIN_DB_PREFIX."projet WHERE rowid = ".$projectId) : false;
+			$resql = $projectId > 0 ? $db->query("SELECT ref, title FROM ".MAIN_DB_PREFIX."projet WHERE rowid = ".$projectId." AND entity IN (".getEntity('project').")") : false;
 			$obj = $resql ? $db->fetch_object($resql) : null;
 			if ($obj) $names[] = (string) ($obj->title !== '' ? $obj->title : $obj->ref);
 		}
