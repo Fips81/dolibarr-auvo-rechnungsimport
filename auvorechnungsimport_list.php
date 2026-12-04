@@ -171,7 +171,9 @@ if ($searchStatus !== '' && !isset($views[$searchStatus])) {
 }
 
 $counts = array();
-$resql = $db->query("SELECT status, COUNT(*) as nb FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE entity IN (".getEntity('importedinvoice').") GROUP BY status");
+// Only supplier invoices; expense receipts (#29) get their own list.
+$docTypeSql = auvorechnungsimport_invoice_doc_type_sql($db);
+$resql = $db->query("SELECT status, COUNT(*) as nb FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE entity IN (".getEntity('importedinvoice').")".($docTypeSql !== '' ? " AND ".$docTypeSql : '')." GROUP BY status");
 while ($resql && ($obj = $db->fetch_object($resql))) {
 	$counts[(int) $obj->status] = (int) $obj->nb;
 }
@@ -288,6 +290,7 @@ $sortExpressions += $jsonSortExpressions;
 if (!isset($sortExpressions[$sortfield])) $sortfield = 't.date_creation';
 
 $where = array('t.entity IN ('.getEntity('importedinvoice').')');
+if (auvorechnungsimport_invoice_doc_type_sql($db, 't.') !== '') $where[] = auvorechnungsimport_invoice_doc_type_sql($db, 't.');
 if ($searchStatus !== '') $where[] = 't.status IN ('.$db->sanitize($searchStatus).')';
 if ($filterStatus !== '' && $filterStatus !== '-1') $where[] = 't.status = '.((int) $filterStatus);
 if ($searchRef !== '') $where[] = "t.ref LIKE '%".$db->escape($db->escapeforlike($searchRef))."%'";
