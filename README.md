@@ -393,6 +393,20 @@ einmal):
   Rechnungslayout ab – deshalb immer ein Prüfschritt vor dem Anlegen der
   Lieferantenrechnung.
 
+## Spesenbelege (Mitarbeiter)
+
+Ab 1.1.0, eingeschaltet über die Einstellung „Spesenbelege“ (`AUVORECHNUNGSIMPORT_EXPENSE_ENABLED`, ab Werk aus). Belege, die ein Mitarbeiter selbst bezahlt hat, laufen durch dieselbe Erkennung wie Rechnungen, werden aber nicht als Lieferantenrechnung gebucht, sondern in eine Dolibarr-Spesenabrechnung übernommen.
+
+- **Wege zum Mitarbeiter:** Die Buchhaltung leitet einen Import auf der Prüfseite an einen Mitarbeiter weiter, oder der Mitarbeiter lädt seine Belege unter „Meine Belege“ selbst hoch. Weitergeleitete Belege bleiben in der Importliste sichtbar (grau, „Spesenbeleg“ mit Mitarbeiter); das Auge in der Titelleiste blendet sie aus. „Zurück in die Rechnungsprüfung“ stellt den Stand vor der Weiterleitung wieder her.
+- **Belegseite:** Der Mitarbeiter sieht die Prüfseite mit gesperrtem Kopf und Lieferanten. Er korrigiert Datum, Bewirtung (Geschäftsessen mit Gästen: Anlass und Teilnehmer sind dann Pflicht und stehen einmal in der öffentlichen Notiz der Spesenabrechnung, nicht in jeder Position) und die Positionen (weglassen mit Grund, Beträge, Steuersatz, Spesenart je Position); Artikel kann er nicht ändern oder anlegen. Mit „Positionen zusammenfassen“ wird der Beleg in der Spesenabrechnung zu einer Position je Steuersatz (z. B. Restaurantbon: „Bewirtung 7 %“ und „Bewirtung 19 %“) mit wählbarer Spesenart; bleibt die Spesenart „wie die Positionen“, werden Positionen verschiedener Spesenart getrennt zusammengefasst; bei Bewirtung stehen Anlass und Teilnehmer dann auch in diesen Positionen. Der Beleg selbst behält seine Positionen. Der Mitarbeiter kann seinen offenen Beleg auch „Neu erkennen“ lassen (seine Eingaben werden dabei ersetzt).
+- **Spesenabrechnung:** Oben auf der Belegseite wählt er einen eigenen offenen Entwurf oder eine neue Spesenabrechnung. „In Spesenabrechnung übernehmen“ legt je gebuchter Position eine Zeile an (Menge 1, Bruttobetrag, Spesenart, Steuersatz), hängt den Beleg als Datei an alle Zeilen und setzt den Beleg auf „Importiert“. Wird die Spesenabrechnung später gelöscht, ist der Beleg wieder offen.
+- **Zusatzfelder an der Spesenabrechnung** (legt das Modul beim Aktivieren an, sichtbar in Dolibarrs Liste): Art (Dienstreise oder Auslagenersatz), Titel, Geschäftspartner, Projekt, Kontakt, Reiseziel. Das Reiseziel einer neuen Dienstreise wird mit dem Ort des Kontakts vorbelegt, sonst mit dem des Geschäftspartners, und ist überschreibbar. Eine Dienstreise braucht einen Titel und einen Geschäftspartner oder ein Projekt; das prüft das Modul beim Anlegen und bei der Freigabe in Dolibarr. Das Projekt des Kopfes wird in jede neue Zeile übernommen. Der Titel einer neuen Abrechnung wird vorbelegt und beginnt mit dem Zeitraum, damit die Liste danach sortiert: „2026-12-01 - 2026-12-31 - Auslagenersatz“ bzw. „2026-12-03 - 2026-12-03 - Dienstreise - Kunde - Projekt“.
+- **Gleicher Zeitraum:** Dolibarr erlaubt ab Werk keine zweite Spesenabrechnung, deren Zeitraum sich mit einer anderen desselben Mitarbeiters überschneidet. Das Modul hält sich daran für einen neuen Auslagenersatz (der Beleg gehört dann in den offenen); Dienstreisen dürfen sich überschneiden (zwei Kunden auf einer Reise). Wer mehrere Dienstreisen im selben Zeitraum auch direkt in Dolibarr anlegen will, setzt unter Einstellungen → Sonstiges `EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS` = `1`.
+- **Nachreichen:** Liegt das Belegdatum im Zeitraum eines genehmigten oder bezahlten Auslagenersatzes, wird der Beleg nachgereicht: in den offenen Auslagenersatz, dessen Zeitraum das heutige Datum enthält, oder einen neuen für den aktuellen Monat (alte Entwürfe nicht). Die Position behält das Belegdatum, der Zeitraum wird nicht erweitert. Die Seite zeigt einen Hinweis, die Position bekommt „[Notiz]“, die private Notiz nennt die abgerechnete Spesenabrechnung. Mit `EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES` lehnt das Modul das Nachreichen ab. Wartet die Spesenabrechnung des Zeitraums noch auf Genehmigung, muss sie erst auf Entwurf zurückgesetzt werden; die Seite weist darauf hin.
+- **Notiz:** Jede Übernahme hängt einen Absatz an die private Notiz der Spesenabrechnung an (Herkunft, ausgelassene Positionen mit Grund). Mit WYSIWYG-Editor für private Notizen sind Import und abgerechnete Spesenabrechnung verlinkt, ebenso der Import in der Notiz der Lieferantenrechnung.
+- **Rechte:** Mitarbeiter brauchen „Eigene Spesenbelege sehen und hochladen“ dieses Moduls, für die Übernahme zusätzlich Dolibarrs Rechte „Spesenabrechnungen einsehen“ und „erstellen/bearbeiten“. Weiterleiten und Zurückholen dürfen alle, die Rechnungsimporte bearbeiten dürfen.
+- **Grenzen:** Kassenbons werden mit den Rechnungsregeln ausgewertet und oft nur teilweise erkannt (dann von Hand ergänzen); Fotos (JPG/PNG) werden noch nicht angenommen.
+
 ## REST-API
 
 Rechnungen lassen sich auch von außen einliefern, zum Beispiel aus einem Skript oder einer
@@ -698,6 +712,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 | `symfony/polyfill-mbstring` | Kompatibilität | MIT |
 
 ## Changelog
+
+### 1.1.0 (in Arbeit)
+
+- Neu: Spesenbelege von Mitarbeitern (#29), siehe „Spesenbelege (Mitarbeiter)“: Weiterleiten an Mitarbeiter, „Meine Belege“ mit eigenem Upload, Belegseite mit Spesenart je Position, Übernahme in eine Dolibarr-Spesenabrechnung mit Zusatzfeldern (Art, Titel, Geschäftspartner, Projekt) und Regeln per Trigger. Beide Listen nutzen jetzt das Upload-Formular von Dolibarr. Nach dem Update das Modul einmal deaktivieren und wieder aktivieren.
 
 ### 1.0.3 (in Arbeit)
 

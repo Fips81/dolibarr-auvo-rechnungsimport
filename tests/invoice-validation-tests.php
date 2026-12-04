@@ -270,6 +270,12 @@ check(strpos($htmlNote, '<b>') === false && strpos($htmlNote, 'keine Zeile &amp;
 check(strpos($htmlNote, '„Jugendball 290“') !== false && strpos($htmlNote, 'Gelöscht') !== false, 'HTML note: quotes and umlauts stay readable (no double escaping)');
 $offNote = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($noteLangs, 'PROV43', '', false, array(), $noteReviewLines, false, false, $noteFormat, 'off');
 check(strpos($offNote, 'Grund:') === false && strpos($offNote, 'Gelöscht: Position 4') !== false, 'setting off: the note names the lines but no reason, also not a stored one');
+// Links in the note: HTML only, the text escaped, only http(s) or root-relative URLs.
+$linked = AuvoRechnungsimportLeftOutLinesService::joinNoteBlocks(array(array('Angelegt aus PROV43 <b>'), array('Nachgereicht zu ER2611-0003 (ID 12)')), true, array('PROV43' => '/custom/x/card.php?id=4&a=1', 'ER2611-0003' => 'javascript:alert(1)'));
+check(strpos($linked, '<a href="/custom/x/card.php?id=4&amp;a=1">PROV43</a> &lt;b&gt;') !== false, 'HTML note: the ref is linked, the rest escaped');
+check(strpos($linked, 'javascript') === false && strpos($linked, 'ER2611-0003 (ID 12)') !== false, 'HTML note: no link to a script URL');
+check(strpos(AuvoRechnungsimportLeftOutLinesService::joinNoteBlocks(array(array('Aus PROV43')), false, array('PROV43' => '/x')), '<a') === false, 'plain note: no link');
+check(AuvoRechnungsimportLeftOutLinesService::joinNoteBlocks(array(array('Aus //PROV43')), true, array('PROV43' => '//evil.example')) === '<p>Aus //PROV43</p>', 'HTML note: no protocol-relative link');
 
 // Position on the supplier's invoice: stored, or the index of a recognized line never saved; else not known (0).
 check(AuvoRechnungsimportLeftOutLinesService::linePosition(array('label' => 'A', 'position' => 4), 2, true) === 4, 'position: the stored position wins');

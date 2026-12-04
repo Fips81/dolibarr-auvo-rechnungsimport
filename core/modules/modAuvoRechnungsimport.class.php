@@ -38,7 +38,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->need_dolibarr_version = array(19, 0);
 
 		$this->module_parts = array(
-			'triggers' => 0,
+			'triggers' => 1, // expense report rules (#29), see core/triggers/
 			'login' => 0,
 			'substitutions' => 0,
 			'menus' => 0,
@@ -46,7 +46,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'tpl' => 0,
 			'barcode' => 0,
 			'models' => 0,
-			'hooks' => array('data' => array('emailcollectorcard', 'emailcolector', 'emailcollector')),
+			'hooks' => array('data' => array('emailcollectorcard', 'emailcolector', 'emailcollector', 'expensereportcard')),
 		);
 
 		$this->dirs = array('/auvorechnungsimport/temp');
@@ -68,6 +68,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 			array('AUVORECHNUNGSIMPORT_HASHCHECK_IGNORE_STATUSES', 'chaine', '8,9', 'Importe in diesen Status zaehlen beim Dateivergleich nicht als vorhanden (Standard: Zurueckgewiesen 8, Fehler 9)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_HASHCHECK_ECM', 'int', '1', 'Datei-Hash-Abgleich gegen Dateien im ECM (und Originaldatei beim Anlegen einer Rechnung in den ECM-Index eintragen)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_BANK_LOOKUP', 'int', '0', 'Bankname zur deutschen IBAN ueber fintechtoolbox.com abfragen (externe Anfrage)', 1, 'current', 0),
+			array('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED', 'int', '0', 'Spesenbelege der Mitarbeiter (Meine Belege, Weiterleiten) einschalten', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_REMINDER_EMAIL', 'chaine', '', 'Empfaenger der Erinnerungs-Mail zu offenen Importen (leer = keine Mail)', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_REMINDER_PERIOD_DAYS', 'int', '2', 'Tage bis zur ersten Erinnerung; danach doppelt, vierfach usw.', 1, 'current', 0),
 			array('AUVORECHNUNGSIMPORT_NEW_PRODUCT_TYPE', 'chaine', 'auto', 'Vorgewaehlter Typ eines neuen Artikels aus einer Position: auto (Standard: Dienstleistung bei Zeiteinheiten), product oder service', 1, 'current', 0),
@@ -143,6 +144,12 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$this->rights[$r][4] = 'api';
 		$this->rights[$r][5] = 'own';
 		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1);
+		$this->rights[$r][1] = 'Eigene Spesenbelege sehen und hochladen (Meine Belege)';
+		// Own group, so this right does not grant reading the invoice imports (#29).
+		$this->rights[$r][4] = 'expense';
+		$this->rights[$r][5] = 'own';
+		$r++;
 
 		$this->menu = array();
 		$this->menu[] = array(
@@ -156,7 +163,8 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'langs' => 'auvorechnungsimport@auvorechnungsimport',
 			'position' => 1100,
 			'enabled' => "isModEnabled('auvorechnungsimport')",
-			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read")',
+			// Invoice import readers, and employees for "My receipts" (#29).
+			'perms' => '$user->hasRight("auvorechnungsimport", "imports", "read") || (getDolGlobalInt("AUVORECHNUNGSIMPORT_EXPENSE_ENABLED") && $user->hasRight("auvorechnungsimport", "expense", "own"))',
 			'target' => '',
 			'user' => 2,
 		);
@@ -193,6 +201,22 @@ class modAuvoRechnungsimport extends DolibarrModules
 				'user' => 2,
 			);
 		}
+		// "My receipts" (#29): own entry, also for employees without access to the invoice import.
+		$this->menu[] = array(
+			'fk_menu' => 'fk_mainmenu=auvorechnungsimport',
+			'type' => 'left',
+			'titre' => 'AuvoRechnungsimportMenuMyReceipts',
+			'prefix' => img_picto('', 'fa-receipt', 'class="pictofixedwidth valignmiddle"'),
+			'mainmenu' => 'auvorechnungsimport',
+			'leftmenu' => 'auvorechnungsimport_myreceipts',
+			'url' => $list.'?mode=expense',
+			'langs' => 'auvorechnungsimport@auvorechnungsimport',
+			'position' => 1120,
+			'enabled' => "isModEnabled('auvorechnungsimport') && getDolGlobalInt('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED')",
+			'perms' => '$user->hasRight("auvorechnungsimport", "expense", "own")',
+			'target' => '',
+			'user' => 2,
+		);
 		$this->menu[] = array(
 			'fk_menu' => 'fk_mainmenu=auvorechnungsimport,fk_leftmenu=auvorechnungsimport',
 			'type' => 'left',
@@ -220,6 +244,7 @@ class modAuvoRechnungsimport extends DolibarrModules
 		$result = $this->_init(array(), $options);
 		$this->migrateRightsFromInvoiceImport();
 		if ($result > 0) $this->createCustomerNoExtraField();
+		if ($result > 0) $this->createExpenseReportExtraFields();
 		return $result;
 	}
 
@@ -244,6 +269,37 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'auvorechnungsimport@auvorechnungsimport', 'isModEnabled("auvorechnungsimport")'
 		);
 		if ($result <= 0) dol_syslog('AuVo Rechnungsimport: creating the customer number extrafield failed: '.$extrafields->error, LOG_WARNING);
+	}
+
+	/**
+	 * Expense report extrafields (#29): kind (business trip or reimbursement), title, business partner and project of a
+	 * report. Dolibarr has a project only per line; one report per trip has them on the header, and the module copies the
+	 * project into the lines it adds. Shown in Dolibarr's expense report list. Idempotent; kept when the module is disabled.
+	 *
+	 * @return void
+	 */
+	private function createExpenseReportExtraFields()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+		$extrafields = new ExtraFields($this->db);
+		$extrafields->fetch_name_optionals_label('expensereport');
+		$fields = array(
+			// name => (label, type, position, size, param)
+			'auvori_kind' => array('AuvoRechnungsimportEfReportKind', 'select', 100, '', array('options' => array('trip' => 'AuvoRechnungsimportReportKindTrip', 'reimbursement' => 'AuvoRechnungsimportReportKindReimbursement'))),
+			'auvori_title' => array('AuvoRechnungsimportEfReportTitle', 'varchar', 101, '255', ''),
+			'auvori_soc' => array('AuvoRechnungsimportEfReportSoc', 'link', 102, '', array('options' => array('Societe:societe/class/societe.class.php' => null))),
+			'auvori_project' => array('AuvoRechnungsimportEfReportProject', 'link', 103, '', array('options' => array('Project:projet/class/project.class.php:1' => null))),
+			'auvori_contact' => array('AuvoRechnungsimportEfReportContact', 'link', 104, '', array('options' => array('Contact:contact/class/contact.class.php' => null))),
+			'auvori_destination' => array('AuvoRechnungsimportEfReportDestination', 'varchar', 105, '255', ''),
+		);
+		foreach ($fields as $name => $field) {
+			if (!empty($extrafields->attributes['expensereport']['label'][$name])) continue;
+			// (attrname, label, type, pos, size, elementtype, unique, required, default, param, alwayseditable, perms, list,
+			// help, computed, entity, langfile, enabled)
+			$result = $extrafields->addExtraField($name, $field[0], $field[1], $field[2], $field[3], 'expensereport', 0, 0, '', $field[4], 1, '', '1', '', '', '',
+				'auvorechnungsimport@auvorechnungsimport', 'isModEnabled("auvorechnungsimport") && isModEnabled("expensereport")');
+			if ($result <= 0) dol_syslog('AuVo Rechnungsimport: creating the expense report extrafield '.$name.' failed: '.$extrafields->error, LOG_WARNING);
+		}
 	}
 
 	/**

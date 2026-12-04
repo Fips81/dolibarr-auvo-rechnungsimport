@@ -26,6 +26,7 @@ function auvorechnungsimport_setting_defaults()
 	return array(
 		'AUVORECHNUNGSIMPORT_AUTOCREATE_SUPPLIER' => 0,
 		'AUVORECHNUNGSIMPORT_BANK_LOOKUP' => 0,
+		'AUVORECHNUNGSIMPORT_EXPENSE_ENABLED' => 0,
 		'AUVORECHNUNGSIMPORT_CHECK_DE_TAX_ID' => 1,
 		'AUVORECHNUNGSIMPORT_REQUIRE_DE_TAX_ID' => 0,
 		'AUVORECHNUNGSIMPORT_OWN_COMPANY_ALIASES' => '',
@@ -167,6 +168,16 @@ function auvorechnungsimport_autocreate_supplier_enabled()
 function auvorechnungsimport_bank_lookup_enabled()
 {
 	return auvorechnungsimport_setting_flag('AUVORECHNUNGSIMPORT_BANK_LOOKUP');
+}
+
+/**
+ * Are expense receipts of employees on (#29)? Off: the module only handles supplier invoices, as before.
+ *
+ * @return bool
+ */
+function auvorechnungsimport_expense_enabled()
+{
+	return auvorechnungsimport_setting_flag('AUVORECHNUNGSIMPORT_EXPENSE_ENABLED');
 }
 
 /**

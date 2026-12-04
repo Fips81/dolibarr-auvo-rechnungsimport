@@ -226,13 +226,15 @@ class AuvoRechnungsimportLeftOutLinesService
 	 * @param bool $html Whether Dolibarr shows the private note as HTML (WYSIWYG editor)
 	 * @param callable $formatAmount float => plain-text amount
 	 * @param string $reasonMode reasonMode(): with off the note names no reason, also not one stored earlier
+	 * @param array<string,string> $links Text => URL, linked in an HTML note (the import ref, a report ref); plain notes stay text
+	 * @param array<int,string> $originLines Plain-text lines added to the origin block (e.g. a receipt submitted late)
 	 * @return string
 	 */
-	public static function buildInvoiceNote($langs, $importRef, $headerNote, $taxIdMissing, array $identifierMismatches, array $lines, $smallBusiness19, $html, $formatAmount, $reasonMode = 'optional')
+	public static function buildInvoiceNote($langs, $importRef, $headerNote, $taxIdMissing, array $identifierMismatches, array $lines, $smallBusiness19, $html, $formatAmount, $reasonMode = 'optional', array $links = array(), array $originLines = array())
 	{
 		// One block per topic (a paragraph); lines of one block belong together (an entry and its reason).
 		$blocks = array();
-		$blocks[] = array_merge(array($langs->transnoentitiesnoconv('AuvoRechnungsimportCreatedFrom', $importRef)), $headerNote !== '' ? preg_split('/\r\n|\r|\n/', $headerNote) : array());
+		$blocks[] = array_merge(array($langs->transnoentitiesnoconv('AuvoRechnungsimportCreatedFrom', $importRef)), $originLines, $headerNote !== '' ? preg_split('/\r\n|\r|\n/', $headerNote) : array());
 		if ($taxIdMissing) $blocks[] = array($langs->transnoentitiesnoconv('AuvoRechnungsimportNoteTaxIdMissing'));
 		foreach ($identifierMismatches as $identifierNote) $blocks[] = array((string) $identifierNote);
 		foreach (self::leftOutLines($lines, $smallBusiness19) as $leftOut) {
@@ -251,7 +253,7 @@ class AuvoRechnungsimportLeftOutLinesService
 			}
 			$blocks[] = $block;
 		}
-		return self::joinNoteBlocks($blocks, $html);
+		return self::joinNoteBlocks($blocks, $html, $links);
 	}
 
 	/**
@@ -286,16 +288,30 @@ class AuvoRechnungsimportLeftOutLinesService
 	 *
 	 * @param array<int,array<int,string>> $blocks Plain-text lines per block
 	 * @param bool $html Whether the private note is edited and shown as HTML
+	 * @param array<string,string> $links Text => URL: in an HTML note the first occurrence of the text in a line becomes a
+	 *   link (only an absolute http(s) or root-relative URL); a plain note stays text
 	 * @return string
 	 */
-	public static function joinNoteBlocks(array $blocks, $html)
+	public static function joinNoteBlocks(array $blocks, $html, array $links = array())
 	{
 		$parts = array();
 		foreach ($blocks as $block) {
 			$lines = array();
 			foreach ($block as $line) {
 				$line = (string) $line;
-				if (trim($line) !== '') $lines[] = $html ? htmlspecialchars($line, ENT_QUOTES | ENT_HTML5, 'UTF-8') : $line;
+				if (trim($line) === '') continue;
+				if (!$html) {
+					$lines[] = $line;
+					continue;
+				}
+				$line = htmlspecialchars($line, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+				foreach ($links as $text => $url) {
+					$text = htmlspecialchars((string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+					$at = $text !== '' ? strpos($line, $text) : false;
+					if ($at === false || !preg_match('#^(https?://|/(?!/))#i', (string) $url)) continue;
+					$line = substr_replace($line, '<a href="'.htmlspecialchars((string) $url, ENT_QUOTES | ENT_HTML5, 'UTF-8').'">'.$text.'</a>', $at, strlen($text));
+				}
+				$lines[] = $line;
 			}
 			if (empty($lines)) continue;
 			$parts[] = $html ? '<p>'.implode("<br>\n", $lines).'</p>' : implode("\n", $lines);

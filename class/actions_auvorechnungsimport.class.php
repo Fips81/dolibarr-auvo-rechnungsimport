@@ -18,6 +18,30 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		$this->db = $db;
 	}
 
+	/**
+	 * Expense report card (#29): business partner, project, contact and destination only for a business trip; the title, shown for both kinds, marked
+	 * as required there (checked on validation by the module's trigger). Follows the kind select while it is edited.
+	 *
+	 * @param array<string,mixed> $parameters
+	 * @param CommonObject        $object
+	 * @param string              $action
+	 * @param HookManager         $hookmanager
+	 * @return int
+	 */
+	public function formObjectOptions($parameters, &$object, &$action, $hookmanager)
+	{
+		if (!in_array('expensereportcard', explode(':', (string) ($parameters['context'] ?? '')), true)) return 0;
+		// Only a known value goes into the script (the stored one could be anything, e.g. set through the API).
+		$trip = (string) ($object->array_options['options_auvori_kind'] ?? '') === 'trip' ? 'true' : 'false';
+		$this->resprints = '<script>jQuery(function ($) {'
+			.' var rows = $(".field_options_auvori_soc, .field_options_auvori_project, .field_options_auvori_contact, .field_options_auvori_destination");'
+			.' var show = function () { var select = $("[name=options_auvori_kind]"), trip = (select.length ? select.val() === "trip" : '.$trip.');'
+			.' rows.toggle(trip); $(".field_options_auvori_title td:first-child").toggleClass("fieldrequired", trip); };'
+			.' $(document).on("change", "[name=options_auvori_kind]", show); show();'
+			.' });</script>';
+		return 0;
+	}
+
 	/** Add the import operation to Email Collector's operation list. */
 	public function addMoreActionsEmailCollector($parameters, &$object, &$action, $hookmanager)
 	{
