@@ -728,6 +728,12 @@ function auvorechnungsimport_process_file($db, $object, $abspath)
 
 	$object->extraction_method = $method;
 	$object->extracted_data = auvorechnungsimport_encode_extracted($fields);
+	// An employee's expense receipt recognized again keeps the supplier the accounting had assigned when none is found.
+	if ((int) $fkSoc <= 0 && (int) $object->fk_soc > 0 && function_exists('auvorechnungsimport_import_doc_type') && defined('AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE')
+		&& auvorechnungsimport_import_doc_type($db, (int) $object->id) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE) {
+		$fkSoc = (int) $object->fk_soc;
+		$confidence = (int) $object->supplier_match_confidence;
+	}
 	$object->fk_soc = $fkSoc;
 	$object->supplier_match_confidence = $confidence;
 	// Only a genuinely empty result counts as a hard failure - if we got at least

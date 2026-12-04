@@ -6,6 +6,7 @@
 /** @var bool $canEdit */
 /** @var Translate $langs */
 /** @var bool $receiptReportShown */
+/** @var array{types:array<int,string>,default:int} $receiptFeeTypes */
 // The employee's fields of an expense receipt (#29), inside the review form of the page (its action
 // savereceipt); rendering only, the page prepared everything. The amount comes from the lines.
 
@@ -35,23 +36,50 @@ print '</td></tr>';
 // The gross sum of the lines (without left-out ones), mirrored from the lines table, which the review script keeps up to date.
 print '<tr id="auvorechnungsimport-receipt-sum-row" hidden><td>'.$langs->trans('AuvoRechnungsimportReviewGrossSum').'</td><td><strong id="auvorechnungsimport-receipt-sum"></strong> '.dol_escape_htmltag((string) ($extracted['currency'] ?? '')).'</td></tr>';
 
+// Hospitality (business meal): purpose and participants, both required for taking it into an expense report; they go
+// once into the public note of the report, not on each line.
 $purpose = (string) ($extracted['expense_purpose'] ?? '');
-if ($canEdit) {
-	print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptPurpose').'</td><td>';
-	print '<input type="text" name="purpose" class="minwidth300 quatrevingtpercent" maxlength="'.AuvoRechnungsimportExpenseReceiptService::PURPOSE_MAX_LENGTH.'" placeholder="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReceiptPurposeHint')).'" value="'.dol_escape_htmltag($purpose).'">';
-	print '</td></tr>';
-} elseif ($purpose !== '') {
-	print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptPurpose').'</td><td>'.dol_escape_htmltag($purpose).'</td></tr>';
+// An earlier version prefilled the purpose with the kind of report ("Auslagenersatz", "Dienstreise – …"): not a purpose.
+foreach (array('AuvoRechnungsimportReportKindTrip', 'AuvoRechnungsimportReportKindReimbursement') as $kindKey) {
+	$kindText = $langs->trans($kindKey);
+	if ($purpose === $kindText || strpos($purpose, $kindText.' – ') === 0) $purpose = '';
 }
-
+$participants = (string) ($extracted['expense_participants'] ?? '');
 if (!$canEdit) {
-	if ($hospitality) print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptHospitality').'</td><td>'.$langs->trans('AuvoRechnungsimportReceiptHospitalityHint').'<br>'.dol_escape_htmltag((string) ($extracted['expense_participants'] ?? '')).'</td></tr>';
+	if ($hospitality) {
+		print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptHospitality').'</td><td>'.$langs->trans('AuvoRechnungsimportReceiptHospitalityHint').'</td></tr>';
+		print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptPurpose').'</td><td>'.dol_escape_htmltag($purpose).'</td></tr>';
+		print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptParticipants').'</td><td>'.dol_escape_htmltag($participants).'</td></tr>';
+	}
 } else {
 	print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptHospitality').'</td><td>';
 	print '<label><input type="checkbox" name="hospitality" value="1" id="auvorechnungsimport-receipt-hospitality"'.($hospitality ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportReceiptHospitalityHint').'</label>';
-	print '<div id="auvorechnungsimport-receipt-participants"'.($hospitality ? '' : ' hidden').'>';
-	print '<textarea name="participants" rows="2" class="quatrevingtpercent" maxlength="'.AuvoRechnungsimportExpenseReceiptService::PARTICIPANTS_MAX_LENGTH.'" placeholder="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReceiptParticipants')).'">'.dol_escape_htmltag((string) ($extracted['expense_participants'] ?? '')).'</textarea>';
-	print '</div></td></tr>';
+	print '</td></tr>';
+	print '<tr class="auvorechnungsimport-receipt-meal"'.($hospitality ? '' : ' hidden').'><td class="fieldrequired">'.$langs->trans('AuvoRechnungsimportReceiptPurpose').'</td><td>';
+	print '<input type="text" name="purpose" class="minwidth300 quatrevingtpercent" maxlength="'.AuvoRechnungsimportExpenseReceiptService::PURPOSE_MAX_LENGTH.'" placeholder="'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReceiptPurposeHint')).'" value="'.dol_escape_htmltag($purpose).'">';
+	print '</td></tr>';
+	print '<tr class="auvorechnungsimport-receipt-meal"'.($hospitality ? '' : ' hidden').'><td class="fieldrequired">'.$langs->trans('AuvoRechnungsimportReceiptParticipants').'</td><td>';
+	print '<textarea name="participants" rows="2" class="quatrevingtpercent" maxlength="'.AuvoRechnungsimportExpenseReceiptService::PARTICIPANTS_MAX_LENGTH.'">'.dol_escape_htmltag($participants).'</textarea>';
+	print '</td></tr>';
+}
+
+// Lines merged per VAT rate in the expense report (a restaurant bill of many lines), with one expense type; the receipt
+// keeps its lines.
+$mergeLines = !empty($extracted['expense_merge_lines']);
+$mergeFee = (int) ($extracted['expense_merge_fee'] ?? 0);
+$mergeTypes = isset($receiptFeeTypes['types']) && is_array($receiptFeeTypes['types']) ? $receiptFeeTypes['types'] : array();
+if ($canEdit) {
+	print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptMergeLines').'</td><td>';
+	print '<label><input type="checkbox" name="merge_lines" value="1" id="auvorechnungsimport-receipt-merge"'.($mergeLines ? ' checked' : '').'> '.$langs->trans('AuvoRechnungsimportReceiptMergeHint').'</label>';
+	if ($mergeTypes) {
+		print ' <span id="auvorechnungsimport-receipt-merge-fee"'.($mergeLines ? '' : ' hidden').'>'.$langs->trans('AuvoRechnungsimportReceiptFeeType').' <select name="merge_fee" class="flat">';
+		print '<option value="0">'.dol_escape_htmltag($langs->trans('AuvoRechnungsimportReceiptMergeFeeLines')).'</option>';
+		foreach ($mergeTypes as $feeTypeId => $feeTypeLabel) print '<option value="'.((int) $feeTypeId).'"'.((int) $feeTypeId === $mergeFee ? ' selected' : '').'>'.dol_escape_htmltag($feeTypeLabel).'</option>';
+		print '</select></span>';
+	}
+	print '</td></tr>';
+} elseif ($mergeLines) {
+	print '<tr><td>'.$langs->trans('AuvoRechnungsimportReceiptMergeLines').'</td><td>'.$langs->trans('AuvoRechnungsimportReceiptMergeHint').($mergeFee > 0 && isset($mergeTypes[$mergeFee]) ? ' ('.dol_escape_htmltag($mergeTypes[$mergeFee]).')' : '').'</td></tr>';
 }
 
 if (!empty($receiptReportShown)) {
@@ -61,10 +89,16 @@ if (!empty($receiptReportShown)) {
 print '</table></div>';
 // Taken into an expense report: the status panel says so already.
 if (!$canEdit && (int) $object->status !== ImportedInvoice::STATUS_IMPORTED) print '<div class="opacitymedium margintoponly">'.$langs->trans('AuvoRechnungsimportReceiptReadOnly').'</div>';
-// Participants only for hospitality; the gross sum follows the lines table (shown only where there is one).
+// Purpose and participants only for hospitality; the gross sum follows the lines table (shown only where there is one).
 print '<script>document.addEventListener("DOMContentLoaded", function () {'
-	.' var box = document.getElementById("auvorechnungsimport-receipt-hospitality"); var wrap = document.getElementById("auvorechnungsimport-receipt-participants");'
-	.' if (box && wrap) box.addEventListener("change", function () { wrap.hidden = !box.checked; });'
+	.' var box = document.getElementById("auvorechnungsimport-receipt-hospitality");'
+	.' if (box) box.addEventListener("change", function () { document.querySelectorAll(".auvorechnungsimport-receipt-meal").forEach(function (row) { row.hidden = !box.checked; }); });'
+	.' var merge = document.getElementById("auvorechnungsimport-receipt-merge"), mergeFee = document.getElementById("auvorechnungsimport-receipt-merge-fee");'
+	.' var feeSelect = document.querySelector("select[name=merge_fee]");'
+	.' var syncMerge = function () { if (!merge) return; if (mergeFee) mergeFee.hidden = !merge.checked;'
+	.' var oneType = merge.checked && feeSelect && feeSelect.value !== "0";'
+	.' document.querySelectorAll("select[name^=line_fee_type_]").forEach(function (sel) { sel.parentNode.hidden = oneType; }); };'
+	.' if (merge) merge.addEventListener("change", syncMerge); if (feeSelect) feeSelect.addEventListener("change", syncMerge); syncMerge();'
 	.' var source = document.getElementById("auvorechnungsimport-sum-gross"); var target = document.getElementById("auvorechnungsimport-receipt-sum"); var row = document.getElementById("auvorechnungsimport-receipt-sum-row");'
 	.' if (!source || !target || !row) return; var copy = function () { target.textContent = source.textContent; }; copy(); row.hidden = false;'
 	.' new MutationObserver(copy).observe(source, { childList: true, characterData: true, subtree: true });'

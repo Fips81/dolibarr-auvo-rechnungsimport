@@ -52,7 +52,7 @@ $isReceipt = $id > 0 && auvorechnungsimport_import_doc_type($db, $id) === AUVORE
 $canEdit = false; // set for a receipt below: its employee may edit it while open
 if ($isReceipt) {
 	if (!auvorechnungsimport_expense_enabled() || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
-	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback', 'savereceipt', 'attachreport'), true)) accessforbidden('Not available for an expense receipt');
+	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback', 'savereceipt', 'attachreport', 'reprocess'), true)) accessforbidden('Not available for an expense receipt');
 } else {
 	AuvoRechnungsimportInvoiceCardController::requireReadPermission($user);
 }
@@ -721,7 +721,9 @@ if (in_array($action, array('createorder', 'releaseorder', 'attachpdf'), true) &
 	exit;
 }
 
-if ($action == 'reprocess' && $user->hasRight('auvorechnungsimport', 'imports', 'write') && !in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED), true)) {
+// Recognize again: the accounting, and the employee on their own open receipt (their entries are replaced).
+$canReprocessReceipt = $isReceipt && AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, auvorechnungsimport_import_expense_owner($db, $object->id), (int) $user->id, (int) $object->status);
+if ($action == 'reprocess' && ($user->hasRight('auvorechnungsimport', 'imports', 'write') || $canReprocessReceipt) && !in_array((int) $object->status, array(ImportedInvoice::STATUS_IMPORTED, ImportedInvoice::STATUS_DUPLICATE, ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_SPAM_CONFIRMED, ImportedInvoice::STATUS_REJECTED), true)) {
 	auvorechnungsimport_check_token();
 	$srcfile = DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath;
 	if (is_readable($srcfile)) {
@@ -859,9 +861,12 @@ if (in_array($action, array('savereceipt', 'attachreport'), true) && $isReceipt)
 		'purpose' => GETPOST('purpose', 'restricthtml'),
 		'hospitality' => GETPOSTINT('hospitality'),
 		'participants' => GETPOST('participants', 'restricthtml'),
-		'report' => array('report_id' => GETPOSTINT('report_id'), 'kind' => GETPOST('report_kind', 'aZ09'), 'title' => GETPOST('report_title', 'alphanohtml'),
-			'soc_id' => GETPOSTINT('report_socid'), 'project_id' => GETPOSTINT('report_projectid')),
-	), auvorechnungsimport_db_keeps_four_byte_chars());
+		'merge' => GETPOSTINT('merge_lines'),
+		'merge_fee' => GETPOSTINT('merge_fee'),
+		'report' => array('report_id' => GETPOSTINT('report_id'), 'kind' => GETPOST('report_kind', 'aZ09'), 'trip_start' => GETPOST('report_trip_start', 'alpha'), 'trip_end' => GETPOST('report_trip_end', 'alpha'),
+			'soc_id' => GETPOSTINT('report_socid'), 'project_id' => GETPOSTINT('report_projectid'),
+			'contact_id' => GETPOSTINT('report_contactid'), 'destination' => GETPOST('report_destination', 'alphanohtml')),
+	), auvorechnungsimport_db_keeps_four_byte_chars(), array_keys($receiptFeeTypes['types']));
 	$receiptRequestLines = AuvoRechnungsimportReviewRequest::fromPost($extracted)->lines;
 	foreach (array_keys($receiptRequestLines) as $i) {
 		if (GETPOSTISSET('line_fee_type_'.$i)) $receiptRequestLines[$i]['fk_c_type_fees'] = GETPOSTINT('line_fee_type_'.$i);
@@ -926,7 +931,8 @@ $viewSupplierMode = $reviewRequest ? $reviewRequest->supplierMode : (isset($_POS
 if (!in_array($viewSupplierMode, array('existing', 'new'), true)) {
 	$viewSupplierMode = $object->fk_soc > 0 ? 'existing' : (trim((string) ($viewSupplier['name'] ?? '')) !== '' ? 'new' : 'existing');
 }
-if (!$canCreateSupplierAndBank) $viewSupplierMode = 'existing';
+// A receipt shows the recognized supplier read only (its block is frozen, nothing is created from it), whatever the rights.
+if (!$canCreateSupplierAndBank && !$isReceipt) $viewSupplierMode = 'existing';
 $viewSupplierId = $reviewRequest ? $reviewRequest->supplierId : (isset($_POST['fk_soc']) ? GETPOSTINT('fk_soc') : (int) $object->fk_soc);
 // Structured e-invoice: show the identifier-based supplier (one match fixed, several restricted, none = new).
 $viewStructuredSupplier = auvorechnungsimport_structured_supplier_decision($structuredSupplierMatch, $viewSupplierId);
@@ -955,10 +961,11 @@ $reviewView = AuvoRechnungsimportReviewViewModel::build($db, $object, $extracted
 	'request' => $reviewRequest,
 	'structured' => array('active' => $structuredState['active'], 'missing' => $structuredState['missing'], 'allow_save' => $structuredAllowSave, 'supplier' => $viewStructuredSupplier,
 		'supplier_vat' => (string) ($structuredState['locked']['supplier']['vat'] ?? ''), 'supplier_tax_id' => (string) ($structuredState['locked']['supplier']['tax_id'] ?? '')),
-	'can_create_supplier_bank' => $canCreateSupplierAndBank,
+	// Display only: a receipt shows the recognized supplier like the accounting sees it (frozen; its actions are refused).
+	'can_create_supplier_bank' => $canCreateSupplierAndBank || $isReceipt,
 	'can_fill_supplier_ids' => $canFillSupplierIds,
 	// Why new suppliers/bank accounts cannot be created: the module setting is off, or the user lacks the right.
-	'create_disabled_reason' => $canCreateSupplierAndBank ? '' : (auvorechnungsimport_autocreate_supplier_enabled() ? 'right' : 'setting'),
+	'create_disabled_reason' => $canCreateSupplierAndBank || $isReceipt ? '' : (auvorechnungsimport_autocreate_supplier_enabled() ? 'right' : 'setting'),
 	'tenant_country' => (string) ($mysoc->country_code ?? ''),
 	'tenant_uses_vat' => getDolGlobalInt('FACTURE_TVAOPTION', 0) === 1,
 	'tax_country_mismatch' => $langs->transnoentitiesnoconv('AuvoRechnungsimportErrTaxCountryMismatch'),
@@ -996,6 +1003,7 @@ if ($isReceipt) $backLink = '<a href="'.dol_buildpath('/auvorechnungsimport/auvo
 
 
 $morehtmlright = '';
+if ($canReprocessReceipt) $morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'reprocess', $langs->trans('AuvoRechnungsimportReprocessBtn'), 'butAction', array(), $langs->trans('AuvoRechnungsimportReceiptReprocessPrompt'));
 if ($user->hasRight('auvorechnungsimport', 'imports', 'write') && !$isReceipt) {
 	if ((int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW) {
 		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'confirmspam', $langs->trans('AuvoRechnungsimportConfirmSpam'), 'butAction', array(), $langs->trans('AuvoRechnungsimportConfirmSpamPrompt'));
@@ -1124,7 +1132,11 @@ if (!empty($showReviewEditor)) {
 	print '<div id="auvorechnungsimport-own-company-override-status" class="warning small" style="'.$overridePendingStyle.'">'.dol_escape_htmltag($overridePendingText).'</div>';
 	print '<input type="hidden" name="line_count" id="auvorechnungsimport-line-count" value="'.max(1, count($extracted['lines'] ?? array())).'">';
 	print '<table class="border centpercent">';
+	// A receipt starts with the supplier data: the invoice header (supplier mode, reference, payment) is not the
+	// employee's; rendered hidden, as the review script reads its fields.
+	if ($isReceipt) print '<tbody hidden>';
 	require __DIR__.'/tpl/card.invoice.php';
+	if ($isReceipt) print '</tbody>';
 	require __DIR__.'/tpl/card.supplier.php';
 
 	if (!empty($extracted['is_credit_note'])) {

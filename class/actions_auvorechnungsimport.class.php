@@ -19,8 +19,8 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 	}
 
 	/**
-	 * Expense report card (#29): title, business partner and project only for a business trip, the title marked as
-	 * required there (checked on validation by the module's trigger). Follows the kind select while it is edited.
+	 * Expense report card (#29): business partner, project, contact and destination only for a business trip; the title, shown for both kinds, marked
+	 * as required there (checked on validation by the module's trigger). Follows the kind select while it is edited.
 	 *
 	 * @param array<string,mixed> $parameters
 	 * @param CommonObject        $object
@@ -33,9 +33,9 @@ class ActionsAuvoRechnungsimport extends CommonHookActions
 		if (!in_array('expensereportcard', explode(':', (string) ($parameters['context'] ?? '')), true)) return 0;
 		$kind = (string) ($object->array_options['options_auvori_kind'] ?? '');
 		$this->resprints = '<script>jQuery(function ($) {'
-			.' var rows = $(".field_options_auvori_title, .field_options_auvori_soc, .field_options_auvori_project");'
-			.' $(".field_options_auvori_title td:first-child").addClass("fieldrequired");'
-			.' var show = function () { var select = $("[name=options_auvori_kind]"); rows.toggle((select.length ? select.val() : '.json_encode($kind).') === "trip"); };'
+			.' var rows = $(".field_options_auvori_soc, .field_options_auvori_project, .field_options_auvori_contact, .field_options_auvori_destination");'
+			.' var show = function () { var select = $("[name=options_auvori_kind]"), trip = (select.length ? select.val() : '.json_encode($kind).') === "trip";'
+			.' rows.toggle(trip); $(".field_options_auvori_title td:first-child").toggleClass("fieldrequired", trip); };'
 			.' $(document).on("change", "[name=options_auvori_kind]", show); show();'
 			.' });</script>';
 		return 0;

@@ -13,7 +13,7 @@ require_once __DIR__.'/leftoutlines.service.php';
 require_once __DIR__.'/expenseforward.service.php';
 
 /**
- * What an employee fills in on their expense receipt (#29): date, purpose, hospitality with participants, and
+ * What an employee fills in on their expense receipt (#29): date, hospitality with purpose and participants, and
  * corrections of the recognized lines (the amount follows from them). Stored in the recognized data of the import; the
  * recognized date and lines are kept once ("expense_recognized"): the reviewer sees what the employee changed, and a
  * receipt given back to the invoice review goes back as recognized.
@@ -68,11 +68,13 @@ class AuvoRechnungsimportExpenseReceiptService
 	 * The recognized data with the employee's input applied. Pure, testable.
 	 *
 	 * @param array<string,mixed> $extracted Recognized data as stored
-	 * @param array<string,mixed> $input     date (YYYY-MM-DD or ''), purpose, hospitality (bool), participants, report (report_id, kind, title, soc_id, project_id)
+	 * @param array<string,mixed> $input     date (YYYY-MM-DD or ''), purpose, hospitality (bool), participants, merge (bool),
+	 *                                       merge_fee, report (report_id, kind, soc_id, project_id, contact_id, destination, trip_start, trip_end)
 	 * @param bool $keepFourByteChars        Whether the database keeps emojis (utf8mb4)
+	 * @param array<int,int> $feeTypeIds     Active expense types; another merge_fee becomes 0 (the lines' types)
 	 * @return array{data:array<string,mixed>,error:string} error is a translation key, '' when fine
 	 */
-	public static function apply(array $extracted, array $input, $keepFourByteChars = true)
+	public static function apply(array $extracted, array $input, $keepFourByteChars = true, array $feeTypeIds = array())
 	{
 		$date = trim((string) ($input['date'] ?? ''));
 		if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) return array('data' => $extracted, 'error' => 'ErrorBadDateFormat');
@@ -85,17 +87,25 @@ class AuvoRechnungsimportExpenseReceiptService
 			return mb_substr(trim(auvorechnungsimport_clean_text((string) $text, false, $keepFourByteChars)), 0, $max);
 		};
 		$extracted['invoice_date'] = $date !== '' ? $date : null;
-		$extracted['expense_purpose'] = $clean($input['purpose'] ?? '', self::PURPOSE_MAX_LENGTH);
+		// Purpose and participants belong to a business meal (hospitality) only.
 		$extracted['expense_hospitality'] = !empty($input['hospitality']);
+		$extracted['expense_purpose'] = $extracted['expense_hospitality'] ? $clean($input['purpose'] ?? '', self::PURPOSE_MAX_LENGTH) : '';
 		$extracted['expense_participants'] = $extracted['expense_hospitality'] ? $clean($input['participants'] ?? '', self::PARTICIPANTS_MAX_LENGTH) : '';
+		// Lines merged per VAT rate in the expense report, with one expense type (an active one, else that of the lines).
+		$extracted['expense_merge_lines'] = !empty($input['merge']);
+		$mergeFee = max(0, (int) ($input['merge_fee'] ?? 0));
+		$extracted['expense_merge_fee'] = $extracted['expense_merge_lines'] && (!$feeTypeIds || in_array($mergeFee, $feeTypeIds, true)) ? $mergeFee : 0;
 		// The choice of expense report on top of the page, kept until the receipt is taken into it.
 		$report = is_array($input['report'] ?? null) ? $input['report'] : array();
 		$extracted['expense_report_choice'] = array(
 			'report_id' => max(0, (int) ($report['report_id'] ?? 0)),
 			'kind' => in_array($report['kind'] ?? '', array('trip', 'reimbursement'), true) ? $report['kind'] : '',
-			'title' => $clean($report['title'] ?? '', 255),
 			'soc_id' => max(0, (int) ($report['soc_id'] ?? 0)),
 			'project_id' => max(0, (int) ($report['project_id'] ?? 0)),
+			'contact_id' => max(0, (int) ($report['contact_id'] ?? 0)),
+			'destination' => $clean($report['destination'] ?? '', 255),
+			'trip_start' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($report['trip_start'] ?? '')) ? (string) $report['trip_start'] : '',
+			'trip_end' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($report['trip_end'] ?? '')) ? (string) $report['trip_end'] : '',
 		);
 		return array('data' => $extracted, 'error' => '');
 	}
@@ -181,7 +191,7 @@ class AuvoRechnungsimportExpenseReceiptService
 		foreach (array('invoice_date', 'lines') as $key) {
 			if (array_key_exists($key, $recognized)) $extracted[$key] = $recognized[$key];
 		}
-		foreach (array('expense_recognized', 'expense_purpose', 'expense_hospitality', 'expense_participants', 'expense_project_id', 'expense_report_choice') as $key) unset($extracted[$key]);
+		foreach (array('expense_recognized', 'expense_purpose', 'expense_hospitality', 'expense_participants', 'expense_project_id', 'expense_report_choice', 'expense_merge_lines', 'expense_merge_fee') as $key) unset($extracted[$key]);
 		return $extracted;
 	}
 

@@ -40,17 +40,23 @@ check($data['expense_hospitality'] === true && $data['expense_participants'] ===
 check(!array_key_exists('expense_project_id', $data), 'no project on the receipt (it is on the expense report)');
 check($data['lines'] === $recognized['lines'], 'apply() leaves the lines alone');
 check($data['expense_recognized'] === array('invoice_date' => '2026-11-26', 'lines' => $recognized['lines']), 'the recognized date and lines are kept');
-check($data['expense_report_choice'] === array('report_id' => 0, 'kind' => '', 'title' => '', 'soc_id' => 0, 'project_id' => 0), 'no expense report chosen');
-$choice = $S::apply($recognized, array('report' => array('report_id' => '5', 'kind' => 'trip', 'title' => ' Messe ', 'soc_id' => '-3', 'project_id' => '9')))['data']['expense_report_choice'];
-check($choice === array('report_id' => 5, 'kind' => 'trip', 'title' => 'Messe', 'soc_id' => 0, 'project_id' => 9), 'the expense report choice is kept, cleaned');
+check($data['expense_report_choice'] === array('report_id' => 0, 'kind' => '', 'soc_id' => 0, 'project_id' => 0, 'contact_id' => 0, 'destination' => '', 'trip_start' => '', 'trip_end' => ''), 'no expense report chosen');
+$choice = $S::apply($recognized, array('report' => array('report_id' => '5', 'kind' => 'trip', 'title' => ' Messe ', 'soc_id' => '-3', 'project_id' => '9', 'contact_id' => '4', 'destination' => ' Köln ', 'trip_start' => '2026-12-01', 'trip_end' => '3.12.')))['data']['expense_report_choice'];
+check($choice === array('report_id' => 5, 'kind' => 'trip', 'soc_id' => 0, 'project_id' => 9, 'contact_id' => 4, 'destination' => 'Köln', 'trip_start' => '2026-12-01', 'trip_end' => ''), 'the expense report choice is kept, cleaned');
 check($S::apply($recognized, array('report' => array('kind' => 'holiday')))['data']['expense_report_choice']['kind'] === '', 'an unknown kind is dropped');
+$m = $S::apply($recognized, array('merge' => '1', 'merge_fee' => '3'), true, array(1, 2, 3))['data'];
+check($m['expense_merge_lines'] === true && $m['expense_merge_fee'] === 3, 'merge per VAT rate with an active expense type');
+check($S::apply($recognized, array('merge' => '1', 'merge_fee' => '99'), true, array(1, 2, 3))['data']['expense_merge_fee'] === 0, 'an inactive expense type falls back to the lines');
+check($S::apply($recognized, array('merge_fee' => '3'))['data']['expense_merge_fee'] === 0, 'no expense type without merging');
+check(!array_key_exists('expense_merge_lines', $S::restoreRecognized($m)), 'merging is dropped when the receipt is given back');
 check(!array_key_exists('expense_report_choice', $S::restoreRecognized($data)), 'the choice is removed when the receipt is given back');
 $again = $S::apply($data, array('date' => '', 'purpose' => '', 'project_id' => ''))['data'];
 check($again['expense_recognized']['invoice_date'] === '2026-11-26', 'kept only once, not overwritten by a later save');
 check($again['invoice_date'] === null, 'an empty date is stored as empty');
 check($again['expense_hospitality'] === false && $again['expense_participants'] === '', 'participants are dropped without hospitality');
-check($S::apply($recognized, array('purpose' => 'Essen 🙂'), false)['data']['expense_purpose'] === 'Essen', 'emoji dropped without utf8mb4');
-check(mb_strlen($S::apply($recognized, array('purpose' => str_repeat('a', 400)))['data']['expense_purpose']) === 255, 'purpose is cut to 255 characters');
+check($S::apply($recognized, array('purpose' => 'Kundentermin'))['data']['expense_purpose'] === '', 'the purpose too: it belongs to a business meal');
+check($S::apply($recognized, array('hospitality' => '1', 'purpose' => 'Essen 🙂'), false)['data']['expense_purpose'] === 'Essen', 'emoji dropped without utf8mb4');
+check(mb_strlen($S::apply($recognized, array('hospitality' => '1', 'purpose' => str_repeat('a', 400)))['data']['expense_purpose']) === 255, 'purpose is cut to 255 characters');
 check($S::apply($recognized, array('date' => '26.11.2026'))['error'] === 'ErrorBadDateFormat', 'a date not in YYYY-MM-DD is refused');
 check(!isset($S::apply($recognized, array('date' => 'x'))['data']['expense_recognized']), 'nothing is changed when refused');
 

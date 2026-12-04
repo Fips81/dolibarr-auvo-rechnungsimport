@@ -25,6 +25,7 @@ class AuvoRechnungsimportExpenseReportService
 	const KIND_TRIP = 'trip';
 	const KIND_REIMBURSEMENT = 'reimbursement';
 	const TITLE_MAX_LENGTH = 255;
+	const DESTINATION_MAX_LENGTH = 255;
 	/** ExpenseReport::STATUS_VALIDATED, here so the pure helpers need no Dolibarr. */
 	const STATUS_VALIDATED = 2;
 
@@ -61,13 +62,17 @@ class AuvoRechnungsimportExpenseReportService
 
 	/**
 	 * The report lines of a receipt: one per booked line with an amount, quantity 1 and its gross amount (no rounding
-	 * difference to the receipt total). Left-out lines are not taken. Pure, testable.
+	 * difference to the receipt total). Left-out lines are not taken. Merged (a restaurant bill of 15 lines): one line
+	 * per VAT rate with the gross sum, labelled "<label> <rate> %", with the chosen expense type (else that of the first
+	 * line). Pure, testable.
 	 *
 	 * @param array<int,array<string,mixed>> $lines   Lines of the receipt as stored
-	 * @param string                         $comment Added to each line's label (purpose, participants), may be ''
+	 * @param string                         $comment Added to each line's label, may be ''
+	 * @param array{label:string,fee_type:int,text?:string}|null $merge Merge per VAT rate (text, e.g. purpose and
+	 *   participants of a business meal, follows the label), null for one report line per receipt line
 	 * @return array<int,array{gross:float,fee_type:int,vat_rate:float,comment:string}>
 	 */
-	public static function reportLines(array $lines, $comment = '')
+	public static function reportLines(array $lines, $comment = '', $merge = null)
 	{
 		$result = array();
 		foreach ($lines as $line) {
@@ -86,24 +91,49 @@ class AuvoRechnungsimportExpenseReportService
 				'comment' => trim($label.($comment !== '' ? ' – '.$comment : '')),
 			);
 		}
-		return $result;
+		if (!is_array($merge) || !$result) return $result;
+		$merged = array();
+		foreach ($result as $line) {
+			$key = number_format($line['vat_rate'], 3, '.', '');
+			if (!isset($merged[$key])) {
+				$rate = rtrim(rtrim(number_format($line['vat_rate'], 3, ',', ''), '0'), ',');
+				$merged[$key] = array('gross' => 0.0, 'fee_type' => (int) ($merge['fee_type'] ?? 0) > 0 ? (int) $merge['fee_type'] : $line['fee_type'], 'vat_rate' => $line['vat_rate'], 'comment' => trim(((string) ($merge['label'] ?? '')).' '.$rate.' %'.(trim((string) ($merge['text'] ?? '')) !== '' ? ' – '.trim((string) $merge['text']) : '')));
+			}
+			$merged[$key]['gross'] = round($merged[$key]['gross'] + $line['gross'], 2);
+		}
+		return array_values($merged);
 	}
 
 	/**
-	 * Purpose and participants of a receipt as one comment for its report lines. Pure, testable.
+	 * Why a receipt with hospitality cannot be taken yet, '' when it can: a business meal needs its purpose and the
+	 * participants (German tax rules for Bewirtungsbelege). Pure, testable.
 	 *
 	 * @param array<string,mixed> $extracted
-	 * @param Translate|null      $langs
-	 * @return string
+	 * @return string Translation key or ''
 	 */
-	public static function lineComment(array $extracted, $langs = null)
+	public static function hospitalityRefusal(array $extracted)
 	{
-		$parts = array();
-		if (trim((string) ($extracted['expense_purpose'] ?? '')) !== '') $parts[] = trim((string) $extracted['expense_purpose']);
-		if (!empty($extracted['expense_hospitality']) && trim((string) ($extracted['expense_participants'] ?? '')) !== '') {
-			$parts[] = ($langs ? $langs->transnoentitiesnoconv('AuvoRechnungsimportReceiptParticipants') : 'Participants').': '.trim((string) $extracted['expense_participants']);
-		}
-		return implode('; ', $parts);
+		if (empty($extracted['expense_hospitality'])) return '';
+		return trim((string) ($extracted['expense_purpose'] ?? '')) === '' || trim((string) ($extracted['expense_participants'] ?? '')) === '' ? 'AuvoRechnungsimportReportHospitalityMissing' : '';
+	}
+
+	/**
+	 * The paragraph of a receipt with hospitality in the public note of the report: which receipt (date, gross, import),
+	 * the purpose and the participants. Once per receipt, not on each of its lines. Pure, testable.
+	 *
+	 * @param array<string,mixed> $extracted
+	 * @param Translate           $langs
+	 * @param string              $receipt Date, gross amount and import ref, already formatted
+	 * @return array<int,string> Plain-text lines, empty without hospitality
+	 */
+	public static function hospitalityLines(array $extracted, $langs, $receipt)
+	{
+		if (empty($extracted['expense_hospitality'])) return array();
+		return array(
+			$langs->transnoentitiesnoconv('AuvoRechnungsimportNoteHospitality', $receipt),
+			$langs->transnoentitiesnoconv('AuvoRechnungsimportReceiptPurpose').': '.AuvoRechnungsimportLeftOutLinesService::plainText($extracted['expense_purpose'] ?? ''),
+			$langs->transnoentitiesnoconv('AuvoRechnungsimportReceiptParticipants').': '.AuvoRechnungsimportLeftOutLinesService::plainText($extracted['expense_participants'] ?? ''),
+		);
 	}
 
 	/**
@@ -114,7 +144,7 @@ class AuvoRechnungsimportExpenseReportService
 	 * @param DoliDB    $db
 	 * @param int       $userId
 	 * @param Translate $langs
-	 * @return array<int,array{label:string,kind:string,start:string,end:string}>
+	 * @return array<int,array{label:string,kind:string,title:string,start:string,end:string}>
 	 */
 	public static function ownDrafts($db, $userId, $langs)
 	{
@@ -127,11 +157,44 @@ class AuvoRechnungsimportExpenseReportService
 			$drafts[(int) $obj->rowid] = array(
 				'label' => trim($obj->ref.' '.$label).', '.dol_print_date($db->jdate($obj->date_debut), 'day').' - '.dol_print_date($db->jdate($obj->date_fin), 'day'),
 				'kind' => $kind !== '' ? (string) $obj->auvori_kind : '',
+				'title' => (string) $obj->auvori_title,
 				'start' => self::ymd($db->jdate($obj->date_debut)),
 				'end' => self::ymd($db->jdate($obj->date_fin)),
 			);
 		}
 		return $drafts;
+	}
+
+	/**
+	 * Title of a report, always set by the module: "start - end - kind [- partner] [- project]", so Dolibarr's report
+	 * list sorts by period. Pure, testable.
+	 *
+	 * @param string            $start     YYYY-MM-DD
+	 * @param string            $end       YYYY-MM-DD
+	 * @param string            $kindLabel Translated kind
+	 * @param array<int,string> $names     Business partner and project of a trip
+	 * @return string
+	 */
+	public static function title($start, $end, $kindLabel, array $names = array())
+	{
+		$parts = array_filter(array_map('trim', array_merge(array($start, $end, $kindLabel), $names)), 'strlen');
+		return mb_substr(implode(' - ', $parts), 0, self::TITLE_MAX_LENGTH);
+	}
+
+	/**
+	 * Period of a new business trip: the start and end entered (the receipt date where empty); the receipt must lie in
+	 * it. Pure, testable.
+	 *
+	 * @param string $start YYYY-MM-DD or ''
+	 * @param string $end   YYYY-MM-DD or ''
+	 * @param string $date  Receipt date, YYYY-MM-DD
+	 * @return array{0:string,1:string}|null null when not a valid period holding the receipt date
+	 */
+	public static function tripPeriod($start, $end, $date)
+	{
+		$start = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $start) ? (string) $start : $date;
+		$end = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $end) ? (string) $end : $date;
+		return $start <= $date && $date <= $end ? array($start, $end) : null;
 	}
 
 	/**
@@ -237,6 +300,51 @@ class AuvoRechnungsimportExpenseReportService
 	}
 
 	/**
+	 * Town of a business partner and its active contacts with their town, for the destination of a business trip (the
+	 * contact's town, else the partner's). Only a partner the user may see (Dolibarr's rule: read right, and without
+	 * "see all customers" only as its sales representative; an external user only their own company); private
+	 * contacts only of their author, as in Dolibarr's contact lists.
+	 *
+	 * @param DoliDB $db
+	 * @param User   $user
+	 * @param int    $socId
+	 * @return array{town:string,contacts:array<int,array{id:int,name:string,town:string}>}
+	 */
+	public static function partnerPlaces($db, $user, $socId)
+	{
+		$places = array('town' => '', 'contacts' => array());
+		if (!self::userSeesPartner($db, $user, $socId)) return $places;
+		$resql = $db->query("SELECT town FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".((int) $socId)." AND entity IN (".getEntity('societe').")");
+		$obj = $resql ? $db->fetch_object($resql) : null;
+		if (!$obj) return $places;
+		$places['town'] = (string) $obj->town;
+		$resql = $db->query("SELECT rowid, firstname, lastname, town FROM ".MAIN_DB_PREFIX."socpeople WHERE fk_soc = ".((int) $socId)
+			." AND statut = 1 AND entity IN (".getEntity('contact').") AND (priv = 0 OR fk_user_creat = ".((int) $user->id).") ORDER BY lastname, firstname");
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			$places['contacts'][] = array('id' => (int) $obj->rowid, 'name' => trim(dolGetFirstLastname((string) $obj->firstname, (string) $obj->lastname)), 'town' => (string) $obj->town);
+		}
+		return $places;
+	}
+
+	/**
+	 * Whether the user may see this business partner: Dolibarr's read right, without "see all customers" only as its
+	 * sales representative, an external user only their own company.
+	 *
+	 * @param DoliDB $db
+	 * @param User   $user
+	 * @param int    $socId
+	 * @return bool
+	 */
+	public static function userSeesPartner($db, $user, $socId)
+	{
+		if ((int) $socId <= 0 || !$user->hasRight('societe', 'lire')) return false;
+		if ((int) $user->socid > 0) return (int) $user->socid === (int) $socId;
+		if ($user->hasRight('societe', 'client', 'voir')) return true;
+		$resql = $db->query("SELECT 1 FROM ".MAIN_DB_PREFIX."societe_commerciaux WHERE fk_soc = ".((int) $socId)." AND fk_user = ".((int) $user->id));
+		return $resql && $db->num_rows($resql) > 0;
+	}
+
+	/**
 	 * Why this user cannot take receipts into expense reports at all, '' when they can.
 	 *
 	 * @param User $user
@@ -277,14 +385,24 @@ class AuvoRechnungsimportExpenseReportService
 		if ($refusal !== '') return $fail($refusal);
 		$date = (string) ($extracted['invoice_date'] ?? '');
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) return $fail('AuvoRechnungsimportReportDateMissing');
-		$lines = self::reportLines(is_array($extracted['lines'] ?? null) ? $extracted['lines'] : array(), self::lineComment($extracted, $langs));
+		// Merged per VAT rate if the employee asked for it (the receipt itself keeps its lines).
+		$merge = empty($extracted['expense_merge_lines']) ? null : array(
+			'label' => $langs->transnoentitiesnoconv(empty($extracted['expense_hospitality']) ? 'AuvoRechnungsimportReceiptMergedLabel' : 'AuvoRechnungsimportReceiptHospitality'),
+			'fee_type' => (int) ($extracted['expense_merge_fee'] ?? 0),
+			// A few merged lines may carry purpose and participants (not each of 15 lines; the public note has them too).
+			'text' => empty($extracted['expense_hospitality']) ? '' : AuvoRechnungsimportLeftOutLinesService::plainText($extracted['expense_purpose'] ?? '')
+				.'; '.$langs->transnoentitiesnoconv('AuvoRechnungsimportReceiptParticipants').': '.AuvoRechnungsimportLeftOutLinesService::plainText($extracted['expense_participants'] ?? ''),
+		);
+		$lines = self::reportLines(is_array($extracted['lines'] ?? null) ? $extracted['lines'] : array(), '', $merge);
 		if (!$lines) return $fail('AuvoRechnungsimportReportNoLines');
+		$hospitalityRefusal = self::hospitalityRefusal($extracted);
+		if ($hospitalityRefusal !== '') return $fail($hospitalityRefusal);
 		$source = DOL_DATA_ROOT.'/auvorechnungsimport/'.$import->filepath;
 		if ((string) $import->filepath === '' || !is_file($source)) return $fail('ErrorFileNotFound');
 
 		$report = new ExpenseReport($db);
 		$isNew = (int) $reportId <= 0;
-		$target = $isNew ? self::newTarget($db, $user, $report, $date, $header) : self::draftTarget($db, $user, $report, (int) $reportId, $date);
+		$target = $isNew ? self::newTarget($db, $user, $report, $date, $header) : self::draftTarget($db, $user, $report, (int) $reportId, $date, $header);
 		if ($target['error'] !== '') return $fail($target['error']);
 		$late = $target['late'];
 
@@ -295,6 +413,13 @@ class AuvoRechnungsimportExpenseReportService
 			else $error = $report->error ?: 'ErrorRecordNotSaved';
 		} elseif ($target['widen'] && $report->update($user) <= 0) {
 			$error = $report->error ?: 'ErrorRecordNotSaved';
+		}
+		// The title follows period, kind, partner and project of the report (also after its period was widened).
+		if ($error === '') {
+			$title = self::reportTitle($db, $langs, $report);
+			$titleChanged = $title !== (string) ($report->array_options['options_auvori_title'] ?? '');
+			$report->array_options['options_auvori_title'] = $title;
+			if (($titleChanged || $target['options']) && $report->insertExtraFields() < 0) $error = $report->error ?: 'ErrorRecordNotSaved';
 		}
 
 		// The receipt file, in the report's folder (a name already there gets the import id in front).
@@ -316,7 +441,7 @@ class AuvoRechnungsimportExpenseReportService
 			$comment = $late ? trim($line['comment'].' '.$langs->transnoentitiesnoconv('AuvoRechnungsimportReportNoteFlag')) : $line['comment'];
 			if ($report->addline(1, $line['gross'], $line['fee_type'], $line['vat_rate'], $date, $comment, 0, 0, 0, (int) $ecmId) <= 0) $error = $report->error ?: 'ErrorRecordNotSaved';
 		}
-		if ($error === '') $error = self::appendNote($report, $langs, $import, $extracted, $late, $date);
+		if ($error === '') $error = self::appendNote($report, $langs, $import, $extracted, $late, $date, array_sum(array_column($lines, 'gross')));
 		if ($error === '') {
 			// Guarded: still the user's own open receipt, not taken into a report yet.
 			$error = AuvoRechnungsimportExpenseForwardService::guardedUpdate($db, $import, $user, "status = ".ImportedInvoice::STATUS_IMPORTED.", fk_expensereport = ".((int) $report->id),
@@ -340,17 +465,27 @@ class AuvoRechnungsimportExpenseReportService
 	 * @param User          $user
 	 * @param ExpenseReport $report
 	 * @param int           $reportId
-	 * @param string        $date YYYY-MM-DD
-	 * @return array{error:string,late:?array,widen:bool}
+	 * @param string        $date   YYYY-MM-DD
+	 * @param array<string,mixed> $header kind: set on a draft without (made in Dolibarr)
+	 * @return array{error:string,late:?array,widen:bool,options:bool} options: kind set, to be saved
 	 */
-	private static function draftTarget($db, $user, $report, $reportId, $date)
+	private static function draftTarget($db, $user, $report, $reportId, $date, array $header = array())
 	{
 		$refuse = function ($error) {
-			return array('error' => $error, 'late' => null, 'widen' => false);
+			return array('error' => $error, 'late' => null, 'widen' => false, 'options' => false);
 		};
 		// Only the user's own draft.
 		if ($report->fetch($reportId) <= 0 || (int) $report->fk_user_author !== (int) $user->id || (int) $report->status !== ExpenseReport::STATUS_DRAFT) return $refuse('AuvoRechnungsimportReportNotOwnDraft');
 		$report->fetch_optionals();
+		// A draft made in Dolibarr without kind gets the one of the receipt page (its title is set by attach()).
+		$options = false;
+		$kind = (string) ($header['kind'] ?? '');
+		// A draft without kind is the monthly report: for reimbursements only, a trip gets its own report.
+		if ((string) ($report->array_options['options_auvori_kind'] ?? '') === '' && $kind === self::KIND_TRIP) return $refuse('AuvoRechnungsimportReportNotOwnDraft');
+		if ((string) ($report->array_options['options_auvori_kind'] ?? '') === '' && $kind === self::KIND_REIMBURSEMENT) {
+			$report->array_options['options_auvori_kind'] = $kind;
+			$options = true;
+		}
 		$start = self::ymd($report->date_debut);
 		$end = self::ymd($report->date_fin);
 		$settled = (string) ($report->array_options['options_auvori_kind'] ?? '') === self::KIND_TRIP ? array() : self::ownSettled($db, (int) $user->id);
@@ -363,14 +498,14 @@ class AuvoRechnungsimportExpenseReportService
 			$today = self::ymd(dol_now());
 			if ($today < $start || $today > $end) return $refuse('AuvoRechnungsimportReportLateOldDraft');
 			$lateRefusal = self::lateRefusal($date, $start, $end, (bool) getDolGlobalString('EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES'));
-			return $lateRefusal !== '' ? $refuse($lateRefusal) : array('error' => '', 'late' => $late, 'widen' => false);
+			return $lateRefusal !== '' ? $refuse($lateRefusal) : array('error' => '', 'late' => $late, 'widen' => false, 'options' => $options);
 		}
-		if ($holdsDate) return array('error' => '', 'late' => null, 'widen' => false);
+		if ($holdsDate) return array('error' => '', 'late' => null, 'widen' => false, 'options' => $options);
 		// The period covers every receipt in it.
 		$day = dol_stringtotime($date.' 12:00:00', 0);
 		$report->date_debut = min($report->date_debut, $day);
 		$report->date_fin = max($report->date_fin, $day);
-		return array('error' => '', 'late' => null, 'widen' => true);
+		return array('error' => '', 'late' => null, 'widen' => true, 'options' => $options);
 	}
 
 	/**
@@ -380,7 +515,7 @@ class AuvoRechnungsimportExpenseReportService
 	 * @param User                $user
 	 * @param ExpenseReport       $report
 	 * @param string              $date   YYYY-MM-DD
-	 * @param array<string,mixed> $header kind, title, soc_id, project_id
+	 * @param array<string,mixed> $header kind, soc_id, project_id, contact_id, destination, trip_start, trip_end
 	 * @return array{error:string,late:?array}
 	 */
 	private static function newTarget($db, $user, $report, $date, array $header)
@@ -389,10 +524,22 @@ class AuvoRechnungsimportExpenseReportService
 			return array('error' => $error, 'late' => null);
 		};
 		$kind = (string) ($header['kind'] ?? '');
-		$title = mb_substr(trim((string) ($header['title'] ?? '')), 0, self::TITLE_MAX_LENGTH);
 		$socId = max(0, (int) ($header['soc_id'] ?? 0));
 		$projectId = max(0, (int) ($header['project_id'] ?? 0));
-		$headerRefusal = self::headerRefusal($kind, $title, $socId, $projectId);
+		// Only a partner the user may see (the select on the page filters too, but the form is untrusted).
+		if ($socId > 0 && !self::userSeesPartner($db, $user, $socId)) $socId = 0;
+		// Contact and destination of a trip: the contact only of the chosen partner.
+		$contactId = max(0, (int) ($header['contact_id'] ?? 0));
+		$destination = mb_substr(trim((string) ($header['destination'] ?? '')), 0, self::DESTINATION_MAX_LENGTH);
+		if ($kind !== self::KIND_TRIP) $contactId = 0;
+		if ($kind !== self::KIND_TRIP) $destination = '';
+		if ($contactId > 0) {
+			$resql = $db->query("SELECT fk_soc FROM ".MAIN_DB_PREFIX."socpeople WHERE rowid = ".$contactId);
+			$obj = $resql ? $db->fetch_object($resql) : null;
+			if (!$obj || $socId <= 0 || (int) $obj->fk_soc !== $socId) $contactId = 0;
+		}
+		// The title is set by the module (see reportTitle()), not entered.
+		$headerRefusal = self::headerRefusal($kind, 'set by the module', $socId, $projectId);
 		if ($headerRefusal !== '') return $refuse($headerRefusal);
 		$allowOverlapping = (bool) getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS');
 		$settled = $kind === self::KIND_REIMBURSEMENT ? self::ownSettled($db, (int) $user->id) : array();
@@ -401,6 +548,11 @@ class AuvoRechnungsimportExpenseReportService
 		// A reimbursement for a month already settled is submitted late: the new report is for the current month.
 		$late = self::lateTo($settled, $date);
 		$period = self::newPeriod($kind, $late ? self::ymd(dol_now()) : $date, (bool) getDolGlobalString('EXPENSEREPORT_PREFILL_DATES_WITH_CURRENT_MONTH'));
+		if ($kind === self::KIND_TRIP) {
+			// A trip from its start to its end, the receipt in between.
+			$period = self::tripPeriod((string) ($header['trip_start'] ?? ''), (string) ($header['trip_end'] ?? ''), $date);
+			if ($period === null) return $refuse('AuvoRechnungsimportReportTripDates');
+		}
 		$lateRefusal = $late ? self::lateRefusal($date, $period[0], $period[1], (bool) getDolGlobalString('EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES')) : '';
 		if ($lateRefusal !== '') return $refuse($lateRefusal);
 		// Like Dolibarr's card, no overlapping periods unless EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS, but only among
@@ -412,31 +564,36 @@ class AuvoRechnungsimportExpenseReportService
 		$report->fk_user_author = (int) $user->id;
 		$report->fk_user_validator = (int) $user->fk_user > 0 ? (int) $user->fk_user : 0;
 		$report->status = ExpenseReport::STATUS_DRAFT;
-		$report->array_options = array('options_auvori_kind' => $kind, 'options_auvori_title' => $kind === self::KIND_TRIP ? $title : '', 'options_auvori_soc' => $socId ?: null, 'options_auvori_project' => $projectId ?: null);
+		$report->array_options = array('options_auvori_kind' => $kind, 'options_auvori_title' => '', 'options_auvori_soc' => $socId ?: null, 'options_auvori_project' => $projectId ?: null,
+			'options_auvori_contact' => $contactId ?: null, 'options_auvori_destination' => $destination);
 		return array('error' => '', 'late' => $late);
 	}
 
 	/**
 	 * Appends the receipt's paragraph to the private note of the report: origin (the import ref linked in an HTML note),
-	 * a late receipt with the settled report, left-out lines with reason.
+	 * a late receipt with the settled report, left-out lines with reason. With hospitality also a paragraph to the
+	 * public note (printed with the report): purpose and participants, once per receipt.
 	 *
 	 * @param ExpenseReport       $report
 	 * @param Translate           $langs
 	 * @param ImportedInvoice     $import
 	 * @param array<string,mixed> $extracted
 	 * @param array|null          $late lateTo()
-	 * @param string              $date YYYY-MM-DD
+	 * @param string              $date  YYYY-MM-DD
+	 * @param float               $gross Gross total of the receipt's report lines
 	 * @return string Error, '' when saved
 	 */
-	private static function appendNote($report, $langs, $import, array $extracted, $late, $date)
+	private static function appendNote($report, $langs, $import, array $extracted, $late, $date, $gross)
 	{
+		global $conf;
+		$receiptDay = dol_print_date(dol_stringtotime($date.' 12:00:00', 0), 'day');
 		$html = isModEnabled('fckeditor') && (bool) getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PRIVATE');
 		$noteLines = is_array($extracted['lines'] ?? null) ? $extracted['lines'] : array();
 		foreach (AuvoRechnungsimportLeftOutLinesService::storedDeletedLines($extracted) as $deletedLine) $noteLines[] = array_merge($deletedLine, array('deleted' => true));
 		$links = array((string) $import->ref => dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $import->id));
 		$originLines = array();
 		if ($late) {
-			$originLines[] = $langs->transnoentitiesnoconv('AuvoRechnungsimportNoteLateTo', $late['ref'], $late['id'], dol_print_date(dol_stringtotime($date.' 12:00:00', 0), 'day'));
+			$originLines[] = $langs->transnoentitiesnoconv('AuvoRechnungsimportNoteLateTo', $late['ref'], $late['id'], $receiptDay);
 			$links[$late['ref']] = DOL_URL_ROOT.'/expensereport/card.php?id='.((int) $late['id']);
 		}
 		$note = AuvoRechnungsimportLeftOutLinesService::buildInvoiceNote($langs, (string) $import->ref, '', false, array(), $noteLines, false, $html,
@@ -444,9 +601,55 @@ class AuvoRechnungsimportExpenseReportService
 				return price($amount, 0, $langs, 0, -1, 2);
 			},
 			AuvoRechnungsimportLeftOutLinesService::reasonMode(getDolGlobalString('AUVORECHNUNGSIMPORT_LEFT_OUT_REASON')), $links, $originLines);
-		$existing = trim((string) $report->note_private);
-		if ($report->update_note($existing === '' ? $note : $existing.($html ? "\n" : "\n\n").$note, '_private') < 0) return $report->error ?: 'ErrorRecordNotSaved';
+		$error = self::appendToNote($report, $note, '_private', $html);
+		if ($error !== '') return $error;
+		$receipt = $receiptDay.', '.price($gross, 0, $langs, 0, -1, 2, $conf->currency).' ('.$import->ref.')';
+		$hospitality = self::hospitalityLines($extracted, $langs, $receipt);
+		if (!$hospitality) return '';
+		$htmlPublic = isModEnabled('fckeditor') && (bool) getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PUBLIC');
+		return self::appendToNote($report, AuvoRechnungsimportLeftOutLinesService::joinNoteBlocks(array($hospitality), $htmlPublic), '_public', $htmlPublic);
+	}
+
+	/**
+	 * Appends a paragraph to the private or public note of the report.
+	 *
+	 * @param ExpenseReport $report
+	 * @param string        $paragraph Already joined (escaped for HTML)
+	 * @param string        $suffix    _private or _public
+	 * @param bool          $html
+	 * @return string Error, '' when saved
+	 */
+	private static function appendToNote($report, $paragraph, $suffix, $html)
+	{
+		$existing = trim((string) ($suffix === '_public' ? $report->note_public : $report->note_private));
+		if ($report->update_note($existing === '' ? $paragraph : $existing.($html ? "\n" : "\n\n").$paragraph, $suffix) < 0) return $report->error ?: 'ErrorRecordNotSaved';
 		return '';
+	}
+
+	/**
+	 * The module's title of a report from its period and fields (title()); for a report without kind the period only.
+	 *
+	 * @param DoliDB        $db
+	 * @param Translate     $langs
+	 * @param ExpenseReport $report With array_options
+	 * @return string
+	 */
+	private static function reportTitle($db, $langs, $report)
+	{
+		$kind = (string) ($report->array_options['options_auvori_kind'] ?? '');
+		$kindLabel = $kind === self::KIND_TRIP ? $langs->transnoentitiesnoconv('AuvoRechnungsimportReportKindTrip') : ($kind === self::KIND_REIMBURSEMENT ? $langs->transnoentitiesnoconv('AuvoRechnungsimportReportKindReimbursement') : '');
+		$names = array();
+		if ($kind === self::KIND_TRIP) {
+			$socId = (int) ($report->array_options['options_auvori_soc'] ?? 0);
+			$projectId = (int) ($report->array_options['options_auvori_project'] ?? 0);
+			$resql = $socId > 0 ? $db->query("SELECT nom FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".$socId) : false;
+			$obj = $resql ? $db->fetch_object($resql) : null;
+			if ($obj) $names[] = (string) $obj->nom;
+			$resql = $projectId > 0 ? $db->query("SELECT ref, title FROM ".MAIN_DB_PREFIX."projet WHERE rowid = ".$projectId) : false;
+			$obj = $resql ? $db->fetch_object($resql) : null;
+			if ($obj) $names[] = (string) ($obj->title !== '' ? $obj->title : $obj->ref);
+		}
+		return self::title(self::ymd($report->date_debut), self::ymd($report->date_fin), $kindLabel, $names);
 	}
 
 	/**

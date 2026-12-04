@@ -289,6 +289,8 @@ class modAuvoRechnungsimport extends DolibarrModules
 			'auvori_title' => array('AuvoRechnungsimportEfReportTitle', 'varchar', 101, '255', ''),
 			'auvori_soc' => array('AuvoRechnungsimportEfReportSoc', 'link', 102, '', array('options' => array('Societe:societe/class/societe.class.php' => null))),
 			'auvori_project' => array('AuvoRechnungsimportEfReportProject', 'link', 103, '', array('options' => array('Project:projet/class/project.class.php:1' => null))),
+			'auvori_contact' => array('AuvoRechnungsimportEfReportContact', 'link', 104, '', array('options' => array('Contact:contact/class/contact.class.php' => null))),
+			'auvori_destination' => array('AuvoRechnungsimportEfReportDestination', 'varchar', 105, '255', ''),
 		);
 		foreach ($fields as $name => $field) {
 			if (!empty($extrafields->attributes['expensereport']['label'][$name])) continue;
