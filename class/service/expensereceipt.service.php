@@ -39,7 +39,8 @@ class AuvoRechnungsimportExpenseReceiptService
 		$resql = $db->query("SELECT id, code, label FROM ".MAIN_DB_PREFIX."c_type_fees WHERE active = 1 ORDER BY id");
 		while ($resql && ($obj = $db->fetch_object($resql))) {
 			// Dolibarr translates the code where it can, else the label (as on its own expense report card).
-			$types[(int) $obj->id] = $langs->trans($obj->code) !== $obj->code ? $langs->trans($obj->code) : $langs->trans($obj->label);
+			$label = $langs->trans($obj->code);
+			$types[(int) $obj->id] = $label !== $obj->code ? $label : $langs->trans($obj->label);
 			if ($obj->code === 'TF_OTHER') $default = (int) $obj->id;
 		}
 		if ($default === 0 && $types) $default = (int) array_key_first($types);

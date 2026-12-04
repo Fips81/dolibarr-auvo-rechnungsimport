@@ -26,7 +26,7 @@ $id = GETPOSTINT('id');
 // Readers of the invoice import, or the employee whose expense receipt it is (#29).
 if ($id <= 0 || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
 $object = new ImportedInvoice($db);
-if ($id <= 0 || $object->fetch($id) <= 0 || empty($object->filepath)) accessforbidden('Not found');
+if ($object->fetch($id) <= 0 || empty($object->filepath)) accessforbidden('Not found');
 
 $fullpath = realpath(DOL_DATA_ROOT.'/auvorechnungsimport/'.$object->filepath);
 $basedir = realpath(DOL_DATA_ROOT.'/auvorechnungsimport');

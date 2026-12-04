@@ -49,7 +49,6 @@ $action = GETPOST('action', 'aZ09');
 // An expense receipt (#29) is shown on this page read only: to its employee and to readers of the invoice import. Its
 // fields and lines are saved here (savereceipt); otherwise it can only be forwarded, given back or deleted.
 $isReceipt = $id > 0 && auvorechnungsimport_import_doc_type($db, $id) === AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE;
-$canEdit = false; // set for a receipt below: its employee may edit it while open
 if ($isReceipt) {
 	if (!auvorechnungsimport_expense_enabled() || !auvorechnungsimport_user_can_view_import($db, $user, $id)) accessforbidden();
 	if (!in_array($action, array('', 'delete', 'confirm_delete', 'forward', 'confirm_forward', 'giveback', 'savereceipt'), true)) accessforbidden('Not available for an expense receipt');
@@ -847,10 +846,12 @@ if ($action == 'confirm_forward' && GETPOST('confirm') == 'yes') {
 }
 // Give a receipt back to the invoice review (#29): by an import writer, or by its employee.
 $receiptOwnerId = $isReceipt ? auvorechnungsimport_import_expense_owner($db, $object->id) : 0;
+// Its employee may edit a receipt while it is open.
+$canEdit = $isReceipt && AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, $receiptOwnerId, (int) $user->id, (int) $object->status);
 // Save a receipt (#29): its employee's fields and line corrections only. The lines are read with the review parser;
 // applyLines() takes only the line fields an employee may change (product and mapping stay as stored).
 if ($action === 'savereceipt' && $isReceipt) {
-	if (!AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, $receiptOwnerId, (int) $user->id, (int) $object->status)) accessforbidden();
+	if (!$canEdit) accessforbidden();
 	auvorechnungsimport_check_token();
 	$receiptResult = AuvoRechnungsimportExpenseReceiptService::apply($extracted, array(
 		// An e-invoice keeps the date of its XML (as in the review): stored and shown data stay the same.
@@ -1000,13 +1001,11 @@ if ($user->hasRight('auvorechnungsimport', 'imports', 'write') && !$isReceipt) {
 	if (in_array((int) $object->status, array(ImportedInvoice::STATUS_SPAM_REVIEW, ImportedInvoice::STATUS_NEEDS_REVIEW, ImportedInvoice::STATUS_MATCHED, ImportedInvoice::STATUS_ERROR), true)) {
 		$morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'reject', $langs->trans('AuvoRechnungsimportReject'), 'butAction', array(), $langs->trans('AuvoRechnungsimportRejectPrompt'));
 	}
-	if ($canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
-	if ($canDeleteImport) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 }
-// A receipt: forward on to another employee and delete for import writers, give back also for its employee.
-if ($isReceipt && $canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
+// Forward (on) and delete for import writers; give back a receipt also for its employee.
+if ($canForward) $morehtmlright .= dolGetButtonAction('', $langs->trans('AuvoRechnungsimportForwardBtn'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=forward&token='.newToken(), '', 1);
 if ($canGiveBack) $morehtmlright .= auvorechnungsimport_post_action_button($_SERVER['PHP_SELF'].'?id='.(int) $object->id, 'giveback', $langs->trans('AuvoRechnungsimportGiveBackBtn'), 'butAction', array(), $langs->trans('AuvoRechnungsimportGiveBackConfirm'));
-if ($isReceipt && $canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
+if ($canDeleteImport && $user->hasRight('auvorechnungsimport', 'imports', 'write')) $morehtmlright .= dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete', '', 1);
 $isSpamReview = (int) $object->status === ImportedInvoice::STATUS_SPAM_REVIEW;
 $nextId = ($isReceipt || (int) $object->status === ImportedInvoice::STATUS_REJECTED) ? 0 : auvorechnungsimport_next_to_review($db, $object->id, $isSpamReview);
 if ($nextId) {
@@ -1022,7 +1021,6 @@ require __DIR__.'/tpl/card.status.php';
 if ($isReceipt) {
 	// The employee's fields of the receipt, on top of the review form; saved with the lines by savereceipt.
 	$changedFields = AuvoRechnungsimportExpenseReceiptService::changedFields($extracted);
-	$canEdit = AuvoRechnungsimportExpenseReceiptService::canEdit(AUVORECHNUNGSIMPORT_DOC_TYPE_EXPENSE, auvorechnungsimport_import_expense_owner($db, $object->id), (int) $user->id, (int) $object->status);
 	$formProject = null;
 	if (isModEnabled('project')) {
 		require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
@@ -1103,7 +1101,10 @@ if (!empty($showReviewEditor)) {
 	// A receipt: header, supplier and bank read only; its lines only for the employee who may edit it.
 	// Before the disabled fieldset of a receipt: disabled fields are not posted, and lines added by the employee count.
 	print '<input type="hidden" name="line_count" id="auvorechnungsimport-line-count" value="'.max(1, count($extracted['lines'] ?? array())).'">';
-	if ($structuredSelfBlocked || $isReceipt) print '<fieldset disabled class="auvorechnungsimport-frozen">';
+	// Header, supplier and bank frozen for an own-company e-invoice and a receipt; the lines also, unless the employee edits.
+	$freezeHeader = $structuredSelfBlocked || $isReceipt;
+	$freezeLines = $structuredSelfBlocked || ($isReceipt && !$canEdit);
+	if ($freezeHeader) print '<fieldset disabled class="auvorechnungsimport-frozen">';
 	$overrideFieldValue = (string) ($previewSupplierGuard['override_field_value'] ?? '');
 	print '<input type="hidden" id="supplier_self_guard_override_name" name="supplier_self_guard_override_name" value="'.dol_escape_htmltag($overrideFieldValue).'">';
 	$overridePendingStyle = $previewOverridePending ? '' : 'display:none';
@@ -1118,7 +1119,7 @@ if (!empty($showReviewEditor)) {
 	}
 
 	print '</table>';
-	if ($isReceipt && $canEdit && !$structuredSelfBlocked) print '</fieldset>';
+	if ($freezeHeader && !$freezeLines) print '</fieldset>';
 
 	require __DIR__.'/tpl/card.lines.php';
 	print '<div id="auvorechnungsimport-tax-country-error" class="error small" style="display:none"></div>';
@@ -1173,7 +1174,7 @@ if (!empty($showReviewEditor)) {
 			.$langs->trans('AuvoRechnungsimportCreateInvoiceAndValidateBtn').'</button>';
 	}
 	print '</div>';
-	if ($structuredSelfBlocked || ($isReceipt && !$canEdit)) print '</fieldset>';
+	if ($freezeLines) print '</fieldset>';
 	print '</form>';
 }
 print '</div></main></div></div>';

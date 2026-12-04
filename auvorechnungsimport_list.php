@@ -225,10 +225,9 @@ if ($canUpload && ($expenseMode || $mode === 'upload' || $searchStatus === '')) 
 	$formfile = new FormFile($db);
 	$formfile->form_attach_new_file($_SERVER['PHP_SELF'].($mode !== '' ? '?mode='.urlencode($mode) : ''), $langs->trans($expenseMode ? 'AuvoRechnungsimportUploadReceipts' : 'AuvoRechnungsimportUpload'), 0, 0, 1, 50, null, '', 1, '', 0, 'formuserfile', 'application/pdf,.pdf,application/xml,text/xml,.xml');
 	// The web server's upload limits are what usually stops a big batch.
-	// Per file the smaller of PHP's limit and Dolibarr's MAIN_UPLOAD_DOC (in KB), which the form enforces as well.
-	$perFile = ini_get('upload_max_filesize');
-	$dolibarrKb = (int) getDolGlobalString('MAIN_UPLOAD_DOC');
-	if ($dolibarrKb > 0 && $dolibarrKb * 1024 < (int) preg_replace_callback('/^\s*(\d+)\s*([kmg]?)/i', function ($m) { return (string) ((int) $m[1] * (int) pow(1024, (int) strpos(' kmg', strtolower($m[2] ?: ' ')))); }, (string) $perFile)) $perFile = dol_print_size($dolibarrKb * 1024);
+	// Per file the limit Dolibarr's form enforces: the smaller of PHP's and MAIN_UPLOAD_DOC (getMaxFileSizeArray()).
+	$maxSizes = getMaxFileSizeArray();
+	$perFile = (int) ($maxSizes['maxmin'] ?? 0) > 0 ? dol_print_size((int) $maxSizes['maxmin'] * 1024) : ini_get('upload_max_filesize');
 	print '<div class="opacitymedium small marginbottomonly">'.$langs->trans('AuvoRechnungsimportUploadLimits', (int) ini_get('max_file_uploads'), dol_escape_htmltag($perFile), dol_escape_htmltag(ini_get('post_max_size'))).'</div>';
 }
 
@@ -652,11 +651,9 @@ if ($records) {
 		print '<tr class="oddeven'.(!$expenseMode && !empty($listExpenseOwners[$rec->id]) ? ' opacitymedium' : '').'">';
 		if ($selectorLeft) print '<td></td>';
 		$data = $rec->getExtractedData();
-		// An employee opens the receipt itself (the invoice review page is not theirs).
+		// In "My receipts" the file name opens the file itself.
 		$receiptUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_file.php', 1).'?id='.((int) $rec->id);
-		$receiptPageUrl = dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id);
-		if ($shown('t.rowid') && $expenseMode) print '<td class="nowraponall"><a href="'.$receiptPageUrl.'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
-		elseif ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
+		if ($shown('t.rowid')) print '<td class="nowraponall"><a href="'.dol_buildpath('/auvorechnungsimport/auvorechnungsimport_card.php', 1).'?id='.((int) $rec->id).'">'.img_object('', $rec->picto, 'class="paddingright"').((int) $rec->id).'</a></td>';
 		if ($shown('t.ref')) print '<td class="nowraponall">'.$rec->getNomUrl(1).'</td>';
 		if ($shown('t.original_filename') && $expenseMode) print '<td class="tdoverflowmax200"><a href="'.$receiptUrl.'" target="_blank" rel="noopener">'.img_mime($rec->original_filename, '', 'paddingright').dol_escape_htmltag($rec->original_filename).'</a></td>';
 		elseif ($shown('t.original_filename')) print '<td>'.dol_escape_htmltag($rec->original_filename).'</td>';
