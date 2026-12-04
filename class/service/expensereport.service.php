@@ -354,9 +354,12 @@ class AuvoRechnungsimportExpenseReportService
 	 */
 	public static function userSeesProject($db, $user, $projectId)
 	{
-		if ((int) $projectId <= 0 || !isModEnabled('project') || !$user->hasRight('projet', 'lire')) return false;
+		if ((int) $projectId <= 0 || !isModEnabled('project')) return false;
 		require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 		$project = new Project($db);
+		// The same projects as Dolibarr's project select (FormProjets::select_projects()): all with "read all projects",
+		// else the public ones and those the user is a contact of.
+		if ($user->hasRight('projet', 'all', 'lire')) return $project->fetch((int) $projectId) > 0 && in_array((int) $project->entity, array_map('intval', explode(',', getEntity('project'))), true);
 		$ids = $project->getProjectsAuthorizedForUser($user, 0, 1);
 		return in_array((int) $projectId, array_map('intval', explode(',', (string) $ids)), true);
 	}

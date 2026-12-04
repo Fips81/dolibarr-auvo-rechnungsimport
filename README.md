@@ -717,12 +717,17 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 - Neu: Spesenbelege von Mitarbeitern (#29), siehe „Spesenbelege (Mitarbeiter)“: Weiterleiten an Mitarbeiter, „Meine Belege“ mit eigenem Upload, Belegseite mit Spesenart je Position, Übernahme in eine Dolibarr-Spesenabrechnung mit Zusatzfeldern (Art, Titel, Geschäftspartner, Projekt) und Regeln per Trigger. Beide Listen nutzen jetzt das Upload-Formular von Dolibarr. Nach dem Update das Modul einmal deaktivieren und wieder aktivieren.
 
-### 1.0.2 (in Arbeit)
+### 1.0.3 (in Arbeit)
+
+- Liste der Importe: Die Lieferantensuche findet ein nicht ausgewertetes Duplikat auch über den Lieferanten des Originals (#36).
+
+### 1.0.2 — Überarbeitete Importliste, Einstellungen an einer Stelle (Dezember 2026)
 
 - Neu: Liste der Importe überarbeitet. Spalten lassen sich je Benutzer ein- und ausblenden (Dolibarr-Spaltenmenü). Neue Spalten: ID, letzte Änderung (Standardsortierung, neueste oben), Rechnungsdatum, Fälligkeit, Lieferantenrechnung mit Link; ausgeblendet ab Werk: Erstellt durch, Geändert von, Treffergenauigkeit, Erinnerungen, Referenz, Dateiname, Erkennungsmethode, Quelle. Ohne zugeordneten Lieferanten steht der auf der Rechnung erkannte Name da, bei einem nicht ausgewerteten Duplikat der Lieferant des Originals. Filter mit Dolibarr-Datumsauswahl, Status-Mehrfachauswahl und Benutzerauswahl; „Filter zurücksetzen“ funktioniert jetzt. Die Filter-Buttons stehen links oder rechts, wie in Dolibarr eingestellt.
+- Intern: Jeder Import hat einen Belegtyp (Spalte `doc_type`, bisher immer „Lieferantenrechnung“) als Vorbereitung für Spesenbelege (#29). Liste, Prüfseite, Erinnerungs-Mail und REST-API zeigen nur Lieferantenrechnungen. Die Spalte wird beim erneuten Aktivieren des Moduls angelegt; bis dahin läuft alles wie bisher.
 - Intern: Der Code liest alle Einstellungen `AUVORECHNUNGSIMPORT_*` über eine Datei (`core/lib/auvorechnungsimport_settings.php`). Die Standardwerte stehen nur noch dort, die Status- und Namenslisten werden dort bereinigt. Ein Test vergleicht die Standardwerte mit dem Modul-Deskriptor und schlägt fehl, wenn eine Einstellung des Deskriptors dort fehlt. Das Verhalten ändert sich nicht (#17).
 
-### 1.0.1 (in Arbeit)
+### 1.0.1 — Kundennummer beim Lieferanten, Notiz zu weggelassenen Positionen, Korrekturen (Dezember 2026)
 
 - Neu: Das Objekt eines Imports hat die Eigenschaft `date` (Zeitpunkt des Eingangs, wie `date_creation`; nicht gespeichert, nicht das Rechnungsdatum), gesetzt vor dem Trigger `IMPORTEDINVOICE_CREATE` und nach dem Laden. So können andere Module, die auf die Trigger hören (zum Beispiel für ein Protokoll), den Eingangszeitpunkt lesen.
 - Behoben: Die Nettosumme aus der Steuertabelle der Rechnung („MwSt von …“) rechnet jetzt auch eine negative Bemessungsgrundlage mit ein (zum Beispiel eine Gutschriftzeile in einer eigenen Steuergruppe). Vorher wurde sie ausgelassen, die Summenprüfung meldete eine Abweichung.
@@ -735,6 +740,7 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 - Behoben: Hat der Lieferant schon ein Bankkonto mit derselben Bezeichnung (z. B. „Commerzbank Köln“) und kommt eine andere IBAN, scheiterte das Anlegen mit nur einer Warnung, und beim Lieferanten blieb eine leere Bankverbindung zurück. Dolibarr erlaubt eine Bezeichnung nur einmal pro Lieferant. Jetzt markiert die Prüfseite die Bankbezeichnung rot, zeigt den Grund an und sperrt das Anlegen, bis eine andere Bezeichnung eingetragen ist; der Server prüft das auch, ebenso bei „Neuer Lieferant“, wenn dieser einem bestehenden Lieferanten zugeordnet wird. Scheitert das Anlegen trotzdem, wird die leere Zeile wieder entfernt (#27).
 - Behoben: Ein Emoji (z. B. in einer Positionsbezeichnung) ließ das Speichern der Prüfung bei einer Datenbankverbindung mit `utf8` scheitern. Texteingaben der Prüfseite und erkannte Daten aus PDF/OCR/E-Rechnung werden jetzt vor dem Speichern bereinigt: Emojis nur bei `utf8mb4`, Steuerzeichen und Bidi-Steuerzeichen werden entfernt, ungültige UTF-8-Bytes werden zu „?“, statt den ganzen Wert oder die erkannten Daten zu verwerfen (#26).
 - Behoben: „Neuer Lieferant“ wurde still einem bestehenden Lieferanten mit gleichem Namen zugeordnet, auch wenn dessen USt-IdNr. oder Steuernummer eine andere war. Rechnung und Bankkonto landeten dann beim falschen Lieferanten, oder das Bankkonto wurde nicht angelegt (IBAN dort schon vorhanden bzw. Bezeichnung vergeben). Ein Treffer nur über den Namen gilt jetzt nicht mehr, wenn Rechnung und Lieferant beide eine USt-IdNr. bzw. Steuernummer haben und diese sich unterscheiden; das gilt beim Import, beim Anlegen und bei der Bankprüfung (#24).
+- Behoben: Bei „Duplikatprüfung: Status, die nicht zählen“ ließ sich keine leere Auswahl speichern. Dolibarr löscht eine leer gespeicherte Einstellung, danach galten wieder „Zurückgewiesen“ und „Fehler“. Eine leere Auswahl wird jetzt als `none` gespeichert, dann zählen alle Status (#33).
 
 ### 1.0.0 — Prüfseite, Lieferanten und Artikel aus der Rechnung, REST-API (November 2026)
 

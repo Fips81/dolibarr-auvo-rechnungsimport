@@ -159,7 +159,8 @@ function auvorechnungsimport_import_expense_report($db, $importId)
 function auvorechnungsimport_import_expense_owner($db, $importId)
 {
 	if (!auvorechnungsimport_has_doc_type_column($db)) return 0;
-	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId));
+	$resql = $db->query("SELECT fk_user_expense FROM ".MAIN_DB_PREFIX."auvorechnungsimport_importedinvoice WHERE rowid = ".((int) $importId)
+		." AND entity IN (".getEntity('importedinvoice').")");
 	$obj = $resql ? $db->fetch_object($resql) : null;
 	return $obj ? (int) $obj->fk_user_expense : 0;
 }

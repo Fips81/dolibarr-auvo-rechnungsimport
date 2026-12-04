@@ -323,3 +323,7 @@ tr.auvorechnungsimport-line:has(select.auvorechnungsimport-mode option[value="bo
 #auvorechnungsimport-bank-label-error{margin:0!important}
 #auvorechnungsimport-bank-preview-iban{margin:0!important}
 #auvorechnungsimport-bank-preview .warning{margin:0!important}
+/* A receipt: supplier and bank are read only for the employee, so no colours asking for a decision or a missing value.
+   The form id outweighs the review rules (value-diff, required-missing, structured-missing). */
+#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen tr>td,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen td input,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen td select,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen td textarea,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen td .select2-selection{background-color:transparent!important;box-shadow:none!important}
+#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen input,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen input:invalid,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen select,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen select:invalid,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen textarea,#auvorechnungsimport-review-form .auvorechnungsimport-receipt-frozen .select2-selection{border-color:var(--auvo-border)!important;outline:0!important}
