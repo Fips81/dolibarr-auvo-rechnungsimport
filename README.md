@@ -699,9 +699,10 @@ jedes Modul bleibt einzeln installier- und entfernbar.
 
 ## Changelog
 
-### 1.0.2 (in Arbeit)
+### 1.0.2 — Überarbeitete Importliste, Einstellungen an einer Stelle (Dezember 2026)
 
 - Neu: Liste der Importe überarbeitet. Spalten lassen sich je Benutzer ein- und ausblenden (Dolibarr-Spaltenmenü). Neue Spalten: ID, letzte Änderung (Standardsortierung, neueste oben), Rechnungsdatum, Fälligkeit, Lieferantenrechnung mit Link; ausgeblendet ab Werk: Erstellt durch, Geändert von, Treffergenauigkeit, Erinnerungen, Referenz, Dateiname, Erkennungsmethode, Quelle. Ohne zugeordneten Lieferanten steht der auf der Rechnung erkannte Name da, bei einem nicht ausgewerteten Duplikat der Lieferant des Originals. Filter mit Dolibarr-Datumsauswahl, Status-Mehrfachauswahl und Benutzerauswahl; „Filter zurücksetzen“ funktioniert jetzt. Die Filter-Buttons stehen links oder rechts, wie in Dolibarr eingestellt.
+- Intern: Jeder Import hat einen Belegtyp (Spalte `doc_type`, bisher immer „Lieferantenrechnung“) als Vorbereitung für Spesenbelege (#29). Liste, Prüfseite, Erinnerungs-Mail und REST-API zeigen nur Lieferantenrechnungen. Die Spalte wird beim erneuten Aktivieren des Moduls angelegt; bis dahin läuft alles wie bisher.
 - Intern: Der Code liest alle Einstellungen `AUVORECHNUNGSIMPORT_*` über eine Datei (`core/lib/auvorechnungsimport_settings.php`). Die Standardwerte stehen nur noch dort, die Status- und Namenslisten werden dort bereinigt. Ein Test vergleicht die Standardwerte mit dem Modul-Deskriptor und schlägt fehl, wenn eine Einstellung des Deskriptors dort fehlt. Das Verhalten ändert sich nicht (#17).
 
 ### 1.0.1 — Kundennummer beim Lieferanten, Notiz zu weggelassenen Positionen, Korrekturen (Dezember 2026)
