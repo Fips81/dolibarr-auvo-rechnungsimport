@@ -95,6 +95,9 @@ class AuvoRechnungsimportExpenseReceiptService
 		$extracted['expense_merge_lines'] = !empty($input['merge']);
 		$mergeFee = max(0, (int) ($input['merge_fee'] ?? 0));
 		$extracted['expense_merge_fee'] = $extracted['expense_merge_lines'] && (!$feeTypeIds || in_array($mergeFee, $feeTypeIds, true)) ? $mergeFee : 0;
+		$ymd = function ($value) {
+			return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $value) ? (string) $value : '';
+		};
 		// The choice of expense report on top of the page, kept until the receipt is taken into it.
 		$report = is_array($input['report'] ?? null) ? $input['report'] : array();
 		$extracted['expense_report_choice'] = array(
@@ -104,8 +107,8 @@ class AuvoRechnungsimportExpenseReceiptService
 			'project_id' => max(0, (int) ($report['project_id'] ?? 0)),
 			'contact_id' => max(0, (int) ($report['contact_id'] ?? 0)),
 			'destination' => $clean($report['destination'] ?? '', 255),
-			'trip_start' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($report['trip_start'] ?? '')) ? (string) $report['trip_start'] : '',
-			'trip_end' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($report['trip_end'] ?? '')) ? (string) $report['trip_end'] : '',
+			'trip_start' => $ymd($report['trip_start'] ?? ''),
+			'trip_end' => $ymd($report['trip_end'] ?? ''),
 		);
 		return array('data' => $extracted, 'error' => '');
 	}

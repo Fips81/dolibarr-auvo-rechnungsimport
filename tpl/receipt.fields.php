@@ -39,11 +39,6 @@ print '<tr id="auvorechnungsimport-receipt-sum-row" hidden><td>'.$langs->trans('
 // Hospitality (business meal): purpose and participants, both required for taking it into an expense report; they go
 // once into the public note of the report, not on each line.
 $purpose = (string) ($extracted['expense_purpose'] ?? '');
-// An earlier version prefilled the purpose with the kind of report ("Auslagenersatz", "Dienstreise – …"): not a purpose.
-foreach (array('AuvoRechnungsimportReportKindTrip', 'AuvoRechnungsimportReportKindReimbursement') as $kindKey) {
-	$kindText = $langs->trans($kindKey);
-	if ($purpose === $kindText || strpos($purpose, $kindText.' – ') === 0) $purpose = '';
-}
 $participants = (string) ($extracted['expense_participants'] ?? '');
 if (!$canEdit) {
 	if ($hospitality) {

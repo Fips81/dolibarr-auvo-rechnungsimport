@@ -17,8 +17,7 @@ $reportDrafts = AuvoRechnungsimportExpenseReportService::ownDrafts($db, (int) $u
 $reportAllowOverlapping = (bool) getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS');
 // Reimbursements past draft: a validated one (waiting for approval) holding the date must be set back to draft; an
 // approved or paid one makes the receipt late, into the current open reimbursement or a new one for the current month.
-$reportSettled = array();
-foreach (AuvoRechnungsimportExpenseReportService::ownSettled($db, (int) $user->id) as $settled) $reportSettled[] = $settled;
+$reportSettled = array_values(AuvoRechnungsimportExpenseReportService::ownSettled($db, (int) $user->id));
 // The choice saved with the receipt (AuvoRechnungsimportExpenseReceiptService::apply()).
 $reportChoice = is_array($extracted['expense_report_choice'] ?? null) ? $extracted['expense_report_choice'] : array();
 $reportId = (int) ($reportChoice['report_id'] ?? 0);
@@ -33,9 +32,8 @@ foreach (array(AuvoRechnungsimportExpenseReportService::KIND_TRIP => 'AuvoRechnu
 	print '<option value="'.$kind.'"'.($reportKind === $kind ? ' selected' : '').'>'.$langs->trans($kindLabel).'</option>';
 }
 print '</select></td></tr>';
-// Header of a new report: its title (set by the module); start, end, business partner, project, contact and destination for a trip.
+// The title as the module will set it; start, end, business partner, project, contact and destination of a new trip.
 print '<tr class="auvorechnungsimport-report-new"><td>'.$langs->trans('AuvoRechnungsimportEfReportTitle').'</td><td>';
-// The title is set by the module from period, kind, partner and project; shown as it will be.
 print '<span id="auvorechnungsimport-report-title"></span></td></tr>';
 // Start and end of a new business trip (the receipt date by default).
 $receiptDay = (string) ($extracted['invoice_date'] ?? '');
@@ -49,7 +47,7 @@ print '</td></tr>';
 // Contact of the partner and destination of the trip: the destination is the contact's town, else the partner's, and
 // stays as typed once changed by hand. Another partner loads its contacts and town (ajax/report-place.php, with
 // Dolibarr's third-party access rules); only a partner the user may see, see partnerPlaces().
-$reportPlaces = (int) ($reportChoice['soc_id'] ?? 0) > 0 ? AuvoRechnungsimportExpenseReportService::partnerPlaces($db, $user, (int) $reportChoice['soc_id']) : array('town' => '', 'contacts' => array());
+$reportPlaces = $reportKind === AuvoRechnungsimportExpenseReportService::KIND_TRIP && $reportId === 0 && (int) ($reportChoice['soc_id'] ?? 0) > 0 ? AuvoRechnungsimportExpenseReportService::partnerPlaces($db, $user, (int) $reportChoice['soc_id']) : array('town' => '', 'contacts' => array());
 $reportContactId = (int) ($reportChoice['contact_id'] ?? 0);
 print '<tr class="auvorechnungsimport-report-trip"><td>'.$langs->trans('AuvoRechnungsimportEfReportContact').'</td><td>';
 print '<select name="report_contactid" id="auvorechnungsimport-report-contact" class="minwidth300 maxwidth500" data-town="'.dol_escape_htmltag($reportPlaces['town']).'" data-socid="'.((int) ($reportChoice['soc_id'] ?? 0)).'"'
@@ -81,9 +79,9 @@ print '<tr id="auvorechnungsimport-report-late" hidden><td></td><td class="warni
 // no new reimbursement while an open one (or one without kind) holds the date, unless overlapping periods are allowed
 // (the server checks the same). A reimbursement of an approved or paid period is submitted late: only an open
 // reimbursement holding today, or a new one for the current month; a validated one holding the date has to be set back
-// to draft. A hint names it. The title of a new report: "start - end - kind [- partner] [- project]" (the period of
-// the new report, as the server sets it, so the report list sorts by it); it follows them while empty or still the
-// text set here. The destination follows the contact's (else the partner's) town the same way. jQuery: select2 fires its change events there.
+// to draft. A hint names it. The title is shown as the server sets it: "start - end - kind [- partner] [- project]".
+// The destination follows the contact's (else the partner's) town until typed by hand. jQuery: select2 fires its
+// change events there.
 print '<script>jQuery(function ($) {'
 	.' var id = $("#auvorechnungsimport-report-id"), kind = $("#auvorechnungsimport-report-kind"), title = $("#auvorechnungsimport-report-title"), date = $("input[name=invoice_date]");'
 	.' var settled = JSON.parse(id.attr("data-settled") || "[]"), late = $("#auvorechnungsimport-report-late"), lateNow = false;'
@@ -104,9 +102,9 @@ print '<script>jQuery(function ($) {'
 	.' var holds = function (o) { return lateTo ? o.getAttribute("data-kind") !== "trip" && within(o, day) : within(o, d); };'
 	.' var hint = late.find("td").last(), shown = pending || lateTo; late[0].hidden = !shown;'
 	.' if (shown) hint.text(hint.attr(pending ? "data-pending" : "data-late").replace("__REF__", shown.ref));'
+	.' if (pending || (lateTo && settled.some(function (s) { return s.start <= day && day <= s.end; }))) openReimbursement = true;'
 	.' id.find("option").each(function () { var dk = this.getAttribute("data-kind");'
 	.' if ((dk === "reimbursement" || dk === "") && within(this, day)) openReimbursement = true;'
-	.' if (pending || (lateTo && settled.some(function (s) { return s.start <= day && day <= s.end; }))) openReimbursement = true;'
 	.' this.hidden = this.disabled = !(k !== "" && dk !== "new" && (dk === k || (dk === "" && k === "reimbursement")) && holds(this)); });'
 	.' var newOption = id.find("option[data-kind=new]")[0];'
 	.' newOption.hidden = newOption.disabled = k === "" || (k === "reimbursement" && openReimbursement && id.attr("data-overlapping") !== "1");'

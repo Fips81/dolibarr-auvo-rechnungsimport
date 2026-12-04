@@ -20,14 +20,13 @@ function check($condition, $label)
 
 $S = 'AuvoRechnungsimportExpenseReportService';
 
-// headerRefusal(): a business trip needs a title and a business partner or project, a reimbursement nothing.
-check($S::headerRefusal('', '', 0, 0) === 'AuvoRechnungsimportReportKindMissing', 'the kind is required');
-check($S::headerRefusal('holiday', 'x', 1, 0) === 'AuvoRechnungsimportReportKindMissing', 'an unknown kind is refused');
-check($S::headerRefusal('reimbursement', '', 0, 0) === '', 'a reimbursement needs nothing');
-check($S::headerRefusal('trip', '  ', 3, 0) === 'AuvoRechnungsimportReportTitleMissing', 'a trip needs a title');
-check($S::headerRefusal('trip', 'Messe Köln', 0, 0) === 'AuvoRechnungsimportReportPartnerMissing', 'a trip needs a partner or project');
-check($S::headerRefusal('trip', 'Messe Köln', 3, 0) === '', 'a trip with a business partner');
-check($S::headerRefusal('trip', 'Messe Köln', 0, 9) === '', 'a trip with a project');
+// headerRefusal(): a business trip needs a business partner or project, a reimbursement nothing (the title is the module's).
+check($S::headerRefusal('', 0, 0) === 'AuvoRechnungsimportReportKindMissing', 'the kind is required');
+check($S::headerRefusal('holiday', 1, 0) === 'AuvoRechnungsimportReportKindMissing', 'an unknown kind is refused');
+check($S::headerRefusal('reimbursement', 0, 0) === '', 'a reimbursement needs nothing');
+check($S::headerRefusal('trip', 0, 0) === 'AuvoRechnungsimportReportPartnerMissing', 'a trip needs a partner or project');
+check($S::headerRefusal('trip', 3, 0) === '', 'a trip with a business partner');
+check($S::headerRefusal('trip', 0, 9) === '', 'a trip with a project');
 
 // validateRefusal(): only a business trip has required fields when the report is validated.
 check($S::validateRefusal(array()) === '', 'a report without kind (made in Dolibarr) is not held up');
@@ -59,13 +58,13 @@ $lines = array(
 	array('label' => 'Parken', 'qty' => 1.5, 'price' => 4, 'vat_rate' => '19,0', 'price_base' => 'TTC'),
 	'not a line',
 );
-$report = $S::reportLines($lines, 'Kundentermin');
+$report = $S::reportLines($lines);
 check(count($report) === 3, 'left-out, zero and broken lines are not taken');
 check($report[0]['gross'] === 214.0 && $report[0]['vat_rate'] === 7.0 && $report[0]['fee_type'] === 4, 'net price: gross of the whole line, VAT rate and expense type');
-check($report[0]['comment'] === '2 × Übernachtung – Kundentermin', 'another quantity stays readable in the label, comment appended');
-check($report[1]['gross'] === 19.9 && $report[1]['comment'] === 'Frühstück – Kundentermin', 'gross price taken as it is, quantity 1 not shown');
+check($report[0]['comment'] === '2 × Übernachtung', 'another quantity stays readable in the label, no comment');
+check($report[1]['gross'] === 19.9 && $report[1]['comment'] === 'Frühstück', 'gross price taken as it is, quantity 1 not shown');
 check($report[2]['gross'] === 6.0 && $report[2]['vat_rate'] === 19.0 && $report[2]['fee_type'] === 0, 'decimal comma in the VAT rate, missing mode books, missing type is 0');
-check($report[2]['comment'] === '1,5 × Parken – Kundentermin', 'a decimal quantity');
+check($report[2]['comment'] === '1,5 × Parken', 'a decimal quantity');
 check($S::reportLines(array(array('mode' => 'book', 'label' => 'Taxi', 'qty' => 1, 'price' => 20, 'vat_rate' => 7, 'price_base' => 'TTC')))[0]['comment'] === 'Taxi', 'no comment, label only');
 check(abs(array_sum(array_column($report, 'gross')) - 239.9) < 0.001, 'the report lines add up to the booked total');
 
@@ -76,13 +75,13 @@ $bill = array(
 	array('mode' => 'book', 'label' => 'Wein', 'qty' => 1, 'price' => 24, 'vat_rate' => 19, 'price_base' => 'TTC', 'fk_c_type_fees' => 6),
 	array('mode' => 'skip', 'label' => 'Zigaretten', 'qty' => 1, 'price' => 8, 'vat_rate' => 19, 'left_out_reason' => 'privat'),
 );
-$merged = $S::reportLines($bill, '', array('label' => 'Bewirtung', 'fee_type' => 0));
+$merged = $S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 0));
 check(count($merged) === 2, 'one line per VAT rate');
 check($merged[0] === array('gross' => 46.9, 'fee_type' => 6, 'vat_rate' => 7.0, 'comment' => 'Bewirtung 7 %'), 'food: gross sum, expense type of the first line, label with rate');
 check($merged[1]['gross'] === 24.0 && $merged[1]['comment'] === 'Bewirtung 19 %', 'drinks without the left-out line');
-check($S::reportLines($bill, '', array('label' => 'Bewirtung', 'fee_type' => 9))[1]['fee_type'] === 9, 'the chosen expense type');
-check($S::reportLines($bill, '', array('label' => 'Bewirtung', 'fee_type' => 0, 'text' => 'Projekt X; Teilnehmer: Frau A'))[0]['comment'] === 'Bewirtung 7 % – Projekt X; Teilnehmer: Frau A', 'a merged line carries purpose and participants');
-check($S::reportLines(array(array('mode' => 'book', 'label' => 'x', 'qty' => 1, 'price' => 10, 'vat_rate' => 5.5, 'price_base' => 'TTC')), '', array('label' => 'Beleg', 'fee_type' => 0))[0]['comment'] === 'Beleg 5,5 %', 'a decimal rate');
+check($S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 9))[1]['fee_type'] === 9, 'the chosen expense type');
+check($S::reportLines($bill, array('label' => 'Bewirtung', 'fee_type' => 0, 'text' => 'Projekt X; Teilnehmer: Frau A'))[0]['comment'] === 'Bewirtung 7 % – Projekt X; Teilnehmer: Frau A', 'a merged line carries purpose and participants');
+check($S::reportLines(array(array('mode' => 'book', 'label' => 'x', 'qty' => 1, 'price' => 10, 'vat_rate' => 5.5, 'price_base' => 'TTC')), array('label' => 'Beleg', 'fee_type' => 0))[0]['comment'] === 'Beleg 5,5 %', 'a decimal rate');
 
 // hospitalityRefusal(), hospitalityLines(): a business meal needs purpose and participants; they go once into the public note.
 check($S::hospitalityRefusal(array()) === '', 'no hospitality, nothing required');
